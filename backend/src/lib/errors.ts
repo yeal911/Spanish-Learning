@@ -1,0 +1,47 @@
+/**
+ * 统一错误码体系（§9.5）。
+ *
+ * 后端只返回 `MODULE_REASON_CODE` 与结构化详情，绝不返回本地化文案；
+ * 前端按 `i18n.t('error.<CODE>')` 渲染。
+ *
+ * 除 §9.5 规定的 10 项业务错误码外，另含 2 项工程级错误码
+ * （`ROUTE_NOT_FOUND` / `INTERNAL_ERROR`），用于全局错误处理中间件兜底
+ * 未匹配路由与未捕获异常，保证任何失败响应都符合统一信封格式。
+ */
+export const ERROR_CODES = {
+  AUTH_INVALID_TOKEN: 401,
+  AUTH_FORBIDDEN: 403,
+  VALIDATION_INVALID_PARAM: 400,
+  SRS_VOCAB_NOT_FOUND: 404,
+  SRS_INVALID_GRADE: 400,
+  TOPIC_NOT_FOUND: 404,
+  CONTENT_GENERATION_FAILED: 500,
+  LLM_PROVIDER_UNAVAILABLE: 503,
+  LLM_TIMEOUT: 504,
+  RATE_LIMITED: 429,
+  // 工程级兜底码（不在 §9.5 十项之列）
+  ROUTE_NOT_FOUND: 404,
+  INTERNAL_ERROR: 500,
+} as const;
+
+export type ErrorCode = keyof typeof ERROR_CODES;
+
+export type ErrorDetails = Record<string, unknown>;
+
+/** 业务错误：携带错误码与结构化详情，由全局错误处理器渲染为统一信封。 */
+export class AppError extends Error {
+  readonly code: ErrorCode;
+  readonly statusCode: number;
+  readonly details: ErrorDetails;
+
+  constructor(code: ErrorCode, details: ErrorDetails = {}) {
+    super(code);
+    this.code = code;
+    this.statusCode = ERROR_CODES[code];
+    this.details = details;
+  }
+}
+
+export function isAppError(err: unknown): err is AppError {
+  return err instanceof AppError;
+}

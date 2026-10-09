@@ -1,0 +1,289 @@
+// Spanish-Learning 全量数据库 Schema
+// 依据《Spanish-Learning System Architecture.md》v2 §3
+//
+// 约定：
+// - 所有 DateTime 字段一律存 UTC；User.timezone 仅用于"每日任务"日界与前端展示换算（§10.2）。
+// - 静态配置表：Topic / VocabEntry / ErrorTag / LlmProviderConfig / AgentConfig（管理端维护）。
+// - 用户状态表只存学习状态与外键引用，不复制静态数据（§3.0 静态与动态分离原则）。
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./spanish_learning.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// -------------------- 1. 账号与权限 --------------------
+
+// 管理员账号表
+model AdminUser {
+  id                  Int      @id @default(autoincrement())
+  username            String   @unique // 预置 "admin"
+  passwordHash        String   // 默认 admin 哈希
+  role                String   @default("SUPER_ADMIN")
+  locale              String   @default("zh-CN")
+  mustChangePassword  Boolean  @default(false) // 预置 admin/admin 首次登录强制改密（§8）
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+
+// 学生账号表
+model User {
+  id             Int                 @id @default(autoincrement())
+  email          String              @unique
+  username       String
+  passwordHash   String
+  currentLevel   String              @default("A1") // CEFR: A1, A2, B1, B2, C1, C2
+  interests      String?             // 偏好场景（例："商务, 旅行, 科技"）
+  dailyGoalMin   Int                 @default(15)
+  timezone       String              @default("UTC") // 日界计算依据
+  locale         String              @default("zh-CN") // 界面与 AI 反馈语言
+  status         String              @default("ACTIVE") // ACTIVE, SUSPENDED, ARCHIVED
+  notes          String?             // 管理员备注
+  lastLoginAt    DateTime?
+  lastStudyAt    DateTime? // 最近一次学习（at-risk 检测依据）
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  progresses     UserTopicProgress[]
+  vocabularies   UserVocabulary[]
+  reviewLogs     VocabReviewLog[]
+  dailyLogs      DailyLog[]
+  learningEvents LearningEvent[]
+  errorTagStats  UserErrorTagStat[]
+  skillMastery   UserSkillMastery[]
+  llmLogs        LlmCallLog[]
+}
+
+// -------------------- 2. 大纲与学习进度 --------------------
+
+// CEFR 大纲 Topic 主表（静态配置）
+model Topic {
+  id           Int                 @id @default(autoincrement())
+  level        String // A1, A2, B1, B2, C1, C2
+  sortOrder    Int // 排序序号
+  title        String // Topic 名称（如 "En el restaurante"）
+  titleLocal   String? // JSON: {"zh-CN": "在餐厅", "en": "At the restaurant"} 多语标题
+  grammarFocus String? // 语法重点（如 "Presente de Indicativo"）
+  errorTagKeys String? // JSON: 该 Topic 训练的错误标签 key 列表，供弱点匹配调度
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  // ↓ 反向关系声明，非存储列（见 §3.0 阅读说明）
+  progresses    UserTopicProgress[]
+  dailyLogs     DailyLog[]
+  vocabularies  UserVocabulary[]
+  topicVocabs   TopicVocab[]
+}
+
+// 词汇字典（静态配置：中英双释义 + 动词变位表，管理端统一维护）
+model VocabEntry {
+  id              Int       @id @default(autoincrement())
+  word            String    @unique // 西语原词/短语（词条形式）
+  wordType        String // NOUN, VERB, ADJ, PHRASE
+  translationZh   String // 中文释义（必填）
+  translationEn   String // 英文释义（必填）
+  gender          String? // NOUN 阴阳性: M, F
+  conjugations    String? // JSON: 动词变位表（wordType=VERB 时必填），结构见 §3.1
+  exampleSentence String? // 西语例句
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // ↓ 反向关系声明，非存储列
+  userVocabularies UserVocabulary[]
+  topicVocabs      TopicVocab[]
+}
+
+// Topic 预置词汇关联表（静态：大纲规定每个 Topic 教哪些词条）
+model TopicVocab {
+  id           Int        @id @default(autoincrement())
+  topicId      Int
+  vocabEntryId Int
+  topic        Topic      @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  vocabEntry   VocabEntry @relation(fields: [vocabEntryId], references: [id], onDelete: Cascade)
+
+  @@unique([topicId, vocabEntryId])
+}
+
+// 学生 Topic 学习状态表
+model UserTopicProgress {
+  id           Int       @id @default(autoincrement())
+  userId       Int
+  topicId      Int
+  status       String    @default("TODO") // TODO, IN_PROGRESS, COMPLETED
+  masteryScore Float     @default(0.0) // 掌握度评分 (0.0 - 1.0)
+  lastStudied  DateTime?
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic        Topic     @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topicId])
+}
+
+// -------------------- 3. SRS 间隔重复词库 --------------------
+
+// 学生生词与 SRS 状态表（只存学习状态；词条、双义释义、变位在 VocabEntry，不复制）
+model UserVocabulary {
+  id             Int       @id @default(autoincrement())
+  userId         Int
+  vocabEntryId   Int
+  topicId        Int? // 首次学习时的来源 Topic
+  errorCount     Int       @default(0)
+  intervalDays   Float     @default(1.0) // 当前 SRS 间隔天数（支持 0.5 等小时级间隔）
+  easeFactor     Float     @default(2.5) // SM-2 难度因子 (1.3 - 2.8)
+  nextReviewAt   DateTime  @default(now()) // 下次复习时间 (UTC)
+  lastReviewedAt DateTime?
+  masteryLevel   Int       @default(1) // 熟练度等级 (1-5)，由间隔里程碑推导
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vocabEntry  VocabEntry       @relation(fields: [vocabEntryId], references: [id])
+  topic       Topic?           @relation(fields: [topicId], references: [id])
+  reviewLogs  VocabReviewLog[]
+
+  @@unique([userId, vocabEntryId])
+  @@index([userId, nextReviewAt])
+}
+
+// 复习历史日志（间隔更新可解释、可回放）
+model VocabReviewLog {
+  id             Int            @id @default(autoincrement())
+  userId         Int
+  vocabId        Int
+  grade          String // AGAIN, HARD, GOOD, EASY
+  intervalBefore Float
+  intervalAfter  Float
+  exerciseType   String? // CLOZE, TRANSLATION, LISTENING, SENTENCE
+  createdAt      DateTime       @default(now())
+
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vocabulary UserVocabulary @relation(fields: [vocabId], references: [id], onDelete: Cascade)
+}
+
+// -------------------- 4. 错误标签与弱点画像 --------------------
+
+// 错误标签字典（预置，管理端可维护）
+model ErrorTag {
+  id         Int      @id @default(autoincrement())
+  key        String   @unique // GENDER_AGREEMENT, VERB_CONJ, SER_ESTAR, PREPOSITION, WORD_ORDER, TENSE, PRONOUN, SPELLING, WORD_CHOICE, REGISTER
+  category   String // GRAMMAR, VOCAB, USAGE
+  labelLocal String? // JSON: {"zh-CN": "阴阳性配合", "en": "Gender agreement"}
+  isActive   Boolean  @default(true)
+}
+
+// 学生弱点画像（Planner 调度依据）
+model UserErrorTagStat {
+  id            Int      @id @default(autoincrement())
+  userId        Int
+  errorTagKey   String
+  hitCount      Int      @default(0)
+  weaknessScore Float    @default(0.0) // 0-1，时间衰减加权：近期命中权重高
+  lastSeenAt    DateTime
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, errorTagKey])
+}
+
+// 多维掌握度（按技能维度，分析引擎滚动计算）
+model UserSkillMastery {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  skill     String // VOCAB, GRAMMAR, LISTENING, OUTPUT
+  score     Float    @default(0.0) // 0.0 - 1.0
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, skill])
+}
+
+// -------------------- 5. 学习日志与事件流 --------------------
+
+// 每日学习日志表
+model DailyLog {
+  id              Int      @id @default(autoincrement())
+  userId          Int
+  topicId         Int
+  date            DateTime @default(now()) // UTC
+  durationSec     Int? // 本次学习时长（秒）
+  userResponse    String? // 学生输入的西语表达
+  feedbackSummary String? // Summarizer 批改结果 (JSON/Markdown，仅展示用)
+  exerciseResults String? // JSON: [{ "exerciseId": "...", "type": "CLOZE", "correct": true }]
+  errorTags       String? // JSON: ["VERB_CONJ", "GENDER_AGREEMENT"] 本次批改命中的标签
+  score           Int? // 当次练习打分 (1-100)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id])
+}
+
+// 学习事件流（分析引擎唯一数据源，只追加不修改）
+model LearningEvent {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  type      String // SESSION_START, EXERCISE_ANSWER, REVIEW_GRADE, SESSION_END
+  payload   String // JSON: 事件详情（题干 ID、结果、耗时等）
+  createdAt DateTime @default(now()) // UTC
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, type, createdAt])
+}
+
+// -------------------- 6. LLM 与 Agent 配置监控 --------------------
+
+// LLM 供应商配置表
+model LlmProviderConfig {
+  id        Int           @id @default(autoincrement())
+  provider  String // "OpenAI", "Anthropic", "DeepSeek", "Ollama"
+  modelName String // "gpt-4o", "claude-3-5-sonnet", "deepseek-chat"
+  apiKey    String? // API Key (后台加密)
+  baseUrl   String? // Base URL
+  isActive  Boolean       @default(true)
+  agents    AgentConfig[]
+}
+
+// Agent 提示词配置表
+model AgentConfig {
+  id            Int                @id @default(autoincrement())
+  agentKey      String             @unique // "PLANNER", "TUTOR", "EXAMINER", "SUMMARIZER"
+  agentName     String // 显示名称
+  systemPrompt  String // 系统 Prompt (支持 Markdown 与模板占位符)
+  temperature   Float              @default(0.7)
+  promptVersion Int                @default(1) // Prompt 热更新时递增，触发 ContentCache 失效
+  llmConfigId   Int?
+  llmConfig     LlmProviderConfig? @relation(fields: [llmConfigId], references: [id])
+  updatedAt     DateTime           @updatedAt
+}
+
+// LLM 接口调用日志监控表
+model LlmCallLog {
+  id               Int      @id @default(autoincrement())
+  agentKey         String // 触发 Agent
+  userId           Int? // 关联学生 ID
+  cacheHit         Boolean  @default(false) // 是否命中内容缓存（未实际调用）
+  promptTokens     Int      @default(0)
+  completionTokens Int      @default(0)
+  latencyMs        Int // 耗时 (毫秒)
+  requestPrompt    String // 发送的 Prompt
+  responseBody     String // LLM 响应结果
+  status           String // "SUCCESS", "ERROR"
+  errorMessage     String?
+  createdAt        DateTime @default(now()) // UTC
+
+  user User? @relation(fields: [userId], references: [id])
+}
+
+// -------------------- 7. 内容缓存 --------------------
+
+// Agent 生成内容缓存（同参数内容命中则零 LLM 调用）
+model ContentCache {
+  id          Int      @id @default(autoincrement())
+  cacheKey    String   @unique // "{topicId}:{level}:{contentType}:{promptVersion}:{locale}"
+  contentType String // INPUT_CARD, SCENARIO_QUESTION, SRS_EXERCISE
+  content     String // JSON: 生成结果
+  hitCount    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
