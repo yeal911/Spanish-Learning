@@ -21,6 +21,10 @@ if [ ! -f .env ]; then
 fi
 npm install
 npx prisma generate
+npx prisma migrate deploy
+# 幂等 seed：同步 schema 后写入/更新基础数据（admin、Agent 配置、错误标签、课程大纲等），
+# 全部 upsert，重复执行安全；数据文件有增补时部署即自动入库
+npm run seed
 npm run build
 # 说明：后端不内置 dotenv，生产环境用 Node 的 --env-file 注入 .env（dev 模式由 tsx 自动加载）
 pm2 restart spanish-learning-api 2>/dev/null || pm2 start dist/src/server.js --name "spanish-learning-api" --cwd /root/ai-project/Spanish-Learning/backend --node-args="--env-file=/root/ai-project/Spanish-Learning/backend/.env"
