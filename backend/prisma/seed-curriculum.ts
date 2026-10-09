@@ -14,9 +14,10 @@
 import { PrismaClient } from '@prisma/client';
 import { CURRICULUM } from '../src/curriculum';
 
-const prisma = new PrismaClient();
+// 直接执行时自建客户端；被 prisma/seed.ts 的 seedAll(prisma) 调用时注入复用
+const fallbackPrisma = new PrismaClient();
 
-export async function seedCurriculum(): Promise<void> {
+export async function seedCurriculum(prisma: PrismaClient = fallbackPrisma): Promise<void> {
   // 1. 词条字典：按 word 唯一键 upsert（跨 Topic 复用同一行）
   const vocabIdByWord = new Map<string, number>();
   for (const topic of CURRICULUM) {
@@ -97,5 +98,5 @@ if (require.main === module) {
       console.error(err);
       process.exit(1);
     })
-    .finally(() => prisma.$disconnect());
+    .finally(() => fallbackPrisma.$disconnect());
 }
