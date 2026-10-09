@@ -62,8 +62,65 @@ export interface SubmitPracticeResult {
 
 export type SrsGrade = 'AGAIN' | 'HARD' | 'GOOD' | 'EASY';
 
+// -------------------- Dashboard v2（§9.3） --------------------
+
+export type SkillKey = 'VOCAB' | 'GRAMMAR' | 'LISTENING' | 'OUTPUT';
+
+export interface Dashboard {
+  currentLevel: string;
+  completedTopics: number;
+  totalTopics: number;
+  vocabCount: number;
+  dueReviewCount: number;
+  streakDays: number;
+  skillMastery: { skill: SkillKey; score: number }[];
+  topWeakTags: { key: string; weaknessScore: number }[];
+  nextMilestone: { nextLevel: string | null; topicsRemaining: number };
+}
+
+export interface TrendPoint {
+  date: string;
+  score: number | null;
+  durationSec: number;
+  reviewCount: number;
+  studied: boolean;
+}
+
+export interface WeakPointTag {
+  key: string;
+  weaknessScore: number;
+  hitCount: number;
+  lastSeenAt: string;
+  suggestedTopics: { topicId: number; title: string }[];
+}
+
+export interface ReviewForecastDay {
+  date: string;
+  dueCount: number;
+}
+
 export function fetchDailyTask(): Promise<DailyTask> {
   return apiFetch<DailyTask>('/student/daily-task');
+}
+
+export function fetchDashboard(): Promise<Dashboard> {
+  return apiFetch<Dashboard>('/student/dashboard');
+}
+
+export function fetchTrend(from?: string, to?: string): Promise<{ series: TrendPoint[] }> {
+  const query = new URLSearchParams();
+  if (from) query.set('from', from);
+  if (to) query.set('to', to);
+  const qs = query.toString();
+  return apiFetch<{ series: TrendPoint[] }>(`/student/progress/trend${qs ? `?${qs}` : ''}`);
+}
+
+export function fetchWeakPoints(): Promise<{ weakTags: WeakPointTag[] }> {
+  return apiFetch<{ weakTags: WeakPointTag[] }>('/student/progress/weak-points');
+}
+
+export function fetchReviewForecast(days = 7): Promise<{ forecast: ReviewForecastDay[] }> {
+  return apiFetch<{ forecast: ReviewForecastDay[] }>(`/student/review-forecast?days=${days}`);
 }
 
 export function submitPractice(input: {

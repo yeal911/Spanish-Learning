@@ -4,6 +4,10 @@
  * - GET  /api/v1/student/daily-task          四阶段任务组装（阶段 1-3）
  * - POST /api/v1/student/submit-practice     批改与沉淀（阶段 4）
  * - POST /api/v1/student/review/:vocabId/grade  SRS 单独补评（自评修正）
+ * - GET  /api/v1/student/dashboard           Dashboard v2 汇总指标
+ * - GET  /api/v1/student/progress/trend      近 14 天趋势（timezone 日界分桶）
+ * - GET  /api/v1/student/progress/weak-points 弱点画像 + 建议Topic
+ * - GET  /api/v1/student/review-forecast     未来 N 天复习预报
  */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -12,6 +16,7 @@ import prisma from '../lib/prisma';
 import { Principal } from '../lib/jwt';
 import { authenticate, requireRole } from '../middleware/auth';
 import { buildDailyTask } from '../services/daily-task';
+import { getDashboard, getReviewForecast, getTrend, getWeakPoints } from '../services/dashboard';
 import { applySrsGrade, isSrsGrade } from '../services/srs';
 import { submitPractice } from '../services/submit-practice';
 import { utcNow } from '../utils/datetime';
@@ -29,7 +34,8 @@ const submitPracticeSchema = z.object({
       }),
     )
     .max(20),
-  scenarioAnswer: z.string().min(1),
+  // catch-up 只复习日（§4.1）无情景作答，允许为空串
+  scenarioAnswer: z.string().default(''),
   scenarioQuestion: z.string().optional(),
 });
 
@@ -88,6 +94,7 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
 
     return submitPractice(user, {
       ...input,
+      scenarioAnswer: input.scenarioAnswer ?? '',
       srsAnswers: input.srsAnswers.map((a) => ({ ...a, selfGrade: a.selfGrade as 'AGAIN' | 'HARD' | 'GOOD' | 'EASY' })),
     });
   });
@@ -162,4 +169,51 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
       };
     },
   );
+
+  // -------------------- Dashboard v2（§6.3 / §9.3） --------------------
+
+  // 汇总指标：streak / 四维掌握度 / Top 弱点 / 级别里程碑
+  app.get('/api/v1/student/dashboard', { preHandler: studentAuth }, async (req) => {
+    const principal = req.user as Principal;
+    const user = await requireActiveStudent(principal.id);
+    return getDashboard(user);
+  });
+
+  // 近 14 天趋势（?from/&to 可选，ISO-8601 UTC；分桶按 User.timezone 日界）
+  app.get('/api/v1/student/progress/trend', { preHandler: studentAuth }, async (req) => {
+    const principal = req.user as Principal;
+    const user = await requireActiveStudent(principal.id);
+    const query = req.query as { from?: string; to?: string };
+    const parseDate = (value: string | undefined): Date | undefined => {
+      if (!value) return undefined;
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { field: value === query.from ? 'from' : 'to' });
+      }
+      return date;
+    };
+    return getTrend(user, parseDate(query.from), parseDate(query.to));
+  });
+
+  // 弱点画像（含 suggestedTopics）
+  app.get('/api/v1/student/progress/weak-points', { preHandler: studentAuth }, async (req) => {
+    const principal = req.user as Principal;
+    const user = await requireActiveStudent(principal.id);
+    return getWeakPoints(user);
+  });
+
+  // 复习预报（?days=1-30，默认 7；首日含已到期词）
+  app.get('/api/v1/student/review-forecast', { preHandler: studentAuth }, async (req) => {
+    const principal = req.user as Principal;
+    const user = await requireActiveStudent(principal.id);
+    const query = req.query as { days?: string };
+    let days = 7;
+    if (query.days !== undefined) {
+      days = Number(query.days);
+      if (!Number.isInteger(days) || days < 1 || days > 30) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { field: 'days', allowedRange: [1, 30] });
+      }
+    }
+    return getReviewForecast(user, days);
+  });
 }

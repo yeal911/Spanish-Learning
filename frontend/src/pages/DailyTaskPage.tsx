@@ -52,10 +52,24 @@ function StageIndicator({ stage }: { stage: Stage }) {
   );
 }
 
-/** 阶段 1：输入卡片（词条释义/变位取自字典，§3.1）。 */
+/** 阶段 1：输入卡片（词条释义/变位取自字典，§3.1）。catch-up 日不学新内容，仅展示补课说明。 */
 function InputStage({ task, onContinue }: { task: DailyTask; onContinue: () => void }) {
   const { t, i18n } = useTranslation();
   const useZh = i18n.language === 'zh-CN';
+
+  if (task.catchUpMode) {
+    return (
+      <section className="space-y-6">
+        <div className="rounded-xl bg-amber-50 p-4">
+          <h2 className="text-base font-bold text-amber-800">{t('student.dailyTask.catchUpTitle')}</h2>
+          <p className="mt-1 text-sm text-amber-700">{t('student.dailyTask.catchUpNotice')}</p>
+        </div>
+        <button type="button" onClick={onContinue} className={primaryButtonClass}>
+          {t('student.dailyTask.continue')}
+        </button>
+      </section>
+    );
+  }
 
   return (
     <section className="space-y-6">
@@ -196,7 +210,7 @@ function ReviewStage({
   );
 }
 
-/** 阶段 3：情景输出。 */
+/** 阶段 3：情景输出（catch-up 日无情景问题 → 作答可留空直接提交）。 */
 function ScenarioStage({
   question,
   onSubmit,
@@ -208,6 +222,21 @@ function ScenarioStage({
 }) {
   const { t } = useTranslation();
   const [answer, setAnswer] = useState('');
+  const optional = !question.trim();
+
+  if (optional) {
+    return (
+      <section className="space-y-5">
+        <div className="rounded-xl bg-neutral-50 p-4">
+          <h3 className="text-sm font-semibold text-neutral-600">{t('student.dailyTask.reviewOnlyTitle')}</h3>
+          <p className="mt-1 text-sm text-neutral-500">{t('student.dailyTask.reviewOnlyNotice')}</p>
+        </div>
+        <button type="button" onClick={() => onSubmit('')} disabled={busy} className={primaryButtonClass}>
+          {busy ? t('student.dailyTask.submitting') : t('student.dailyTask.submit')}
+        </button>
+      </section>
+    );
+  }
 
   return (
     <section className="space-y-5">
@@ -394,7 +423,14 @@ export default function DailyTaskPage() {
   return (
     <div className="mt-8 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-lg font-bold text-neutral-800">{t('student.dailyTask.title')}</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-lg font-bold text-neutral-800">{t('student.dailyTask.title')}</h1>
+          {task.catchUpMode && (
+            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-700">
+              {t('student.dailyTask.catchUpBadge')}
+            </span>
+          )}
+        </div>
         <StageIndicator stage={stage} />
       </div>
 

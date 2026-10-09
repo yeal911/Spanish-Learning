@@ -1,0 +1,445 @@
+/**
+ * POLA-52 验收测试：管理端五模块 API（§8 / §9.4）。
+ *
+ * 大纲配置（CRUD / 排序 / 导入导出）、词汇字典（CRUD / 变位表 / 批量导入）、
+ * Agent Prompt 热更新（promptVersion+1）、LLM 供应商（Key 脱敏）与日志审计
+ * （cacheHit 过滤）、学生管理（CRUD / 重置密码 / 重置进度 / learning-report / risk 过滤）。
+ */
+import { execSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+// ---- 必须先于任何业务 import：隔离临时库 + 强制离线 LLM 回退 ----
+const TMP_DIR = mkdtempSync(path.join(tmpdir(), 'spanish-learning-admin-test-'));
+process.env.DATABASE_URL = `file:${path.join(TMP_DIR, 'admin-test.db')}`;
+process.env.LLM_API_KEY = '';
+process.env.OPENAI_API_KEY = '';
+process.env.LLM_OFFLINE_FALLBACK = 'true';
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { buildApp } = require('../app');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const prisma = require('../lib/prisma').default;
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { seedAll } = require('../../prisma/seed');
+
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { FastifyInstance } from 'fastify';
+import type { InjectOptions } from 'light-my-request';
+
+const BACKEND_ROOT = path.resolve(__dirname, '../..');
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+let app: FastifyInstance;
+let adminToken = '';
+let studentToken = '';
+
+before(async () => {
+  execSync('npx prisma migrate deploy', { cwd: BACKEND_ROOT, stdio: 'pipe' });
+  await seedAll(prisma);
+  app = await buildApp();
+  await app.ready();
+
+  const adminLogin = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/login',
+    payload: { username: 'admin', password: 'admin' },
+  });
+  assert.equal(adminLogin.statusCode, 200);
+  adminToken = adminLogin.json().token as string;
+
+  const studentLogin = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/student-login',
+    payload: { email: 'student@example.com', password: 'student123' },
+  });
+  assert.equal(studentLogin.statusCode, 200);
+  studentToken = studentLogin.json().token as string;
+});
+
+after(async () => {
+  await app.close();
+  await prisma.$disconnect();
+  rmSync(TMP_DIR, { recursive: true, force: true });
+});
+
+const adminHeaders = () => ({ authorization: `Bearer ${adminToken}` });
+
+async function inject(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: Record<string, unknown>, headers = adminHeaders()) {
+  const options: InjectOptions =
+    payload !== undefined ? { method, url, headers, payload } : { method, url, headers };
+  return app.inject(options);
+}
+
+test('RBAC：学生 Token 访问管理端 → AUTH_FORBIDDEN（403）', async () => {
+  const res = await inject('GET', '/api/v1/admin/overview', undefined, {
+    authorization: `Bearer ${studentToken}`,
+  });
+  assert.equal(res.statusCode, 403);
+  assert.equal(res.json().error.code, 'AUTH_FORBIDDEN');
+
+  const ok = await inject('GET', '/api/v1/admin/overview');
+  assert.equal(ok.statusCode, 200);
+});
+
+// -------------------- 大纲配置 --------------------
+
+test('curriculum：Topic CRUD + TopicVocab 勾选 + 拖拽排序 + 导入导出', async () => {
+  const ser = await prisma.vocabEntry.findUniqueOrThrow({ where: { word: 'ser' } });
+
+  // 创建
+  const created = await inject('POST', '/api/v1/admin/curriculum/topic', {
+    level: 'A1',
+    sortOrder: 3,
+    title: 'La familia',
+    titleLocal: { 'zh-CN': '家庭', en: 'The family' },
+    grammarFocus: 'Posesivos',
+    errorTagKeys: ['GENDER_AGREEMENT'],
+    vocabEntryIds: [ser.id],
+  });
+  assert.equal(created.statusCode, 200);
+  const topicId = created.json().id;
+  assert.deepEqual(created.json().vocabEntryIds, [ser.id]);
+
+  // 列表（按级别过滤）
+  const list = await inject('GET', '/api/v1/admin/curriculum?level=A1');
+  assert.equal(list.statusCode, 200);
+  assert.ok(list.json().topics.some((t: { id: number }) => t.id === topicId));
+
+  // 更新（语法点 + 词条勾选替换）
+  const estar = await prisma.vocabEntry.findUniqueOrThrow({ where: { word: 'estar' } });
+  const updated = await inject('PUT', `/api/v1/admin/curriculum/topic/${topicId}`, {
+    grammarFocus: 'Posesivos; ser vs estar',
+    vocabEntryIds: [ser.id, estar.id],
+  });
+  assert.equal(updated.statusCode, 200);
+  assert.deepEqual(updated.json().vocabEntryIds, [ser.id, estar.id]);
+
+  // 拖拽排序：与 Topic 1 交换顺序
+  const topic1 = await prisma.topic.findFirstOrThrow({ where: { level: 'A1', sortOrder: 1 } });
+  const reorder = await inject('PUT', '/api/v1/admin/curriculum/reorder', {
+    items: [
+      { id: topicId, sortOrder: 1 },
+      { id: topic1.id, sortOrder: 3 },
+    ],
+  });
+  assert.equal(reorder.statusCode, 200);
+  assert.equal(reorder.json().updated, 2);
+  assert.equal((await prisma.topic.findUniqueOrThrow({ where: { id: topicId } })).sortOrder, 1);
+
+  // 导出 → 导入（幂等 upsert by level+title）
+  const exported = await inject('GET', '/api/v1/admin/curriculum/export?level=A1');
+  assert.equal(exported.statusCode, 200);
+  const pkg = exported.json();
+  assert.ok(pkg.topics.length >= 3);
+  const imported = await inject('POST', '/api/v1/admin/curriculum/import', pkg);
+  assert.equal(imported.statusCode, 200);
+  assert.equal(imported.json().importedTopics, pkg.topics.length);
+  // 重复导入不产生重复 Topic
+  const countAfterFirst = await prisma.topic.count({ where: { level: 'A1' } });
+  await inject('POST', '/api/v1/admin/curriculum/import', pkg);
+  assert.equal(await prisma.topic.count({ where: { level: 'A1' } }), countAfterFirst);
+
+  // 删除
+  const deleted = await inject('DELETE', `/api/v1/admin/curriculum/topic/${topicId}`);
+  assert.equal(deleted.statusCode, 200);
+  assert.equal(await prisma.topic.findUnique({ where: { id: topicId } }), null);
+
+  // 不存在的 Topic → TOPIC_NOT_FOUND
+  const notFound = await inject('DELETE', '/api/v1/admin/curriculum/topic/999999');
+  assert.equal(notFound.statusCode, 404);
+  assert.equal(notFound.json().error.code, 'TOPIC_NOT_FOUND');
+});
+
+// -------------------- 词汇字典 --------------------
+
+test('vocab：词条 CRUD + 变位表 + 批量导入导出（中英双释义双必填）', async () => {
+  // 创建（VERB 带变位表）
+  const created = await inject('POST', '/api/v1/admin/vocab', {
+    word: 'hablar',
+    wordType: 'VERB',
+    translationZh: '说话；讲（西语）',
+    translationEn: 'to speak',
+    conjugations: {
+      infinitive: 'hablar',
+      tenses: {
+        PRESENTE: { yo: 'hablo', tú: 'hablas', él: 'habla', nosotros: 'hablamos', vosotros: 'habláis', ellos: 'hablan' },
+      },
+    },
+  });
+  assert.equal(created.statusCode, 200);
+  const vocabId = created.json().id;
+
+  // 双释义必填：缺英文释义 → 400
+  const bad = await inject('POST', '/api/v1/admin/vocab', {
+    word: 'comer',
+    wordType: 'VERB',
+    translationZh: '吃',
+  });
+  assert.equal(bad.statusCode, 400);
+  assert.equal(bad.json().error.code, 'VALIDATION_INVALID_PARAM');
+
+  // 重复 word → 400 DUPLICATE
+  const dup = await inject('POST', '/api/v1/admin/vocab', {
+    word: 'hablar',
+    wordType: 'VERB',
+    translationZh: '说话',
+    translationEn: 'to speak',
+  });
+  assert.equal(dup.statusCode, 400);
+  assert.equal(dup.json().error.details.reason, 'DUPLICATE');
+
+  // 变位表结构化读取（表单回显）
+  const conj = await inject('GET', `/api/v1/admin/vocab/${vocabId}/conjugations`);
+  assert.equal(conj.statusCode, 200);
+  assert.equal(conj.json().conjugations.tenses.PRESENTE.yo, 'hablo');
+
+  // 搜索 + 分页
+  const searched = await inject('GET', '/api/v1/admin/vocab?search=hablar&page=1&limit=10');
+  assert.equal(searched.statusCode, 200);
+  assert.ok(searched.json().items.length >= 1);
+  assert.equal(searched.json().total >= 1, true);
+
+  // 更新
+  const updated = await inject('PUT', `/api/v1/admin/vocab/${vocabId}`, {
+    translationZh: '说话；交谈',
+    exampleSentence: '¿Hablas español?',
+  });
+  assert.equal(updated.statusCode, 200);
+  assert.equal(updated.json().translationZh, '说话；交谈');
+
+  // 批量导入（幂等 upsert by word）
+  const batch = await inject('POST', '/api/v1/admin/vocab/batch-import', {
+    entries: [
+      { word: 'beber', wordType: 'VERB', translationZh: '喝', translationEn: 'to drink' },
+      { word: 'la mesa', wordType: 'NOUN', translationZh: '桌子', translationEn: 'table', gender: 'F' },
+    ],
+  });
+  assert.equal(batch.statusCode, 200);
+  assert.equal(batch.json().imported, 2);
+  const batchAgain = await inject('POST', '/api/v1/admin/vocab/batch-import', {
+    entries: [{ word: 'beber', wordType: 'VERB', translationZh: '喝', translationEn: 'to drink' }],
+  });
+  assert.equal(batchAgain.statusCode, 200);
+  assert.equal(await prisma.vocabEntry.count({ where: { word: 'beber' } }), 1);
+
+  // 导出
+  const exported = await inject('GET', '/api/v1/admin/vocab/export?type=NOUN');
+  assert.equal(exported.statusCode, 200);
+  assert.ok(exported.json().entries.every((e: { wordType: string }) => e.wordType === 'NOUN'));
+
+  // 删除（未被学生词库引用 → 物理删除）
+  const beber = await prisma.vocabEntry.findUniqueOrThrow({ where: { word: 'beber' } });
+  const deleted = await inject('DELETE', `/api/v1/admin/vocab/${beber.id}`);
+  assert.equal(deleted.statusCode, 200);
+  assert.equal(deleted.json().deletedVocabEntryId, beber.id);
+});
+
+// -------------------- Agent Prompt 热更新 --------------------
+
+test('agents：读取 4 大 Agent 配置；保存 Prompt → promptVersion+1（缓存失效）', async () => {
+  const list = await inject('GET', '/api/v1/admin/agents');
+  assert.equal(list.statusCode, 200);
+  const keys = list.json().agents.map((a: { agentKey: string }) => a.agentKey).sort();
+  assert.deepEqual(keys, ['EXAMINER', 'PLANNER', 'SUMMARIZER', 'TUTOR']);
+
+  const before = list.json().agents.find((a: { agentKey: string }) => a.agentKey === 'TUTOR');
+  const saved = await inject('PUT', '/api/v1/admin/agents/TUTOR', {
+    systemPrompt: `${before.systemPrompt}\nKeep scenarios short.`,
+  });
+  assert.equal(saved.statusCode, 200);
+  assert.equal(saved.json().promptVersion, before.promptVersion + 1);
+  assert.equal(saved.json().cacheInvalidated, true);
+
+  // 重复保存相同 Prompt：版本不再自增（无意义的缓存失效）
+  const savedAgain = await inject('PUT', '/api/v1/admin/agents/TUTOR', {
+    systemPrompt: `${before.systemPrompt}\nKeep scenarios short.`,
+  });
+  assert.equal(savedAgain.statusCode, 200);
+  assert.equal(savedAgain.json().promptVersion, before.promptVersion + 1);
+  assert.equal(savedAgain.json().cacheInvalidated, false);
+
+  // 不存在的 agentKey → 400
+  const notFound = await inject('PUT', '/api/v1/admin/agents/UNKNOWN', { systemPrompt: 'x' });
+  assert.equal(notFound.statusCode, 400);
+});
+
+// -------------------- LLM 供应商与日志 --------------------
+
+test('llm-providers：供应商 CRUD，API Key 脱敏返回', async () => {
+  const created = await inject('POST', '/api/v1/admin/llm-providers', {
+    provider: 'OpenAI',
+    modelName: 'gpt-4o-mini',
+    apiKey: 'sk-test-1234567890abcdef',
+    baseUrl: 'https://api.openai.com/v1',
+  });
+  assert.equal(created.statusCode, 200);
+  const provider = created.json();
+  assert.equal(provider.hasApiKey, true);
+  assert.equal(provider.maskedApiKey, 'sk-t****cdef');
+  // 原始 Key 绝不出现在响应中
+  assert.ok(!JSON.stringify(provider).includes('sk-test-1234567890abcdef'));
+
+  const list = await inject('GET', '/api/v1/admin/llm-providers');
+  assert.equal(list.statusCode, 200);
+  assert.ok(list.json().providers.length >= 1);
+
+  // 更新（停用 / 换模型；不传 apiKey 不清空既有 Key）
+  const updated = await inject('PUT', `/api/v1/admin/llm-providers/${provider.id}`, {
+    modelName: 'gpt-4o',
+    isActive: false,
+  });
+  assert.equal(updated.statusCode, 200);
+  assert.equal(updated.json().modelName, 'gpt-4o');
+  assert.equal(updated.json().isActive, false);
+  assert.equal(updated.json().hasApiKey, true);
+
+  // 不存在的供应商 → 400
+  const notFound = await inject('PUT', '/api/v1/admin/llm-providers/999999', { isActive: true });
+  assert.equal(notFound.statusCode, 400);
+});
+
+test('llm-logs：分页 + agentKey / cacheHit 过滤（审计含 cacheHit 口径）', async () => {
+  // 造三条日志：真实调用 × 2 + 缓存命中 × 1
+  await prisma.llmCallLog.createMany({
+    data: [
+      { agentKey: 'TUTOR', latencyMs: 800, requestPrompt: 'p1', responseBody: 'r1', status: 'SUCCESS' },
+      { agentKey: 'SUMMARIZER', latencyMs: 1200, requestPrompt: 'p2', responseBody: 'r2', status: 'SUCCESS' },
+      { agentKey: 'TUTOR', cacheHit: true, latencyMs: 0, requestPrompt: 'cacheKey=1:A1:INPUT_CARD:1:zh-CN', responseBody: '', status: 'SUCCESS', errorMessage: 'CACHE_HIT' },
+    ],
+  });
+
+  const all = await inject('GET', '/api/v1/admin/llm-logs?page=1&limit=2');
+  assert.equal(all.statusCode, 200);
+  assert.equal(all.json().items.length, 2);
+  assert.equal(all.json().total, 3);
+
+  const hits = await inject('GET', '/api/v1/admin/llm-logs?cacheHit=true');
+  assert.equal(hits.statusCode, 200);
+  assert.equal(hits.json().total, 1);
+  assert.equal(hits.json().items[0].agentKey, 'TUTOR');
+  assert.equal(hits.json().items[0].cacheHit, true);
+
+  const tutor = await inject('GET', '/api/v1/admin/llm-logs?agentKey=TUTOR&cacheHit=false');
+  assert.equal(tutor.statusCode, 200);
+  assert.equal(tutor.json().total, 1);
+  assert.equal(tutor.json().items[0].latencyMs, 800);
+});
+
+// -------------------- 学生管理 --------------------
+
+test('students：账号 CRUD + 重置密码 + 重置进度 + learning-report + risk 过滤', async () => {
+  // 创建
+  const created = await inject('POST', '/api/v1/admin/students', {
+    email: 'report@example.com',
+    username: 'Report Student',
+    password: 'password123',
+    currentLevel: 'A1',
+    timezone: 'UTC',
+  });
+  assert.equal(created.statusCode, 200);
+  const studentId = created.json().id;
+
+  // 重复邮箱 → 400
+  const dup = await inject('POST', '/api/v1/admin/students', {
+    email: 'report@example.com',
+    username: 'Dup',
+    password: 'password123',
+  });
+  assert.equal(dup.statusCode, 400);
+
+  // 详情（含学习统计）
+  const detail = await inject('GET', `/api/v1/admin/students/${studentId}`);
+  assert.equal(detail.statusCode, 200);
+  assert.deepEqual(detail.json().stats, { vocabCount: 0, dueReviewCount: 0, completedTopics: 0 });
+
+  // 更新（级别干预 + 冻结）
+  const updated = await inject('PUT', `/api/v1/admin/students/${studentId}`, {
+    currentLevel: 'A2',
+    status: 'SUSPENDED',
+  });
+  assert.equal(updated.statusCode, 200);
+  assert.equal(updated.json().status, 'SUSPENDED');
+  await inject('PUT', `/api/v1/admin/students/${studentId}`, { status: 'ACTIVE' });
+
+  // 重置密码：指定新密码 → 可用新密码登录
+  const reset = await inject('POST', `/api/v1/admin/students/${studentId}/reset-password`, {
+    newPassword: 'new-password-456',
+  });
+  assert.equal(reset.statusCode, 200);
+  const relogin = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/student-login',
+    payload: { email: 'report@example.com', password: 'new-password-456' },
+  });
+  assert.equal(relogin.statusCode, 200);
+
+  // 不指定密码 → 生成随机密码返回一次
+  const generated = await inject('POST', `/api/v1/admin/students/${studentId}/reset-password`, {});
+  assert.equal(generated.statusCode, 200);
+  assert.ok(generated.json().generatedPassword.length >= 8);
+
+  // 造学习数据：5 天未学 + 复习积压 35 + 得分连降 → 三类 risk 齐备
+  const topic = await prisma.topic.findFirstOrThrow({ where: { level: 'A1' } });
+  const student = await prisma.user.findUniqueOrThrow({ where: { id: studentId } });
+  for (let i = 0; i < 35; i++) {
+    const entry = await prisma.vocabEntry.upsert({
+      where: { word: `risk-test-${i}` },
+      update: {},
+      create: { word: `risk-test-${i}`, wordType: 'NOUN', translationZh: `词 ${i}`, translationEn: `word ${i}`, isActive: true },
+    });
+    await prisma.userVocabulary.upsert({
+      where: { userId_vocabEntryId: { userId: studentId, vocabEntryId: entry.id } },
+      update: { nextReviewAt: new Date() },
+      create: { userId: studentId, vocabEntryId: entry.id, topicId: topic.id, nextReviewAt: new Date() },
+    });
+  }
+  for (const [daysAgo, score] of [[7, 90], [6, 70], [5, 50]] as const) {
+    await prisma.dailyLog.create({
+      data: { userId: studentId, topicId: topic.id, date: new Date(Date.now() - daysAgo * DAY_MS), score },
+    });
+  }
+  await prisma.user.update({ where: { id: studentId }, data: { lastStudyAt: new Date(Date.now() - 5 * DAY_MS) } });
+
+  // learning-report：trend / weakTags / dueBacklog / riskFlags
+  const report = await inject('GET', `/api/v1/admin/students/${studentId}/learning-report`);
+  assert.equal(report.statusCode, 200);
+  const body = report.json();
+  assert.equal(body.trend.length, 14);
+  assert.ok(Array.isArray(body.weakTags));
+  assert.ok(body.dueBacklog > 30);
+  assert.deepEqual(body.riskFlags.sort(), ['DISENGAGED', 'REVIEW_BACKLOG', 'SLIDING_SCORE']);
+
+  // 列表 risk 过滤打标（§6.4）
+  const backlogList = await inject('GET', '/api/v1/admin/students?risk=REVIEW_BACKLOG');
+  assert.equal(backlogList.statusCode, 200);
+  assert.ok(backlogList.json().items.some((s: { id: number }) => s.id === studentId));
+  const disengagedList = await inject('GET', '/api/v1/admin/students?risk=DISENGAGED');
+  assert.ok(disengagedList.json().items.some((s: { id: number }) => s.id === studentId));
+  const slidingList = await inject('GET', '/api/v1/admin/students?risk=SLIDING_SCORE');
+  assert.ok(slidingList.json().items.some((s: { id: number }) => s.id === studentId));
+  // seed 学生无连降得分记录 → 不在 SLIDING_SCORE 过滤结果中
+  const seedStudent = await prisma.user.findUniqueOrThrow({ where: { email: 'student@example.com' } });
+  assert.ok(slidingList.json().items.every((s: { id: number }) => s.id !== seedStudent.id));
+
+  // 搜索过滤
+  const searched = await inject('GET', '/api/v1/admin/students?search=report');
+  assert.equal(searched.statusCode, 200);
+  assert.ok(searched.json().items.every((s: { email: string }) => s.email.includes('report')));
+
+  // 重置进度：学习状态清空、账号保留
+  const resetProgress = await inject('POST', `/api/v1/admin/students/${studentId}/reset-progress`);
+  assert.equal(resetProgress.statusCode, 200);
+  assert.equal(await prisma.userVocabulary.count({ where: { userId: studentId } }), 0);
+  assert.equal(await prisma.dailyLog.count({ where: { userId: studentId } }), 0);
+  assert.equal(await prisma.learningEvent.count({ where: { userId: studentId } }), 0);
+  const afterReset = await prisma.user.findUniqueOrThrow({ where: { id: studentId } });
+  assert.equal(afterReset.status, 'ACTIVE');
+
+  // 不存在的学生 → 400
+  const notFound = await inject('GET', '/api/v1/admin/students/999999');
+  assert.equal(notFound.statusCode, 400);
+  assert.equal(notFound.json().error.code, 'VALIDATION_INVALID_PARAM');
+});

@@ -1,0 +1,335 @@
+/**
+ * 管理端 API 客户端（§9.4 Admin APIs）。
+ *
+ * 覆盖五模块：大纲配置 / 词汇字典 / Agent Prompt 热更新 /
+ * LLM 供应商与调用日志 / 学生管理。
+ */
+import { apiFetch } from './api';
+
+// -------------------- 大纲配置（/admin/curriculum） --------------------
+
+export interface AdminTopic {
+  id: number;
+  level: string;
+  sortOrder: number;
+  title: string;
+  titleLocal: string | null;
+  grammarFocus: string | null;
+  errorTagKeys: string | null;
+  vocabEntryIds: number[];
+}
+
+export interface TopicInput {
+  level: string;
+  sortOrder: number;
+  title: string;
+  titleLocal?: Record<string, string>;
+  grammarFocus?: string;
+  errorTagKeys?: string[];
+  vocabEntryIds?: number[];
+}
+
+export interface CoursePackage {
+  topics: (TopicInput & { vocab?: VocabEntryInput[] })[];
+}
+
+export function fetchCurriculum(level?: string): Promise<{ topics: AdminTopic[] }> {
+  const qs = level ? `?level=${encodeURIComponent(level)}` : '';
+  return apiFetch<{ topics: AdminTopic[] }>(`/admin/curriculum${qs}`);
+}
+
+export function createTopic(input: TopicInput): Promise<AdminTopic> {
+  return apiFetch<AdminTopic>('/admin/curriculum/topic', { method: 'POST', json: input });
+}
+
+export function updateTopic(id: number, input: Partial<TopicInput>): Promise<AdminTopic> {
+  return apiFetch<AdminTopic>(`/admin/curriculum/topic/${id}`, { method: 'PUT', json: input });
+}
+
+export function deleteTopic(id: number): Promise<{ deletedTopicId: number }> {
+  return apiFetch<{ deletedTopicId: number }>(`/admin/curriculum/topic/${id}`, { method: 'DELETE' });
+}
+
+export function reorderTopics(items: { id: number; sortOrder: number }[]): Promise<{ updated: number }> {
+  return apiFetch<{ updated: number }>('/admin/curriculum/reorder', { method: 'PUT', json: { items } });
+}
+
+export function exportCurriculum(level?: string): Promise<CoursePackage> {
+  const qs = level ? `?level=${encodeURIComponent(level)}` : '';
+  return apiFetch<CoursePackage>(`/admin/curriculum/export${qs}`);
+}
+
+export function importCurriculum(pkg: CoursePackage): Promise<{ importedTopics: number; importedVocabEntries: number }> {
+  return apiFetch<{ importedTopics: number; importedVocabEntries: number }>('/admin/curriculum/import', {
+    method: 'POST',
+    json: pkg,
+  });
+}
+
+// -------------------- 词汇字典（/admin/vocab） --------------------
+
+export interface ConjugationTable {
+  infinitive: string;
+  tenses: Record<string, Record<string, string>>;
+}
+
+export interface VocabEntryInput {
+  word: string;
+  wordType: 'NOUN' | 'VERB' | 'ADJ' | 'PHRASE';
+  translationZh: string;
+  translationEn: string;
+  gender?: 'M' | 'F';
+  conjugations?: ConjugationTable;
+  exampleSentence?: string;
+  isActive?: boolean;
+  topicIds?: number[];
+}
+
+export interface AdminVocabEntry
+  extends Omit<VocabEntryInput, 'gender' | 'conjugations' | 'exampleSentence' | 'topicIds'> {
+  id: number;
+  gender: 'M' | 'F' | null;
+  conjugations: string | null;
+  exampleSentence: string | null;
+  isActive: boolean;
+  topicIds: number[];
+}
+
+export interface VocabListResult {
+  items: AdminVocabEntry[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
+export function fetchVocabList(params: {
+  search?: string;
+  type?: string;
+  topicId?: number;
+  page?: number;
+  limit?: number;
+}): Promise<VocabListResult> {
+  const query = new URLSearchParams();
+  if (params.search) query.set('search', params.search);
+  if (params.type) query.set('type', params.type);
+  if (params.topicId) query.set('topicId', String(params.topicId));
+  query.set('page', String(params.page ?? 1));
+  query.set('limit', String(params.limit ?? 20));
+  return apiFetch<VocabListResult>(`/admin/vocab?${query.toString()}`);
+}
+
+export function createVocabEntry(input: VocabEntryInput): Promise<AdminVocabEntry> {
+  return apiFetch<AdminVocabEntry>('/admin/vocab', { method: 'POST', json: input });
+}
+
+export function updateVocabEntry(id: number, input: Partial<VocabEntryInput>): Promise<AdminVocabEntry> {
+  return apiFetch<AdminVocabEntry>(`/admin/vocab/${id}`, { method: 'PUT', json: input });
+}
+
+export function deleteVocabEntry(id: number): Promise<{ deletedVocabEntryId?: number; deactivatedVocabEntryId?: number }> {
+  return apiFetch<{ deletedVocabEntryId?: number; deactivatedVocabEntryId?: number }>(`/admin/vocab/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+export function fetchConjugations(id: number): Promise<{ vocabEntryId: number; word: string; conjugations: ConjugationTable | null }> {
+  return apiFetch<{ vocabEntryId: number; word: string; conjugations: ConjugationTable | null }>(
+    `/admin/vocab/${id}/conjugations`,
+  );
+}
+
+export function batchImportVocab(entries: VocabEntryInput[]): Promise<{ imported: number }> {
+  return apiFetch<{ imported: number }>('/admin/vocab/batch-import', { method: 'POST', json: { entries } });
+}
+
+export function exportVocab(type?: string): Promise<{ entries: VocabEntryInput[] }> {
+  const qs = type ? `?type=${encodeURIComponent(type)}` : '';
+  return apiFetch<{ entries: VocabEntryInput[] }>(`/admin/vocab/export${qs}`);
+}
+
+// -------------------- Agent 配置（/admin/agents） --------------------
+
+export interface AgentConfig {
+  agentKey: 'PLANNER' | 'TUTOR' | 'EXAMINER' | 'SUMMARIZER' | string;
+  agentName: string;
+  systemPrompt: string;
+  temperature: number;
+  promptVersion: number;
+  llmConfigId: number | null;
+  updatedAt: string;
+}
+
+export function fetchAgents(): Promise<{ agents: AgentConfig[] }> {
+  return apiFetch<{ agents: AgentConfig[] }>('/admin/agents');
+}
+
+export function updateAgent(
+  agentKey: string,
+  input: { systemPrompt?: string; temperature?: number; llmConfigId?: number | null },
+): Promise<{ agentKey: string; promptVersion: number; cacheInvalidated: boolean; updatedAt: string }> {
+  return apiFetch<{ agentKey: string; promptVersion: number; cacheInvalidated: boolean; updatedAt: string }>(
+    `/admin/agents/${agentKey}`,
+    { method: 'PUT', json: input },
+  );
+}
+
+// -------------------- LLM 供应商与日志（/admin/llm-*） --------------------
+
+export interface LlmProvider {
+  id: number;
+  provider: string;
+  modelName: string;
+  baseUrl: string | null;
+  isActive: boolean;
+  hasApiKey: boolean;
+  maskedApiKey: string | null;
+}
+
+export function fetchLlmProviders(): Promise<{ providers: LlmProvider[] }> {
+  return apiFetch<{ providers: LlmProvider[] }>('/admin/llm-providers');
+}
+
+export function createLlmProvider(input: {
+  provider: string;
+  modelName: string;
+  apiKey?: string;
+  baseUrl?: string;
+  isActive?: boolean;
+}): Promise<LlmProvider> {
+  return apiFetch<LlmProvider>('/admin/llm-providers', { method: 'POST', json: input });
+}
+
+export function updateLlmProvider(
+  id: number,
+  input: Partial<{ provider: string; modelName: string; apiKey: string; baseUrl: string; isActive: boolean }>,
+): Promise<LlmProvider> {
+  return apiFetch<LlmProvider>(`/admin/llm-providers/${id}`, { method: 'PUT', json: input });
+}
+
+export interface LlmLogEntry {
+  id: number;
+  agentKey: string;
+  userId: number | null;
+  cacheHit: boolean;
+  promptTokens: number;
+  completionTokens: number;
+  latencyMs: number;
+  requestPrompt: string;
+  responseBody: string;
+  status: string;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+export function fetchLlmLogs(params: {
+  agentKey?: string;
+  cacheHit?: boolean;
+  status?: string;
+  page?: number;
+  limit?: number;
+}): Promise<{ items: LlmLogEntry[]; page: number; limit: number; total: number }> {
+  const query = new URLSearchParams();
+  if (params.agentKey) query.set('agentKey', params.agentKey);
+  if (params.cacheHit !== undefined) query.set('cacheHit', String(params.cacheHit));
+  if (params.status) query.set('status', params.status);
+  query.set('page', String(params.page ?? 1));
+  query.set('limit', String(params.limit ?? 20));
+  return apiFetch<{ items: LlmLogEntry[]; page: number; limit: number; total: number }>(
+    `/admin/llm-logs?${query.toString()}`,
+  );
+}
+
+// -------------------- 学生管理（/admin/students） --------------------
+
+export type RiskFlag = 'DISENGAGED' | 'SLIDING_SCORE' | 'REVIEW_BACKLOG';
+
+export interface AdminStudent {
+  id: number;
+  email: string;
+  username: string;
+  currentLevel: string;
+  status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+  dailyGoalMin: number;
+  timezone: string;
+  locale: string;
+  lastLoginAt: string | null;
+  lastStudyAt: string | null;
+  createdAt: string;
+  riskFlags: RiskFlag[];
+}
+
+export interface AdminStudentDetail extends AdminStudent {
+  interests: string | null;
+  notes: string | null;
+  stats: { vocabCount: number; dueReviewCount: number; completedTopics: number };
+}
+
+export interface LearningReport {
+  trend: { date: string; score: number | null; durationSec: number; reviewCount: number; studied: boolean }[];
+  weakTags: { key: string; weaknessScore: number; hitCount: number; lastSeenAt: string; suggestedTopics: { topicId: number; title: string }[] }[];
+  dueBacklog: number;
+  riskFlags: RiskFlag[];
+}
+
+export function fetchStudents(params: { search?: string; status?: string; risk?: string } = {}): Promise<{ items: AdminStudent[]; total: number }> {
+  const query = new URLSearchParams();
+  if (params.search) query.set('search', params.search);
+  if (params.status) query.set('status', params.status);
+  if (params.risk) query.set('risk', params.risk);
+  const qs = query.toString();
+  return apiFetch<{ items: AdminStudent[]; total: number }>(`/admin/students${qs ? `?${qs}` : ''}`);
+}
+
+export function createStudent(input: {
+  email: string;
+  username: string;
+  password: string;
+  currentLevel?: string;
+  interests?: string;
+  dailyGoalMin?: number;
+  timezone?: string;
+  locale?: string;
+}): Promise<{ id: number; email: string; username: string }> {
+  return apiFetch<{ id: number; email: string; username: string }>('/admin/students', {
+    method: 'POST',
+    json: input,
+  });
+}
+
+export function fetchStudentDetail(id: number): Promise<AdminStudentDetail> {
+  return apiFetch<AdminStudentDetail>(`/admin/students/${id}`);
+}
+
+export function updateStudent(
+  id: number,
+  input: Partial<{
+    username: string;
+    currentLevel: string;
+    interests: string | null;
+    dailyGoalMin: number;
+    timezone: string;
+    locale: string;
+    status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
+    notes: string | null;
+  }>,
+): Promise<{ id: number; email: string; username: string; status: string }> {
+  return apiFetch<{ id: number; email: string; username: string; status: string }>(`/admin/students/${id}`, {
+    method: 'PUT',
+    json: input,
+  });
+}
+
+export function resetStudentPassword(id: number, newPassword?: string): Promise<{ id: number; generatedPassword?: string }> {
+  return apiFetch<{ id: number; generatedPassword?: string }>(`/admin/students/${id}/reset-password`, {
+    method: 'POST',
+    json: newPassword ? { newPassword } : {},
+  });
+}
+
+export function resetStudentProgress(id: number): Promise<{ id: number; resetAt: string }> {
+  return apiFetch<{ id: number; resetAt: string }>(`/admin/students/${id}/reset-progress`, { method: 'POST' });
+}
+
+export function fetchLearningReport(id: number): Promise<LearningReport> {
+  return apiFetch<LearningReport>(`/admin/students/${id}/learning-report`);
+}

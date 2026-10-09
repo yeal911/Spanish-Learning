@@ -4,7 +4,7 @@ import { z } from 'zod';
 import prisma from '../lib/prisma';
 import { AppError } from '../lib/errors';
 import { Principal, signToken } from '../lib/jwt';
-import { authenticate, requireRole } from '../middleware/auth';
+import { authenticate } from '../middleware/auth';
 import { toIsoUtc } from '../utils/datetime';
 
 const loginSchema = z.object({
@@ -123,22 +123,4 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   });
 }
 
-/**
- * 管理端最小受保护路由（RBAC 演示）：仅 SUPER_ADMIN 可访问。
- * 学生 Token 访问 → AUTH_FORBIDDEN（403），可 curl 验证双角色鉴权。
- */
-export async function adminRoutes(app: FastifyInstance): Promise<void> {
-  app.get(
-    '/api/v1/admin/overview',
-    { preHandler: [authenticate, requireRole('SUPER_ADMIN')] },
-    async () => {
-      const [students, topics, vocabEntries, errorTags] = await Promise.all([
-        prisma.user.count(),
-        prisma.topic.count(),
-        prisma.vocabEntry.count(),
-        prisma.errorTag.count(),
-      ]);
-      return { students, topics, vocabEntries, errorTags };
-    },
-  );
-}
+// 管理端全部接口（§9.4）见 admin.routes.ts，由 app.ts 统一注册。

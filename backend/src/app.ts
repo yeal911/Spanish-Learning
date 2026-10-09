@@ -4,7 +4,8 @@ import { env } from './config/env';
 import { serializeDates } from './lib/prisma';
 import { assignRequestId } from './lib/request-id';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
-import { adminRoutes, authRoutes } from './routes/auth.routes';
+import { adminRoutes } from './routes/admin.routes';
+import { authRoutes } from './routes/auth.routes';
 import { studentRoutes } from './routes/student.routes';
 import { toIsoUtc } from './utils/datetime';
 

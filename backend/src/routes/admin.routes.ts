@@ -1,0 +1,865 @@
+/**
+ * 管理员后台接口（§9.4 Admin APIs），全部要求 SUPER_ADMIN 角色。
+ *
+ * 覆盖模块（§8）：
+ * - 大纲配置   GET/POST/PUT/DELETE /admin/curriculum*（含拖拽排序、TopicVocab 勾选、JSON 导入导出）
+ * - 词汇字典   GET/POST/PUT/DELETE /admin/vocab*（双释义必填、§3.1 变位表、批量导入导出）
+ * - Agent 配置 GET/PUT /admin/agents*（Prompt 热更新 → promptVersion+1 → 缓存失效）
+ * - LLM 供应   GET/POST/PUT /admin/llm-providers*（Key 脱敏返回）
+ * - LLM 日志   GET /admin/llm-logs（分页 + agentKey/cacheHit 过滤，审计含 cacheHit）
+ * - 学生管理   GET/POST/PUT /admin/students*（CRUD、重置密码、重置进度、risk 过滤、learning-report）
+ */
+import bcrypt from 'bcryptjs';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { AppError } from '../lib/errors';
+import prisma from '../lib/prisma';
+import { authenticate, requireRole } from '../middleware/auth';
+import { computeRiskFlags, getLearningReport, type RiskFlag } from '../services/dashboard';
+import { parseBody, parsePagination } from '../lib/validate';
+
+const adminAuth = [authenticate, requireRole('SUPER_ADMIN')];
+
+const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
+const WORD_TYPES = ['NOUN', 'VERB', 'ADJ', 'PHRASE'] as const;
+
+/** 本地化 JSON 字段（titleLocal / labelLocal）：任意语言键 → 文案。 */
+const localizedStringSchema = z.record(z.string().min(1));
+
+const topicSchema = z.object({
+  level: z.enum(LEVELS),
+  sortOrder: z.number().int().min(0),
+  title: z.string().min(1),
+  titleLocal: localizedStringSchema.optional(),
+  grammarFocus: z.string().optional(),
+  errorTagKeys: z.array(z.string()).optional(),
+  vocabEntryIds: z.array(z.number().int().positive()).optional(),
+});
+
+const vocabEntrySchema = z.object({
+  word: z.string().min(1),
+  wordType: z.enum(WORD_TYPES),
+  translationZh: z.string().min(1), // 中英双释义双必填（§8）
+  translationEn: z.string().min(1),
+  gender: z.enum(['M', 'F']).optional(),
+  conjugations: z.object({ infinitive: z.string(), tenses: z.record(z.record(z.string())) }).optional(),
+  exampleSentence: z.string().optional(),
+  isActive: z.boolean().optional(),
+  topicIds: z.array(z.number().int().positive()).optional(),
+});
+
+/** 课程包（导入/导出契约）：topics[] 各自带词条列表（§8 批量导入导出）。 */
+const coursePackageSchema = z.object({
+  topics: z.array(
+    topicSchema.extend({
+      vocab: z.array(vocabEntrySchema).optional(),
+    }),
+  ),
+});
+
+const batchImportSchema = z.object({
+  entries: z.array(vocabEntrySchema),
+});
+
+const agentUpdateSchema = z.object({
+  systemPrompt: z.string().min(1).optional(),
+  temperature: z.number().min(0).max(2).optional(),
+  llmConfigId: z.number().int().positive().nullable().optional(),
+});
+
+const llmProviderSchema = z.object({
+  provider: z.string().min(1),
+  modelName: z.string().min(1),
+  apiKey: z.string().optional(),
+  baseUrl: z.string().optional(),
+  isActive: z.boolean().optional(),
+});
+
+const studentCreateSchema = z.object({
+  email: z.string().email(),
+  username: z.string().min(1),
+  password: z.string().min(8),
+  currentLevel: z.enum(LEVELS).optional(),
+  interests: z.string().optional(),
+  dailyGoalMin: z.number().int().min(5).max(240).optional(),
+  timezone: z.string().optional(),
+  locale: z.string().optional(),
+});
+
+const studentUpdateSchema = z.object({
+  username: z.string().min(1).optional(),
+  currentLevel: z.enum(LEVELS).optional(),
+  interests: z.string().nullable().optional(),
+  dailyGoalMin: z.number().int().min(5).max(240).optional(),
+  timezone: z.string().optional(),
+  locale: z.string().optional(),
+  status: z.enum(['ACTIVE', 'SUSPENDED', 'ARCHIVED']).optional(),
+  notes: z.string().nullable().optional(),
+});
+
+const resetPasswordSchema = z.object({
+  newPassword: z.string().min(8).optional(), // 缺省时服务端生成随机密码并返回
+});
+
+/** Topic 视图：附 TopicVocab 词条 ID 列表（管理端勾选回显）。 */
+async function topicView(topic: {
+  id: number;
+  level: string;
+  sortOrder: number;
+  title: string;
+  titleLocal: string | null;
+  grammarFocus: string | null;
+  errorTagKeys: string | null;
+}) {
+  const topicVocabs = await prisma.topicVocab.findMany({
+    where: { topicId: topic.id },
+    orderBy: { vocabEntryId: 'asc' },
+    select: { vocabEntryId: true },
+  });
+  return { ...topic, vocabEntryIds: topicVocabs.map((tv) => tv.vocabEntryId) };
+}
+
+/** 词条视图：附关联 Topic 列表（§8 "该词出现在哪些 Topic"）。 */
+async function vocabView(entry: {
+  id: number;
+  word: string;
+  wordType: string;
+  translationZh: string;
+  translationEn: string;
+  gender: string | null;
+  conjugations: string | null;
+  exampleSentence: string | null;
+  isActive: boolean;
+}) {
+  const topicVocabs = await prisma.topicVocab.findMany({
+    where: { vocabEntryId: entry.id },
+    select: { topicId: true },
+    orderBy: { topicId: 'asc' },
+  });
+  return { ...entry, topicIds: topicVocabs.map((tv) => tv.topicId) };
+}
+
+/** 同步 Topic 的词条勾选（全量替换 TopicVocab 关联）。 */
+async function syncTopicVocab(topicId: number, vocabEntryIds: number[]) {
+  await prisma.topicVocab.deleteMany({ where: { topicId } });
+  for (const vocabEntryId of vocabEntryIds) {
+    const entry = await prisma.vocabEntry.findUnique({ where: { id: vocabEntryId } });
+    if (!entry) {
+      throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'VOCAB_ENTRY', vocabEntryId, reason: 'NOT_FOUND' });
+    }
+    await prisma.topicVocab.upsert({
+      where: { topicId_vocabEntryId: { topicId, vocabEntryId } },
+      update: {},
+      create: { topicId, vocabEntryId },
+    });
+  }
+}
+
+/** 同步词条的 Topic 关联（全量替换）。 */
+async function syncVocabTopics(vocabEntryId: number, topicIds: number[]) {
+  await prisma.topicVocab.deleteMany({ where: { vocabEntryId } });
+  for (const topicId of topicIds) {
+    const topic = await prisma.topic.findUnique({ where: { id: topicId } });
+    if (!topic) {
+      throw new AppError('TOPIC_NOT_FOUND', { topicId });
+    }
+    await prisma.topicVocab.upsert({
+      where: { topicId_vocabEntryId: { topicId, vocabEntryId } },
+      update: {},
+      create: { topicId, vocabEntryId },
+    });
+  }
+}
+
+/** 词条 upsert（按 word 唯一键，导入幂等）。 */
+async function upsertVocabEntry(input: z.infer<typeof vocabEntrySchema>) {
+  const data = {
+    word: input.word,
+    wordType: input.wordType,
+    translationZh: input.translationZh,
+    translationEn: input.translationEn,
+    gender: input.gender ?? null,
+    conjugations: input.conjugations ? JSON.stringify(input.conjugations) : null,
+    exampleSentence: input.exampleSentence ?? null,
+    isActive: input.isActive ?? true,
+  };
+  const entry = await prisma.vocabEntry.upsert({
+    where: { word: input.word },
+    update: data,
+    create: data,
+  });
+  if (input.topicIds) {
+    await syncVocabTopics(entry.id, input.topicIds);
+  }
+  return entry;
+}
+
+/** LLM 供应商视图：API Key 脱敏（只回掩码与是否已配置）。 */
+function providerView(p: {
+  id: number;
+  provider: string;
+  modelName: string;
+  apiKey: string | null;
+  baseUrl: string | null;
+  isActive: boolean;
+}) {
+  return {
+    id: p.id,
+    provider: p.provider,
+    modelName: p.modelName,
+    baseUrl: p.baseUrl,
+    isActive: p.isActive,
+    hasApiKey: Boolean(p.apiKey),
+    maskedApiKey: p.apiKey ? `${p.apiKey.slice(0, 4)}****${p.apiKey.slice(-4)}` : null,
+  };
+}
+
+export async function adminRoutes(app: FastifyInstance): Promise<void> {
+  // -------------------- 概览（P0 既有） --------------------
+  app.get('/api/v1/admin/overview', { preHandler: adminAuth }, async () => {
+    const [students, topics, vocabEntries, errorTags] = await Promise.all([
+      prisma.user.count(),
+      prisma.topic.count(),
+      prisma.vocabEntry.count(),
+      prisma.errorTag.count(),
+    ]);
+    return { students, topics, vocabEntries, errorTags };
+  });
+
+  // -------------------- 大纲配置（§8 /admin/curriculum） --------------------
+  app.get<{ Querystring: { level?: string } }>(
+    '/api/v1/admin/curriculum',
+    { preHandler: adminAuth },
+    async (req) => {
+      const level = req.query.level;
+      if (level && !(LEVELS as readonly string[]).includes(level)) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { field: 'level', allowed: LEVELS });
+      }
+      const topics = await prisma.topic.findMany({
+        where: level ? { level } : undefined,
+        orderBy: [{ level: 'asc' }, { sortOrder: 'asc' }],
+      });
+      return { topics: await Promise.all(topics.map(topicView)) };
+    },
+  );
+
+  app.post('/api/v1/admin/curriculum/topic', { preHandler: adminAuth }, async (req) => {
+    const input = parseBody(topicSchema, req.body);
+    const topic = await prisma.topic.create({
+      data: {
+        level: input.level,
+        sortOrder: input.sortOrder,
+        title: input.title,
+        titleLocal: input.titleLocal ? JSON.stringify(input.titleLocal) : null,
+        grammarFocus: input.grammarFocus ?? null,
+        errorTagKeys: input.errorTagKeys ? JSON.stringify(input.errorTagKeys) : null,
+      },
+    });
+    if (input.vocabEntryIds) {
+      await syncTopicVocab(topic.id, input.vocabEntryIds);
+    }
+    return topicView(topic);
+  });
+
+  app.put<{ Params: { id: string } }>(
+    '/api/v1/admin/curriculum/topic/:id',
+    { preHandler: adminAuth },
+    async (req) => {
+      const id = Number(req.params.id);
+      const input = parseBody(topicSchema.partial(), req.body);
+      const topic = await prisma.topic.findUnique({ where: { id } });
+      if (!topic) throw new AppError('TOPIC_NOT_FOUND', { topicId: id });
+
+      const updated = await prisma.topic.update({
+        where: { id },
+        data: {
+          ...(input.level !== undefined ? { level: input.level } : {}),
+          ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
+          ...(input.title !== undefined ? { title: input.title } : {}),
+          ...(input.titleLocal !== undefined
+            ? { titleLocal: input.titleLocal ? JSON.stringify(input.titleLocal) : null }
+            : {}),
+          ...(input.grammarFocus !== undefined ? { grammarFocus: input.grammarFocus ?? null } : {}),
+          ...(input.errorTagKeys !== undefined
+            ? { errorTagKeys: input.errorTagKeys ? JSON.stringify(input.errorTagKeys) : null }
+            : {}),
+        },
+      });
+      if (input.vocabEntryIds !== undefined) {
+        await syncTopicVocab(id, input.vocabEntryIds);
+      }
+      return topicView(updated);
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    '/api/v1/admin/curriculum/topic/:id',
+    { preHandler: adminAuth },
+    async (req) => {
+      const id = Number(req.params.id);
+      const topic = await prisma.topic.findUnique({ where: { id } });
+      if (!topic) throw new AppError('TOPIC_NOT_FOUND', { topicId: id });
+      await prisma.topic.delete({ where: { id } });
+      return { deletedTopicId: id };
+    },
+  );
+
+  // 拖拽排序：批量更新 sortOrder（§8）
+  app.put(
+    '/api/v1/admin/curriculum/reorder',
+    { preHandler: adminAuth },
+    async (req) => {
+      const schema = z.object({
+        items: z.array(z.object({ id: z.number().int().positive(), sortOrder: z.number().int().min(0) })).min(1),
+      });
+      const { items } = parseBody(schema, req.body);
+      for (const item of items) {
+        const topic = await prisma.topic.findUnique({ where: { id: item.id } });
+        if (!topic) throw new AppError('TOPIC_NOT_FOUND', { topicId: item.id });
+        await prisma.topic.update({ where: { id: item.id }, data: { sortOrder: item.sortOrder } });
+      }
+      return { updated: items.length };
+    },
+  );
+
+  // JSON 课程包导出（含词条与关联，§8）
+  app.get<{ Querystring: { level?: string } }>(
+    '/api/v1/admin/curriculum/export',
+    { preHandler: adminAuth },
+    async (req) => {
+      const level = req.query.level;
+      const topics = await prisma.topic.findMany({
+        where: level ? { level } : undefined,
+        orderBy: [{ level: 'asc' }, { sortOrder: 'asc' }],
+        include: { topicVocabs: { include: { vocabEntry: true }, orderBy: { vocabEntryId: 'asc' } } },
+      });
+      return {
+        topics: topics.map((t) => ({
+          level: t.level,
+          sortOrder: t.sortOrder,
+          title: t.title,
+          titleLocal: t.titleLocal ? JSON.parse(t.titleLocal) : undefined,
+          grammarFocus: t.grammarFocus ?? undefined,
+          errorTagKeys: t.errorTagKeys ? JSON.parse(t.errorTagKeys) : undefined,
+          vocab: t.topicVocabs.map((tv) => ({
+            word: tv.vocabEntry.word,
+            wordType: tv.vocabEntry.wordType,
+            translationZh: tv.vocabEntry.translationZh,
+            translationEn: tv.vocabEntry.translationEn,
+            gender: tv.vocabEntry.gender ?? undefined,
+            conjugations: tv.vocabEntry.conjugations ? JSON.parse(tv.vocabEntry.conjugations) : undefined,
+            exampleSentence: tv.vocabEntry.exampleSentence ?? undefined,
+          })),
+        })),
+      };
+    },
+  );
+
+  // JSON 课程包导入（幂等 upsert：Topic 按 level+title、词条按 word）
+  app.post('/api/v1/admin/curriculum/import', { preHandler: adminAuth }, async (req) => {
+    const pkg = parseBody(coursePackageSchema, req.body);
+    let topicCount = 0;
+    let vocabCount = 0;
+    for (const t of pkg.topics) {
+      const existing = await prisma.topic.findFirst({ where: { level: t.level, title: t.title } });
+      const data = {
+        level: t.level,
+        sortOrder: t.sortOrder,
+        title: t.title,
+        titleLocal: t.titleLocal ? JSON.stringify(t.titleLocal) : null,
+        grammarFocus: t.grammarFocus ?? null,
+        errorTagKeys: t.errorTagKeys ? JSON.stringify(t.errorTagKeys) : null,
+      };
+      const topic = existing
+        ? await prisma.topic.update({ where: { id: existing.id }, data })
+        : await prisma.topic.create({ data });
+      topicCount++;
+
+      const entryIds: number[] = [];
+      for (const v of t.vocab ?? []) {
+        const entry = await upsertVocabEntry(v);
+        entryIds.push(entry.id);
+        vocabCount++;
+      }
+      if (t.vocabEntryIds) entryIds.push(...t.vocabEntryIds);
+      if (entryIds.length > 0) {
+        await syncTopicVocab(topic.id, entryIds);
+      }
+    }
+    return { importedTopics: topicCount, importedVocabEntries: vocabCount };
+  });
+
+  // -------------------- 词汇字典（§8 /admin/vocab） --------------------
+  app.get<{ Querystring: Record<string, string | undefined> }>(
+    '/api/v1/admin/vocab',
+    { preHandler: adminAuth },
+    async (req) => {
+      const { page, limit } = parsePagination(req.query);
+      const { search, type, topicId } = req.query;
+      const where = {
+        ...(search
+          ? {
+              OR: [
+                { word: { contains: search } },
+                { translationZh: { contains: search } },
+                { translationEn: { contains: search } },
+              ],
+            }
+          : {}),
+        ...(type ? { wordType: type } : {}),
+        ...(topicId ? { topicVocabs: { some: { topicId: Number(topicId) } } } : {}),
+      };
+      const [total, entries] = await Promise.all([
+        prisma.vocabEntry.count({ where }),
+        prisma.vocabEntry.findMany({
+          where,
+          orderBy: { word: 'asc' },
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+      ]);
+      return { items: await Promise.all(entries.map(vocabView)), page, limit, total };
+    },
+  );
+
+  app.post('/api/v1/admin/vocab', { preHandler: adminAuth }, async (req) => {
+    const input = parseBody(vocabEntrySchema, req.body);
+    const duplicate = await prisma.vocabEntry.findUnique({ where: { word: input.word } });
+    if (duplicate) {
+      throw new AppError('VALIDATION_INVALID_PARAM', { field: 'word', reason: 'DUPLICATE' });
+    }
+    const entry = await upsertVocabEntry(input);
+    return vocabView(entry);
+  });
+
+  app.put<{ Params: { id: string } }>(
+    '/api/v1/admin/vocab/:id',
+    { preHandler: adminAuth },
+    async (req) => {
+      const id = Number(req.params.id);
+      const input = parseBody(vocabEntrySchema.partial(), req.body);
+      const entry = await prisma.vocabEntry.findUnique({ where: { id } });
+      if (!entry) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'VOCAB_ENTRY', id, reason: 'NOT_FOUND' });
+      }
+      if (input.word !== undefined && input.word !== entry.word) {
+        const duplicate = await prisma.vocabEntry.findUnique({ where: { word: input.word } });
+        if (duplicate) {
+          throw new AppError('VALIDATION_INVALID_PARAM', { field: 'word', reason: 'DUPLICATE' });
+        }
+      }
+      const updated = await prisma.vocabEntry.update({
+        where: { id },
+        data: {
+          ...(input.word !== undefined ? { word: input.word } : {}),
+          ...(input.wordType !== undefined ? { wordType: input.wordType } : {}),
+          ...(input.translationZh !== undefined ? { translationZh: input.translationZh } : {}),
+          ...(input.translationEn !== undefined ? { translationEn: input.translationEn } : {}),
+          ...(input.gender !== undefined ? { gender: input.gender ?? null } : {}),
+          ...(input.conjugations !== undefined
+            ? { conjugations: input.conjugations ? JSON.stringify(input.conjugations) : null }
+            : {}),
+          ...(input.exampleSentence !== undefined ? { exampleSentence: input.exampleSentence ?? null } : {}),
+          ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+        },
+      });
+      if (input.topicIds !== undefined) {
+        await syncVocabTopics(id, input.topicIds);
+      }
+      return vocabView(updated);
+    },
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    '/api/v1/admin/vocab/:id',
+    { preHandler: adminAuth },
+    async (req) => {
+      const id = Number(req.params.id);
+      const entry = await prisma.vocabEntry.findUnique({ where: { id } });
+      if (!entry) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'VOCAB_ENTRY', id, reason: 'NOT_FOUND' });
+      }
+      const inUse = await prisma.userVocabulary.count({ where: { vocabEntryId: id } });
+      if (inUse > 0) {
+        // 已进入学生词库的词条只停用不删除（保留 SRS 历史可解释性）
+        await prisma.vocabEntry.update({ where: { id }, data: { isActive: false } });
+        return { deactivatedVocabEntryId: id, inUse };
+      }
+      await prisma.vocabEntry.delete({ where: { id } });
+      return { deletedVocabEntryId: id };
+    },
+  );
+
+  // 变位表结构化读取（表单回显，§9.4）
+  app.get<{ Params: { id: string } }>(
+    '/api/v1/admin/vocab/:id/conjugations',
+    { preHandler: adminAuth },
+    async (req) => {
+      const id = Number(req.params.id);
+      const entry = await prisma.vocabEntry.findUnique({ where: { id } });
+      if (!entry) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'VOCAB_ENTRY', id, reason: 'NOT_FOUND' });
+      }
+      return {
+        vocabEntryId: id,
+        word: entry.word,
+        conjugations: entry.conjugations ? JSON.parse(entry.conjugations) : null,
+      };
+    },
+  );
+
+  // 批量导入（JSON 词条包，幂等 upsert by word）
+  app.post('/api/v1/admin/vocab/batch-import', { preHandler: adminAuth }, async (req) => {
+    const { entries } = parseBody(batchImportSchema, req.body);
+    for (const entry of entries) {
+      await upsertVocabEntry(entry);
+    }
+    return { imported: entries.length };
+  });
+
+  // 批量导出
+  app.get<{ Querystring: Record<string, string | undefined> }>(
+    '/api/v1/admin/vocab/export',
+    { preHandler: adminAuth },
+    async (req) => {
+      const { type, topicId } = req.query;
+      const where = {
+        ...(type ? { wordType: type } : {}),
+        ...(topicId ? { topicVocabs: { some: { topicId: Number(topicId) } } } : {}),
+      };
+      const entries = await prisma.vocabEntry.findMany({ where, orderBy: { word: 'asc' } });
+      return {
+        entries: await Promise.all(
+          entries.map(async (e) => ({
+            word: e.word,
+            wordType: e.wordType,
+            translationZh: e.translationZh,
+            translationEn: e.translationEn,
+            gender: e.gender ?? undefined,
+            conjugations: e.conjugations ? JSON.parse(e.conjugations) : undefined,
+            exampleSentence: e.exampleSentence ?? undefined,
+            isActive: e.isActive,
+            topicIds: (
+              await prisma.topicVocab.findMany({ where: { vocabEntryId: e.id }, select: { topicId: true } })
+            ).map((tv) => tv.topicId),
+          })),
+        ),
+      };
+    },
+  );
+
+  // -------------------- Agent 与 Prompt 热更新（§8 /admin/agent-settings） --------------------
+  app.get('/api/v1/admin/agents', { preHandler: adminAuth }, async () => {
+    const agents = await prisma.agentConfig.findMany({ orderBy: { agentKey: 'asc' } });
+    return {
+      agents: agents.map((a) => ({
+        agentKey: a.agentKey,
+        agentName: a.agentName,
+        systemPrompt: a.systemPrompt,
+        temperature: a.temperature,
+        promptVersion: a.promptVersion,
+        llmConfigId: a.llmConfigId,
+        updatedAt: a.updatedAt,
+      })),
+    };
+  });
+
+  app.put<{ Params: { agentKey: string } }>(
+    '/api/v1/admin/agents/:agentKey',
+    { preHandler: adminAuth },
+    async (req) => {
+      const { agentKey } = req.params;
+      const config = await prisma.agentConfig.findUnique({ where: { agentKey } });
+      if (!config) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'AGENT_CONFIG', agentKey, reason: 'NOT_FOUND' });
+      }
+      const input = parseBody(agentUpdateSchema, req.body);
+
+      // Prompt 热更新：systemPrompt 变更即 promptVersion +1（§7 缓存失效）
+      const promptChanged = input.systemPrompt !== undefined && input.systemPrompt !== config.systemPrompt;
+      const updated = await prisma.agentConfig.update({
+        where: { agentKey },
+        data: {
+          ...(input.systemPrompt !== undefined ? { systemPrompt: input.systemPrompt } : {}),
+          ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
+          ...(input.llmConfigId !== undefined ? { llmConfigId: input.llmConfigId } : {}),
+          ...(promptChanged ? { promptVersion: { increment: 1 } } : {}),
+        },
+      });
+      return {
+        agentKey: updated.agentKey,
+        promptVersion: updated.promptVersion,
+        cacheInvalidated: promptChanged,
+        updatedAt: updated.updatedAt,
+      };
+    },
+  );
+
+  // -------------------- LLM 供应商配置（§8 /admin/llm） --------------------
+  app.get('/api/v1/admin/llm-providers', { preHandler: adminAuth }, async () => {
+    const providers = await prisma.llmProviderConfig.findMany({ orderBy: { id: 'asc' } });
+    return { providers: providers.map(providerView) };
+  });
+
+  app.post('/api/v1/admin/llm-providers', { preHandler: adminAuth }, async (req) => {
+    const input = parseBody(llmProviderSchema, req.body);
+    const provider = await prisma.llmProviderConfig.create({
+      data: {
+        provider: input.provider,
+        modelName: input.modelName,
+        apiKey: input.apiKey ?? null,
+        baseUrl: input.baseUrl ?? null,
+        isActive: input.isActive ?? true,
+      },
+    });
+    return providerView(provider);
+  });
+
+  app.put<{ Params: { id: string } }>(
+    '/api/v1/admin/llm-providers/:id',
+    { preHandler: adminAuth },
+    async (req) => {
+      const id = Number(req.params.id);
+      const existing = await prisma.llmProviderConfig.findUnique({ where: { id } });
+      if (!existing) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'LLM_PROVIDER', id, reason: 'NOT_FOUND' });
+      }
+      const input = parseBody(llmProviderSchema.partial(), req.body);
+      const updated = await prisma.llmProviderConfig.update({
+        where: { id },
+        data: {
+          ...(input.provider !== undefined ? { provider: input.provider } : {}),
+          ...(input.modelName !== undefined ? { modelName: input.modelName } : {}),
+          // apiKey 缺省/空串时不覆盖既有 Key（避免误清空）
+          ...(input.apiKey ? { apiKey: input.apiKey } : {}),
+          ...(input.baseUrl !== undefined ? { baseUrl: input.baseUrl ?? null } : {}),
+          ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+        },
+      });
+      return providerView(updated);
+    },
+  );
+
+  // -------------------- LLM 调用日志审计（§8 /admin/llm，含 cacheHit 口径） --------------------
+  app.get<{ Querystring: Record<string, string | undefined> }>(
+    '/api/v1/admin/llm-logs',
+    { preHandler: adminAuth },
+    async (req) => {
+      const { page, limit } = parsePagination(req.query);
+      const { agentKey, cacheHit, status } = req.query;
+      const where = {
+        ...(agentKey ? { agentKey } : {}),
+        ...(cacheHit === 'true' ? { cacheHit: true } : cacheHit === 'false' ? { cacheHit: false } : {}),
+        ...(status ? { status } : {}),
+      };
+      const [total, logs] = await Promise.all([
+        prisma.llmCallLog.count({ where }),
+        prisma.llmCallLog.findMany({
+          where,
+          orderBy: { id: 'desc' },
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+      ]);
+      return {
+        items: logs.map((l) => ({
+          id: l.id,
+          agentKey: l.agentKey,
+          userId: l.userId,
+          cacheHit: l.cacheHit,
+          promptTokens: l.promptTokens,
+          completionTokens: l.completionTokens,
+          latencyMs: l.latencyMs,
+          requestPrompt: l.requestPrompt.slice(0, 500),
+          responseBody: l.responseBody.slice(0, 500),
+          status: l.status,
+          errorMessage: l.errorMessage,
+          createdAt: l.createdAt,
+        })),
+        page,
+        limit,
+        total,
+      };
+    },
+  );
+
+  // -------------------- 学生管理（§8 /admin/students） --------------------
+  app.get<{ Querystring: Record<string, string | undefined> }>(
+    '/api/v1/admin/students',
+    { preHandler: adminAuth },
+    async (req) => {
+      const { search, status, risk } = req.query;
+      if (risk && !['DISENGAGED', 'SLIDING_SCORE', 'REVIEW_BACKLOG'].includes(risk)) {
+        throw new AppError('VALIDATION_INVALID_PARAM', {
+          field: 'risk',
+          allowed: ['DISENGAGED', 'SLIDING_SCORE', 'REVIEW_BACKLOG'],
+        });
+      }
+      const where = {
+        ...(search
+          ? { OR: [{ email: { contains: search } }, { username: { contains: search } }] }
+          : {}),
+        ...(status ? { status } : {}),
+      };
+      const students = await prisma.user.findMany({ where, orderBy: { id: 'asc' } });
+
+      // at-risk 打标（§6.4 三规则）；?risk= 过滤命中该规则的学生
+      const items = [];
+      for (const student of students) {
+        const riskFlags = await computeRiskFlags(student);
+        if (risk && !riskFlags.includes(risk as RiskFlag)) continue;
+        items.push({
+          id: student.id,
+          email: student.email,
+          username: student.username,
+          currentLevel: student.currentLevel,
+          status: student.status,
+          dailyGoalMin: student.dailyGoalMin,
+          timezone: student.timezone,
+          locale: student.locale,
+          lastLoginAt: student.lastLoginAt,
+          lastStudyAt: student.lastStudyAt,
+          createdAt: student.createdAt,
+          riskFlags,
+        });
+      }
+      return { items, page: 1, limit: items.length, total: items.length };
+    },
+  );
+
+  app.post('/api/v1/admin/students', { preHandler: adminAuth }, async (req) => {
+    const input = parseBody(studentCreateSchema, req.body);
+    const duplicate = await prisma.user.findUnique({ where: { email: input.email } });
+    if (duplicate) {
+      throw new AppError('VALIDATION_INVALID_PARAM', { field: 'email', reason: 'DUPLICATE' });
+    }
+    const student = await prisma.user.create({
+      data: {
+        email: input.email,
+        username: input.username,
+        passwordHash: await bcrypt.hash(input.password, 10),
+        currentLevel: input.currentLevel ?? 'A1',
+        interests: input.interests ?? null,
+        dailyGoalMin: input.dailyGoalMin ?? 15,
+        timezone: input.timezone ?? 'UTC',
+        locale: input.locale ?? 'zh-CN',
+      },
+    });
+    return { id: student.id, email: student.email, username: student.username };
+  });
+
+  app.get<{ Params: { id: string } }>(
+    '/api/v1/admin/students/:id',
+    { preHandler: adminAuth },
+    async (req) => {
+      const id = Number(req.params.id);
+      const student = await prisma.user.findUnique({ where: { id } });
+      if (!student) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'STUDENT', id, reason: 'NOT_FOUND' });
+      }
+      const [vocabCount, dueReviewCount, completedTopics] = await Promise.all([
+        prisma.userVocabulary.count({ where: { userId: id } }),
+        prisma.userVocabulary.count({ where: { userId: id, nextReviewAt: { lte: new Date() } } }),
+        prisma.userTopicProgress.count({ where: { userId: id, status: 'COMPLETED' } }),
+      ]);
+      return {
+        id: student.id,
+        email: student.email,
+        username: student.username,
+        currentLevel: student.currentLevel,
+        interests: student.interests,
+        dailyGoalMin: student.dailyGoalMin,
+        timezone: student.timezone,
+        locale: student.locale,
+        status: student.status,
+        notes: student.notes,
+        lastLoginAt: student.lastLoginAt,
+        lastStudyAt: student.lastStudyAt,
+        createdAt: student.createdAt,
+        stats: { vocabCount, dueReviewCount, completedTopics },
+      };
+    },
+  );
+
+  app.put<{ Params: { id: string } }>(
+    '/api/v1/admin/students/:id',
+    { preHandler: adminAuth },
+    async (req) => {
+      const id = Number(req.params.id);
+      const student = await prisma.user.findUnique({ where: { id } });
+      if (!student) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'STUDENT', id, reason: 'NOT_FOUND' });
+      }
+      const input = parseBody(studentUpdateSchema, req.body);
+      const updated = await prisma.user.update({
+        where: { id },
+        data: {
+          ...(input.username !== undefined ? { username: input.username } : {}),
+          ...(input.currentLevel !== undefined ? { currentLevel: input.currentLevel } : {}),
+          ...(input.interests !== undefined ? { interests: input.interests } : {}),
+          ...(input.dailyGoalMin !== undefined ? { dailyGoalMin: input.dailyGoalMin } : {}),
+          ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
+          ...(input.locale !== undefined ? { locale: input.locale } : {}),
+          ...(input.status !== undefined ? { status: input.status } : {}),
+          ...(input.notes !== undefined ? { notes: input.notes } : {}),
+        },
+      });
+      return { id: updated.id, email: updated.email, username: updated.username, status: updated.status };
+    },
+  );
+
+  // 重置密码：缺省时生成随机密码返回一次（§8）
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/admin/students/:id/reset-password',
+    { preHandler: adminAuth },
+    async (req) => {
+      const id = Number(req.params.id);
+      const student = await prisma.user.findUnique({ where: { id } });
+      if (!student) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'STUDENT', id, reason: 'NOT_FOUND' });
+      }
+      const { newPassword } = parseBody(resetPasswordSchema, req.body ?? {});
+      const password = newPassword ?? `sl-${Math.random().toString(36).slice(2, 10)}`;
+      await prisma.user.update({ where: { id }, data: { passwordHash: await bcrypt.hash(password, 10) } });
+      return { id, resetAt: new Date().toISOString(), generatedPassword: newPassword ? undefined : password };
+    },
+  );
+
+  // 重置学习进度：清空该生全部学习状态（账号保留）
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/admin/students/:id/reset-progress',
+    { preHandler: adminAuth },
+    async (req) => {
+      const id = Number(req.params.id);
+      const student = await prisma.user.findUnique({ where: { id } });
+      if (!student) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'STUDENT', id, reason: 'NOT_FOUND' });
+      }
+      await prisma.$transaction([
+        prisma.vocabReviewLog.deleteMany({ where: { userId: id } }),
+        prisma.userVocabulary.deleteMany({ where: { userId: id } }),
+        prisma.dailyLog.deleteMany({ where: { userId: id } }),
+        prisma.learningEvent.deleteMany({ where: { userId: id } }),
+        prisma.userErrorTagStat.deleteMany({ where: { userId: id } }),
+        prisma.userSkillMastery.deleteMany({ where: { userId: id } }),
+        prisma.userTopicProgress.deleteMany({ where: { userId: id } }),
+        prisma.user.update({ where: { id }, data: { lastStudyAt: null } }),
+      ]);
+      return { id, resetAt: new Date().toISOString() };
+    },
+  );
+
+  // 学习诊断报告（§9.4：trend / weakTags / dueBacklog / riskFlags）
+  app.get<{ Params: { id: string } }>(
+    '/api/v1/admin/students/:id/learning-report',
+    { preHandler: adminAuth },
+    async (req) => {
+      const id = Number(req.params.id);
+      const student = await prisma.user.findUnique({ where: { id } });
+      if (!student) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'STUDENT', id, reason: 'NOT_FOUND' });
+      }
+      return getLearningReport(student);
+    },
+  );
+}

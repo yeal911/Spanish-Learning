@@ -1,0 +1,340 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  createTopic,
+  deleteTopic,
+  exportCurriculum,
+  fetchCurriculum,
+  importCurriculum,
+  reorderTopics,
+  updateTopic,
+  type AdminTopic,
+} from '../../lib/admin';
+import { ApiError } from '../../lib/api';
+import { Card, ErrorBanner, Loading, SuccessNotice, dangerButtonClass, inputClass, primaryButtonClass, secondaryButtonClass } from './ui';
+
+/**
+ * 大纲配置页（§8 /admin/curriculum）：
+ * Topic 列表 / 新建 / 编辑（含词条勾选）/ 上移下移排序 / JSON 导入导出。
+ */
+
+const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+
+interface TopicForm {
+  level: string;
+  sortOrder: number;
+  title: string;
+  grammarFocus: string;
+  errorTagKeys: string;
+  vocabEntryIds: string;
+}
+
+const emptyForm: TopicForm = { level: 'A1', sortOrder: 1, title: '', grammarFocus: '', errorTagKeys: '', vocabEntryIds: '' };
+
+function parseForm(form: TopicForm) {
+  return {
+    level: form.level,
+    sortOrder: Number(form.sortOrder) || 0,
+    title: form.title.trim(),
+    grammarFocus: form.grammarFocus.trim() || undefined,
+    errorTagKeys: form.errorTagKeys
+      .split(/[,，]/)
+      .map((s) => s.trim())
+      .filter(Boolean),
+    vocabEntryIds: form.vocabEntryIds
+      .split(/[,，]/)
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0),
+  };
+}
+
+export default function AdminCurriculumPage() {
+  const { t } = useTranslation();
+  const [topics, setTopics] = useState<AdminTopic[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [editing, setEditing] = useState<AdminTopic | null>(null);
+  const [form, setForm] = useState<TopicForm>(emptyForm);
+  const [busy, setBusy] = useState(false);
+
+  const reload = useCallback(async () => {
+    try {
+      const res = await fetchCurriculum();
+      setTopics(res.topics);
+      setError(null);
+    } catch (err) {
+      setError(err);
+    }
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  function startCreate() {
+    setEditing(null);
+    setForm({ ...emptyForm, sortOrder: (topics?.length ?? 0) + 1 });
+  }
+
+  function startEdit(topic: AdminTopic) {
+    setEditing(topic);
+    setForm({
+      level: topic.level,
+      sortOrder: topic.sortOrder,
+      title: topic.title,
+      grammarFocus: topic.grammarFocus ?? '',
+      errorTagKeys: topic.errorTagKeys ? JSON.parse(topic.errorTagKeys).join(', ') : '',
+      vocabEntryIds: topic.vocabEntryIds.join(', '),
+    });
+  }
+
+  async function handleSave() {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const input = parseForm(form);
+      if (editing) {
+        await updateTopic(editing.id, input);
+        setNotice(t('admin.curriculum.saved'));
+      } else {
+        await createTopic(input);
+        setNotice(t('admin.curriculum.created'));
+      }
+      setEditing(null);
+      setForm(emptyForm);
+      await reload();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDelete(topic: AdminTopic) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      await deleteTopic(topic.id);
+      setNotice(t('admin.curriculum.deleted'));
+      await reload();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** 上移/下移：与相邻 Topic 交换 sortOrder（拖拽排序的后端契约等价操作）。 */
+  async function handleMove(index: number, direction: -1 | 1) {
+    if (!topics) return;
+    const target = index + direction;
+    if (target < 0 || target >= topics.length) return;
+    const a = topics[index];
+    const b = topics[target];
+    setBusy(true);
+    try {
+      await reorderTopics([
+        { id: a.id, sortOrder: b.sortOrder },
+        { id: b.id, sortOrder: a.sortOrder },
+      ]);
+      await reload();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleExport() {
+    try {
+      const pkg = await exportCurriculum();
+      const blob = new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'curriculum.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err);
+    }
+  }
+
+  async function handleImportFile(file: File) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const pkg = JSON.parse(await file.text()) as Parameters<typeof importCurriculum>[0];
+      const res = await importCurriculum(pkg);
+      setNotice(t('admin.curriculum.imported', { topics: res.importedTopics, vocab: res.importedVocabEntries }));
+      await reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err : { code: 'VALIDATION_INVALID_PARAM' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <Card
+        title={t('admin.curriculum.title')}
+        actions={
+          <div className="flex gap-2">
+            <button type="button" className={secondaryButtonClass} onClick={handleExport}>
+              {t('admin.curriculum.export')}
+            </button>
+            <label className={secondaryButtonClass}>
+              {t('admin.curriculum.import')}
+              <input
+                type="file"
+                accept="application/json"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleImportFile(file);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+            <button type="button" className={primaryButtonClass} onClick={startCreate}>
+              {t('admin.curriculum.create')}
+            </button>
+          </div>
+        }
+      >
+        {error !== null && <ErrorBanner error={error} />}
+        {notice && <div className="mb-3"><SuccessNotice message={notice} /></div>}
+
+        {!topics ? (
+          <Loading />
+        ) : topics.length === 0 ? (
+          <p className="text-sm text-neutral-400">{t('admin.curriculum.empty')}</p>
+        ) : (
+          <ul className="divide-y divide-neutral-100">
+            {topics.map((topic, i) => (
+              <li key={topic.id} className="flex items-center gap-3 py-3">
+                <div className="flex flex-col">
+                  <button
+                    type="button"
+                    className="px-1 text-xs text-neutral-400 hover:text-brand-600 disabled:opacity-30"
+                    onClick={() => handleMove(i, -1)}
+                    disabled={busy || i === 0}
+                    aria-label={t('admin.curriculum.moveUp')}
+                  >
+                    ▲
+                  </button>
+                  <button
+                    type="button"
+                    className="px-1 text-xs text-neutral-400 hover:text-brand-600 disabled:opacity-30"
+                    onClick={() => handleMove(i, 1)}
+                    disabled={busy || i === topics.length - 1}
+                    aria-label={t('admin.curriculum.moveDown')}
+                  >
+                    ▼
+                  </button>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-neutral-800">
+                    <span className="mr-2 rounded bg-brand-50 px-1.5 py-0.5 text-xs text-brand-700">{topic.level}</span>
+                    {topic.title}
+                  </p>
+                  <p className="truncate text-xs text-neutral-400">
+                    #{topic.sortOrder}
+                    {topic.grammarFocus ? ` · ${topic.grammarFocus}` : ''}
+                    {topic.vocabEntryIds.length > 0 &&
+                      ` · ${t('admin.curriculum.vocabCount', { count: topic.vocabEntryIds.length })}`}
+                  </p>
+                </div>
+                <button type="button" className={secondaryButtonClass} onClick={() => startEdit(topic)}>
+                  {t('admin.common.edit')}
+                </button>
+                <button type="button" className={dangerButtonClass} onClick={() => handleDelete(topic)} disabled={busy}>
+                  {t('admin.common.delete')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      {(editing || form.title !== '') && (
+        <Card title={editing ? t('admin.curriculum.editTitle') : t('admin.curriculum.createTitle')}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="space-y-1">
+              <span className="text-xs text-neutral-500">{t('admin.curriculum.level')}</span>
+              <select
+                className={inputClass}
+                value={form.level}
+                onChange={(e) => setForm({ ...form, level: e.target.value })}
+              >
+                {LEVELS.map((l) => (
+                  <option key={l} value={l}>{l}</option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-xs text-neutral-500">{t('admin.curriculum.sortOrder')}</span>
+              <input
+                className={inputClass}
+                type="number"
+                min={0}
+                value={form.sortOrder}
+                onChange={(e) => setForm({ ...form, sortOrder: Number(e.target.value) })}
+              />
+            </label>
+            <label className="space-y-1 sm:col-span-2">
+              <span className="text-xs text-neutral-500">{t('admin.curriculum.topicTitle')}</span>
+              <input
+                className={inputClass}
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-xs text-neutral-500">{t('admin.curriculum.grammarFocus')}</span>
+              <input
+                className={inputClass}
+                value={form.grammarFocus}
+                onChange={(e) => setForm({ ...form, grammarFocus: e.target.value })}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-xs text-neutral-500">{t('admin.curriculum.errorTagKeys')}</span>
+              <input
+                className={inputClass}
+                value={form.errorTagKeys}
+                onChange={(e) => setForm({ ...form, errorTagKeys: e.target.value })}
+                placeholder="VERB_CONJ, GENDER_AGREEMENT"
+              />
+            </label>
+            <label className="space-y-1 sm:col-span-2">
+              <span className="text-xs text-neutral-500">{t('admin.curriculum.vocabEntryIds')}</span>
+              <input
+                className={inputClass}
+                value={form.vocabEntryIds}
+                onChange={(e) => setForm({ ...form, vocabEntryIds: e.target.value })}
+                placeholder="1, 2, 3"
+              />
+            </label>
+          </div>
+          <div className="mt-4 flex gap-2">
+            <button type="button" className={primaryButtonClass} onClick={handleSave} disabled={busy || !form.title.trim()}>
+              {busy ? t('common.loading') : t('admin.common.save')}
+            </button>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={() => {
+                setEditing(null);
+                setForm(emptyForm);
+              }}
+            >
+              {t('common.cancel')}
+            </button>
+          </div>
+        </Card>
+      )}
+    </>
+  );
+}

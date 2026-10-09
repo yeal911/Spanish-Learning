@@ -218,17 +218,21 @@ test('POST /submit-practice：SRS 评分 + 结构化批改 + 弱点累积 + 数�
   assert.equal(progress.status, 'IN_PROGRESS');
   assert.equal(progress.masteryScore, result.newMasteryScore);
 
-  // ---- 查库：LlmCallLog（TUTOR + SUMMARIZER，离线回退标记）----
+  // ---- 查库：LlmCallLog（TUTOR + SUMMARIZER；离线回退标记，二次请求缓存命中标记 CACHE_HIT，§7）----
   const llmLogs: {
     agentKey: string;
+    cacheHit: boolean;
     errorMessage: string | null;
     requestPrompt: string;
     responseBody: string;
   }[] = await prisma.llmCallLog.findMany({ where: { userId: student.id } });
   assert.ok(llmLogs.length >= 2, 'expected TUTOR + SUMMARIZER LlmCallLog entries');
   assert.ok(llmLogs.every((l) => l.agentKey === 'TUTOR' || l.agentKey === 'SUMMARIZER'));
-  assert.ok(llmLogs.every((l) => l.errorMessage?.includes('OFFLINE_FALLBACK')));
-  assert.ok(llmLogs.every((l) => l.requestPrompt.length > 0 && l.responseBody.length > 0));
+  assert.ok(
+    llmLogs.every((l) => l.errorMessage?.includes('OFFLINE_FALLBACK') || l.cacheHit === true),
+    'every log is either an offline fallback or a cache hit',
+  );
+  assert.ok(llmLogs.every((l) => l.requestPrompt.length > 0));
 });
 
 test('POST /review/:vocabId/grade：单独补评更新间隔并写日志', async () => {
