@@ -1,0 +1,59 @@
+{
+  "app": {
+    "title": "Spanish-Learning",
+    "tagline": "Plataforma adaptativa de aprendizaje de español con IA",
+    "p0SkeletonNote": "Etapa P0 (cimientos): esto es un esqueleto funcional; el ciclo de aprendizaje llegará en fases posteriores."
+  },
+  "common": {
+    "loading": "Cargando…",
+    "submit": "Enviar",
+    "cancel": "Cancelar",
+    "logout": "Cerrar sesión",
+    "language": "Idioma"
+  },
+  "login": {
+    "title": "Iniciar sesión",
+    "subtitle": "Empieza tu viaje de aprendizaje del español",
+    "tabAdmin": "Administrador",
+    "tabStudent": "Estudiante",
+    "username": "Usuario",
+    "usernamePlaceholder": "Introduce el usuario de administrador",
+    "email": "Correo electrónico",
+    "emailPlaceholder": "Introduce el correo del estudiante",
+    "password": "Contraseña",
+    "passwordPlaceholder": "Introduce la contraseña",
+    "submit": "Entrar"
+  },
+  "home": {
+    "welcome": "Hola, {{name}}",
+    "roleAdmin": "Administrador",
+    "roleStudent": "Estudiante",
+    "level": "Nivel actual: {{level}}",
+    "tokenCheck": "Estado de autenticación: token válido",
+    "adminOverview": "Resumen de la plataforma: {{students}} estudiantes · {{topics}} temas · {{vocabEntries}} entradas de vocabulario · {{errorTags}} etiquetas de error"
+  },
+  "changePassword": {
+    "title": "Cambiar contraseña",
+    "requiredNotice": "Estás usando la contraseña inicial. Cámbiala antes de continuar.",
+    "oldPassword": "Contraseña actual",
+    "newPassword": "Nueva contraseña (mín. 8 caracteres)",
+    "submit": "Actualizar contraseña",
+    "success": "Contraseña actualizada"
+  },
+  "error": {
+    "AUTH_INVALID_TOKEN": "Tu sesión no es válida o ha caducado. Inicia sesión de nuevo.",
+    "AUTH_FORBIDDEN": "No tienes permiso para realizar esta acción.",
+    "VALIDATION_INVALID_PARAM": "Parámetros de solicitud no válidos. Compruébalos e inténtalo de nuevo.",
+    "SRS_VOCAB_NOT_FOUND": "Vocabulario de repaso no encontrado.",
+    "SRS_INVALID_GRADE": "Calificación de repaso no válida.",
+    "TOPIC_NOT_FOUND": "Tema no encontrado.",
+    "CONTENT_GENERATION_FAILED": "Error al generar el contenido. Inténtalo más tarde.",
+    "LLM_PROVIDER_UNAVAILABLE": "El servicio de IA no está disponible. Inténtalo más tarde.",
+    "LLM_TIMEOUT": "El servicio de IA ha tardado demasiado. Inténtalo más tarde.",
+    "RATE_LIMITED": "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.",
+    "ROUTE_NOT_FOUND": "Endpoint no encontrado.",
+    "INTERNAL_ERROR": "Error interno del servidor. Inténtalo más tarde.",
+    "NETWORK_ERROR": "Error de red. Comprueba tu conexión e inténtalo de nuevo.",
+    "UNKNOWN": "Error desconocido. Inténtalo más tarde."
+  }
+}

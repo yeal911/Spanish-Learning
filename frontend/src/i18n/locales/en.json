@@ -1,0 +1,59 @@
+{
+  "app": {
+    "title": "Spanish-Learning",
+    "tagline": "Adaptive AI Spanish learning platform",
+    "p0SkeletonNote": "P0 foundation stage: this is a runnable skeleton; the learning loop ships in later stages."
+  },
+  "common": {
+    "loading": "Loading…",
+    "submit": "Submit",
+    "cancel": "Cancel",
+    "logout": "Log out",
+    "language": "Language"
+  },
+  "login": {
+    "title": "Sign in",
+    "subtitle": "Start your Spanish learning journey",
+    "tabAdmin": "Admin",
+    "tabStudent": "Student",
+    "username": "Username",
+    "usernamePlaceholder": "Enter admin username",
+    "email": "Email",
+    "emailPlaceholder": "Enter student email",
+    "password": "Password",
+    "passwordPlaceholder": "Enter password",
+    "submit": "Sign in"
+  },
+  "home": {
+    "welcome": "Hello, {{name}}",
+    "roleAdmin": "Administrator",
+    "roleStudent": "Student",
+    "level": "Current level: {{level}}",
+    "tokenCheck": "Auth status: token valid",
+    "adminOverview": "Platform overview: {{students}} students · {{topics}} topics · {{vocabEntries}} vocab entries · {{errorTags}} error tags"
+  },
+  "changePassword": {
+    "title": "Change password",
+    "requiredNotice": "You are using the initial password. Please change it before continuing.",
+    "oldPassword": "Current password",
+    "newPassword": "New password (min. 8 characters)",
+    "submit": "Update password",
+    "success": "Password updated"
+  },
+  "error": {
+    "AUTH_INVALID_TOKEN": "Your session is invalid or expired. Please sign in again.",
+    "AUTH_FORBIDDEN": "You do not have permission to perform this action.",
+    "VALIDATION_INVALID_PARAM": "Invalid request parameters. Please check and retry.",
+    "SRS_VOCAB_NOT_FOUND": "Review vocabulary not found.",
+    "SRS_INVALID_GRADE": "Invalid review grade.",
+    "TOPIC_NOT_FOUND": "Topic not found.",
+    "CONTENT_GENERATION_FAILED": "Content generation failed. Please try again later.",
+    "LLM_PROVIDER_UNAVAILABLE": "AI service is unavailable. Please try again later.",
+    "LLM_TIMEOUT": "AI service timed out. Please try again later.",
+    "RATE_LIMITED": "Too many requests. Please slow down and retry.",
+    "ROUTE_NOT_FOUND": "Endpoint not found.",
+    "INTERNAL_ERROR": "Internal server error. Please try again later.",
+    "NETWORK_ERROR": "Network error. Check your connection and retry.",
+    "UNKNOWN": "Unknown error. Please try again later."
+  }
+}
