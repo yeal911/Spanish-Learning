@@ -4,8 +4,7 @@
  * - 默认管理员 admin / admin（首次登录强制改密）
  * - 4 大 Agent 默认 System Prompt（promptVersion = 1）
  * - §6.1 十项 ErrorTag 错误标签字典
- * - 示例 VocabEntry（中英双释义 + §3.1 动词变位表）
- * - 示例 CEFR A1 Topic + TopicVocab 关联
+ * - 《现代西班牙语》A1-C2 课程大纲（POLA-54，见 seed-curriculum.ts / src/curriculum）
  * - 示例学生账号（供 student-login 接口验证）
  *
  * 全部使用 upsert，重复执行安全。
@@ -15,6 +14,7 @@
  */
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import { seedCurriculum } from './seed-curriculum';
 
 /** §3.1 动词变位表结构：五时态 × 六人称。 */
 function conjugation(
