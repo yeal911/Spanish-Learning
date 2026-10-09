@@ -5,11 +5,11 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   server: {
-    port: 5173,
+    port: 8081,
     proxy: {
-      // 开发期把 API 请求代理到本地后端（backend `npm run dev` 默认 3000 端口）
+      // 开发期把 API 请求代理到本地后端（backend `npm run dev` 默认 3002 端口）
       '/api': {
-        target: 'http://localhost:3000',
+        target: 'http://localhost:3002',
         changeOrigin: true,
       },
     },

@@ -20,13 +20,13 @@
 
 前置要求：Node.js ≥ 20。
 
-### 1. 启动后端（默认端口 3000）
+### 1. 启动后端（默认端口 3002）
 
 ```bash
 cd backend
 npm install
 npx prisma migrate dev    # 建库 + 自动执行种子脚本
-npm run dev               # http://localhost:3000
+npm run dev               # http://localhost:3002
 ```
 
 `prisma migrate dev` 会自动运行种子脚本（`prisma/seed.ts`），也可手动执行 `npm run seed`（可重复执行，幂等）。
@@ -40,15 +40,15 @@ npm run dev               # http://localhost:3000
 - 示例 CEFR A1 Topic 与 `TopicVocab` 关联
 - 示例学生 `student@example.com / student123`（供学生登录接口验证）
 
-### 2. 启动前端（默认端口 5173）
+### 2. 启动前端（默认端口 8081）
 
 ```bash
 cd frontend
 npm install
-npm run dev               # http://localhost:5173
+npm run dev               # http://localhost:8081
 ```
 
-前端开发服务器已配置 `/api` 代理到后端 3000 端口。
+前端开发服务器已配置 `/api` 代理到后端 3002 端口。
 
 ## API 概览
 
@@ -65,18 +65,18 @@ npm run dev               # http://localhost:5173
 
 ```bash
 # 管理员登录，返回 JWT
-curl -X POST http://localhost:3000/api/v1/auth/login \
+curl -X POST http://localhost:3002/api/v1/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"username":"admin","password":"admin"}'
 
 # 未带 Token 访问受保护接口 → 401 AUTH_INVALID_TOKEN（统一错误信封）
-curl http://localhost:3000/api/v1/auth/me
+curl http://localhost:3002/api/v1/auth/me
 
 # 坏 Token → 401 AUTH_INVALID_TOKEN
-curl http://localhost:3000/api/v1/auth/me -H 'Authorization: Bearer bad.token'
+curl http://localhost:3002/api/v1/auth/me -H 'Authorization: Bearer bad.token'
 
 # 学生 Token 访问管理端接口 → 403 AUTH_FORBIDDEN
-curl http://localhost:3000/api/v1/admin/overview -H "Authorization: Bearer <STUDENT_TOKEN>"
+curl http://localhost:3002/api/v1/admin/overview -H "Authorization: Bearer <STUDENT_TOKEN>"
 ```
 
 ### 统一错误信封（§9.5）
