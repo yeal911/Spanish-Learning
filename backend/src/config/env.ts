@@ -1,10 +1,10 @@
 const DEV_JWT_SECRET = 'spanish-learning-dev-secret-do-not-use-in-production';
 
 export const env = {
-  port: Number(process.env.PORT ?? 3000),
+  port: Number(process.env.PORT ?? 3002),
   jwtSecret: process.env.JWT_SECRET ?? DEV_JWT_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '7d',
-  frontendOrigins: (process.env.FRONTEND_ORIGINS ?? 'http://localhost:5173')
+  frontendOrigins: (process.env.FRONTEND_ORIGINS ?? 'http://localhost:8081')
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean),
