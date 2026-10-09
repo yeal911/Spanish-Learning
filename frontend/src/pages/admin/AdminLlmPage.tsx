@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   createLlmProvider,
+  fetchLlmCostReport,
   fetchLlmLogs,
   fetchLlmProviders,
   updateLlmProvider,
+  type LlmCostReport,
   type LlmLogEntry,
   type LlmProvider,
 } from '../../lib/admin';
@@ -13,7 +15,8 @@ import { Card, ErrorBanner, Loading, SuccessNotice, inputClass, primaryButtonCla
 /**
  * LLM 供应商与调用日志页（§8 /admin/llm）：
  * 供应商 CRUD（API Key 脱敏展示、留空不改）+ 调用日志审计
- * （分页、agentKey / cacheHit 过滤 —— 缓存命中率即 §7 监控口径）。
+ * （分页、agentKey / cacheHit 过滤 —— 缓存命中率即 §7 监控口径）
+ * + 成本报表（Token 支出分析、缓存节省统计、报错率告警，§7）。
  */
 
 const PAGE_SIZE = 15;
@@ -22,6 +25,7 @@ export default function AdminLlmPage() {
   const { t, i18n } = useTranslation();
   const [providers, setProviders] = useState<LlmProvider[] | null>(null);
   const [logs, setLogs] = useState<{ items: LlmLogEntry[]; total: number } | null>(null);
+  const [costReport, setCostReport] = useState<LlmCostReport | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -63,6 +67,14 @@ export default function AdminLlmPage() {
     }
   }, [agentKey, cacheHit, page]);
 
+  const reloadCostReport = useCallback(async () => {
+    try {
+      setCostReport(await fetchLlmCostReport(30));
+    } catch (err) {
+      setError(err);
+    }
+  }, []);
+
   useEffect(() => {
     void reloadProviders();
   }, [reloadProviders]);
@@ -70,6 +82,10 @@ export default function AdminLlmPage() {
   useEffect(() => {
     void reloadLogs();
   }, [reloadLogs]);
+
+  useEffect(() => {
+    void reloadCostReport();
+  }, [reloadCostReport]);
 
   async function handleCreateProvider() {
     setBusy(true);
@@ -104,6 +120,12 @@ export default function AdminLlmPage() {
   }
 
   const totalPages = logs ? Math.max(1, Math.ceil(logs.total / PAGE_SIZE)) : 1;
+
+  const percentFormatter = useMemo(
+    () => new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1 }),
+    [i18n.language],
+  );
+  const numberFormatter = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
 
   return (
     <>
@@ -178,6 +200,111 @@ export default function AdminLlmPage() {
             </button>
           </div>
         </div>
+      </Card>
+
+      <Card title={t('admin.llm.costReportTitle')}>
+        {!costReport ? (
+          <Loading />
+        ) : (
+          <>
+            {costReport.totals.errorRateAlert && (
+              <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-600">
+                {t('admin.llm.errorRateAlert', {
+                  rate: percentFormatter.format(costReport.totals.errorRate),
+                })}
+              </p>
+            )}
+            <div className="grid gap-3 sm:grid-cols-4">
+              <div className="rounded-xl bg-neutral-50 p-3">
+                <p className="text-xs text-neutral-400">{t('admin.llm.statTotalTokens')}</p>
+                <p className="mt-1 text-xl font-bold text-neutral-800">
+                  {numberFormatter.format(costReport.totals.totalTokens)}
+                </p>
+                <p className="text-xs text-neutral-400">
+                  {t('admin.llm.statTokenSplit', {
+                    prompt: numberFormatter.format(costReport.totals.promptTokens),
+                    completion: numberFormatter.format(costReport.totals.completionTokens),
+                  })}
+                </p>
+              </div>
+              <div className="rounded-xl bg-neutral-50 p-3">
+                <p className="text-xs text-neutral-400">{t('admin.llm.statCacheHitRate')}</p>
+                <p className="mt-1 text-xl font-bold text-green-700">
+                  {percentFormatter.format(costReport.totals.cacheHitRate)}
+                </p>
+                <p className="text-xs text-neutral-400">
+                  {t('admin.llm.statCacheCounts', {
+                    hits: numberFormatter.format(costReport.totals.cacheHits),
+                    real: numberFormatter.format(costReport.totals.realCalls),
+                  })}
+                </p>
+              </div>
+              <div className="rounded-xl bg-neutral-50 p-3">
+                <p className="text-xs text-neutral-400">{t('admin.llm.statSavedTokens')}</p>
+                <p className="mt-1 text-xl font-bold text-brand-600">
+                  {numberFormatter.format(costReport.totals.estimatedSavedTokens)}
+                </p>
+                <p className="text-xs text-neutral-400">{t('admin.llm.statSavedHint')}</p>
+              </div>
+              <div className="rounded-xl bg-neutral-50 p-3">
+                <p className="text-xs text-neutral-400">{t('admin.llm.statErrorRate')}</p>
+                <p
+                  className={`mt-1 text-xl font-bold ${
+                    costReport.totals.errorRateAlert ? 'text-red-600' : 'text-neutral-800'
+                  }`}
+                >
+                  {percentFormatter.format(costReport.totals.errorRate)}
+                </p>
+                <p className="text-xs text-neutral-400">
+                  {t('admin.llm.statErrorCounts', {
+                    errors: numberFormatter.format(costReport.totals.errors),
+                    real: numberFormatter.format(costReport.totals.realCalls),
+                  })}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-neutral-100 text-left text-xs text-neutral-400">
+                    <th className="py-2 pr-3">{t('admin.llm.colAgent')}</th>
+                    <th className="py-2 pr-3">{t('admin.llm.costColCalls')}</th>
+                    <th className="py-2 pr-3">{t('admin.llm.costColCacheHits')}</th>
+                    <th className="py-2 pr-3">{t('admin.llm.colTokens')}</th>
+                    <th className="py-2 pr-3">{t('admin.llm.costColErrorRate')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {costReport.byAgent.map((row) => (
+                    <tr key={row.agentKey} className="border-b border-neutral-50">
+                      <td className="py-2 pr-3 font-medium text-neutral-700">{row.agentKey}</td>
+                      <td className="py-2 pr-3 text-neutral-600">
+                        {numberFormatter.format(row.realCalls)}
+                      </td>
+                      <td className="py-2 pr-3 text-green-700">
+                        {numberFormatter.format(row.cacheHits)}
+                      </td>
+                      <td className="py-2 pr-3 text-neutral-600">
+                        {numberFormatter.format(row.totalTokens)}
+                      </td>
+                      <td
+                        className={`py-2 pr-3 ${
+                          row.realCalls > 0 && row.errorRate > 0.05 ? 'text-red-600' : 'text-neutral-500'
+                        }`}
+                      >
+                        {percentFormatter.format(row.errorRate)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-3 text-xs text-neutral-400">
+              {t('admin.llm.costReportWindow', { days: costReport.days })}
+            </p>
+          </>
+        )}
       </Card>
 
       <Card title={t('admin.llm.logsTitle')}>

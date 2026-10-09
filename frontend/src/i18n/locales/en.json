@@ -78,7 +78,10 @@
       "catchUpTitle": "Welcome back!",
       "catchUpNotice": "You've been away for a few days. Today focuses on due reviews only — no new topic. Normal scheduling resumes after 2 completed catch-up days.",
       "reviewOnlyTitle": "Review-only session",
-      "reviewOnlyNotice": "Finish the reviews above and submit this session — no scenario answer needed."
+      "reviewOnlyNotice": "Finish the reviews above and submit this session — no scenario answer needed.",
+      "playAudio": "Play audio",
+      "ttsUnavailable": "Speech synthesis is not available in this browser.",
+      "sentencePlaceholder": "Write a complete Spanish sentence with this word…"
     },
     "dashboard": {
       "title": "Learning dashboard",
@@ -106,7 +109,9 @@
       "vocab": "Vocabulary",
       "agentSettings": "Agent settings",
       "llm": "LLM services",
-      "students": "Students"
+      "students": "Students",
+      "analytics": "Analytics",
+      "errorTags": "Error tags"
     },
     "common": {
       "edit": "Edit",
@@ -204,7 +209,21 @@
       "colStatus": "Status",
       "cacheHit": "hit",
       "realCall": "real call",
-      "totalCalls": "{{count}} calls in total"
+      "totalCalls": "{{count}} calls in total",
+      "costReportTitle": "Cost report (last 30 days)",
+      "errorRateAlert": "Error-rate alert: {{rate}} of real calls failed, above the 5% threshold",
+      "statTotalTokens": "Total token spend",
+      "statTokenSplit": "Prompt {{prompt}} / completion {{completion}}",
+      "statCacheHitRate": "Cache hit rate",
+      "statCacheCounts": "{{hits}} hits / {{real}} real calls",
+      "statSavedTokens": "Saved tokens (est.)",
+      "statSavedHint": "Estimated by avg tokens per real call",
+      "statErrorRate": "Error rate",
+      "statErrorCounts": "{{errors}} failed / {{real}} real calls",
+      "costColCalls": "Real calls",
+      "costColCacheHits": "Cache hits",
+      "costColErrorRate": "Error rate",
+      "costReportWindow": "Window: last {{days}} days (cacheHit basis, §7)"
     },
     "students": {
       "title": "Students",
@@ -249,6 +268,57 @@
         "riskCount": "Risk flags",
         "trendTitle": "Score trend (last 14 days)",
         "weakTagsTitle": "Weakness profile"
+      }
+    },
+    "analytics": {
+      "groupTitle": "Group metrics",
+      "levelDistribution": "Level distribution",
+      "dailyActivity": "Daily activity (last 14 days)",
+      "scoreTrend": "Average score trend (last 14 days)",
+      "colDate": "Date",
+      "colAvgScore": "Avg score",
+      "colActiveCount": "Active students",
+      "countUnit": "{{count}}",
+      "atRiskTitle": "At-risk alerts",
+      "studentCounts": "{{active}} active / {{total}} students",
+      "lastScanAt": "Last scan: {{date}}",
+      "neverScanned": "Never scanned",
+      "noRiskStudents": "No at-risk students.",
+      "colStudent": "Student",
+      "colLevel": "Level",
+      "colLastStudy": "Last study",
+      "colRiskFlags": "Risk flags",
+      "jobsTitle": "Scheduled jobs",
+      "job": {
+        "at-risk-scan": "at-risk scan",
+        "mastery-summary": "Mastery & weakness summary"
+      },
+      "jobLastRun": "Last run: {{date}}",
+      "jobNeverRun": "Never run",
+      "jobRunNow": "Run now",
+      "jobRunDone": "Job {{jobKey}} finished ({{count}} students)",
+      "jobsNotice": "at-risk scan runs daily at 06:00 UTC and mastery summary at 06:30 UTC; both can also be triggered manually here."
+    },
+    "errorTags": {
+      "title": "Error tag maintenance",
+      "inactive": "Disabled",
+      "noLabels": "No localized labels",
+      "notice": "Disabled tags are excluded from grading results and weakness profiles; localized labels render by UI language.",
+      "saved": "Tag {{key}} saved",
+      "deactivated": "Tag {{key}} disabled",
+      "activated": "Tag {{key}} enabled",
+      "disable": "Disable",
+      "enable": "Enable",
+      "closeEditor": "Close",
+      "category": {
+        "GRAMMAR": "Grammar",
+        "VOCAB": "Vocabulary",
+        "USAGE": "Usage"
+      },
+      "labelLang": {
+        "zh-CN": "Chinese label",
+        "en": "English label",
+        "es": "Spanish label"
       }
     }
   },
