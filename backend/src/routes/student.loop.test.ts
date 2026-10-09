@@ -132,8 +132,10 @@ test('POST /submit-practice：SRS 评分 + 结构化批改 + 弱点累积 + 数�
   const rebuilt = buildExercise(uv, uv.vocabEntry, exercise.exerciseType, student.currentLevel, student.locale);
   assert.equal(rebuilt.expectedAnswer.length > 0, true);
 
-  // 情景作答：故意包含 "Yo <原形>"（VERB_CONJ）与 "el carta"（GENDER_AGREEMENT，carta 为阴性）
-  const scenarioAnswer = 'Yo recomendar el pescado y el carta, por favor.';
+  // 情景作答：故意包含 "Yo <原形>"（VERB_CONJ，llamarse 为 A1 首课动词）
+  // 与 "el profesión"（GENDER_AGREEMENT，profesión 为阴性）——两词均属首课
+  // 「Saludos y presentaciones」的 TopicVocab，命中离线批改的两个启发式检测器
+  const scenarioAnswer = 'Yo llamarse Ana y el profesión de mi padre es ingeniero.';
 
   const submitRes = await app.inject({
     method: 'POST',
