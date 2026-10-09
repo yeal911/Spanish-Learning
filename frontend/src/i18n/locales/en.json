@@ -9,7 +9,9 @@
     "submit": "Submit",
     "cancel": "Cancel",
     "logout": "Log out",
-    "language": "Language"
+    "language": "Language",
+    "empty": "No data yet",
+    "actions": "Actions"
   },
   "login": {
     "title": "Sign in",

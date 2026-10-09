@@ -4,6 +4,41 @@
 
 @layer base {
   body {
-    @apply bg-brand-50 text-neutral-800 antialiased;
+    /* 极浅暖色渐变基底（与 brand-50 同族，保持克制） */
+    background: linear-gradient(180deg, #fdf8f3, #faf6f2);
+    @apply text-neutral-800 antialiased;
+  }
+
+  /* 细滚动条：6px、圆角、neutral-200 轨道 */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: theme('colors.neutral.300') theme('colors.neutral.200');
+  }
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  *::-webkit-scrollbar-track {
+    @apply rounded-full bg-neutral-200;
+  }
+  *::-webkit-scrollbar-thumb {
+    @apply rounded-full bg-neutral-300 hover:bg-neutral-400;
+  }
+
+  /* 统一焦点环 */
+  :focus-visible {
+    @apply outline-none ring-2 ring-brand-400/60;
+  }
+
+  /* 无障碍：用户偏好减少动效时关闭自定义动画 */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
