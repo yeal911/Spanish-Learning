@@ -158,14 +158,14 @@ test('curriculum：Topic CRUD + TopicVocab 勾选 + 拖拽排序 + 导入导出'
 test('vocab：词条 CRUD + 变位表 + 批量导入导出（中英双释义双必填）', async () => {
   // 创建（VERB 带变位表）
   const created = await inject('POST', '/api/v1/admin/vocab', {
-    word: 'hablar',
+    word: 'susurrar',
     wordType: 'VERB',
     translationZh: '说话；讲（西语）',
     translationEn: 'to speak',
     conjugations: {
-      infinitive: 'hablar',
+      infinitive: 'susurrar',
       tenses: {
-        PRESENTE: { yo: 'hablo', tú: 'hablas', él: 'habla', nosotros: 'hablamos', vosotros: 'habláis', ellos: 'hablan' },
+        PRESENTE: { yo: 'susurro', tú: 'susurras', él: 'susurra', nosotros: 'susurramos', vosotros: 'susurráis', ellos: 'susurran' },
       },
     },
   });
@@ -174,7 +174,7 @@ test('vocab：词条 CRUD + 变位表 + 批量导入导出（中英双释义双�
 
   // 双释义必填：缺英文释义 → 400
   const bad = await inject('POST', '/api/v1/admin/vocab', {
-    word: 'comer',
+    word: 'masticar',
     wordType: 'VERB',
     translationZh: '吃',
   });
@@ -183,7 +183,7 @@ test('vocab：词条 CRUD + 变位表 + 批量导入导出（中英双释义双�
 
   // 重复 word → 400 DUPLICATE
   const dup = await inject('POST', '/api/v1/admin/vocab', {
-    word: 'hablar',
+    word: 'susurrar',
     wordType: 'VERB',
     translationZh: '说话',
     translationEn: 'to speak',
@@ -194,10 +194,10 @@ test('vocab：词条 CRUD + 变位表 + 批量导入导出（中英双释义双�
   // 变位表结构化读取（表单回显）
   const conj = await inject('GET', `/api/v1/admin/vocab/${vocabId}/conjugations`);
   assert.equal(conj.statusCode, 200);
-  assert.equal(conj.json().conjugations.tenses.PRESENTE.yo, 'hablo');
+  assert.equal(conj.json().conjugations.tenses.PRESENTE.yo, 'susurro');
 
   // 搜索 + 分页
-  const searched = await inject('GET', '/api/v1/admin/vocab?search=hablar&page=1&limit=10');
+  const searched = await inject('GET', '/api/v1/admin/vocab?search=susurrar&page=1&limit=10');
   assert.equal(searched.statusCode, 200);
   assert.ok(searched.json().items.length >= 1);
   assert.equal(searched.json().total >= 1, true);
@@ -213,8 +213,8 @@ test('vocab：词条 CRUD + 变位表 + 批量导入导出（中英双释义双�
   // 批量导入（幂等 upsert by word）
   const batch = await inject('POST', '/api/v1/admin/vocab/batch-import', {
     entries: [
-      { word: 'beber', wordType: 'VERB', translationZh: '喝', translationEn: 'to drink' },
-      { word: 'la mesa', wordType: 'NOUN', translationZh: '桌子', translationEn: 'table', gender: 'F' },
+      { word: 'tararear', wordType: 'VERB', translationZh: '哼唱', translationEn: 'to hum a tune' },
+      { word: 'la alacena', wordType: 'NOUN', translationZh: '碗柜', translationEn: 'cupboard', gender: 'F' },
     ],
   });
   assert.equal(batch.statusCode, 200);
@@ -231,7 +231,7 @@ test('vocab：词条 CRUD + 变位表 + 批量导入导出（中英双释义双�
   assert.ok(exported.json().entries.every((e: { wordType: string }) => e.wordType === 'NOUN'));
 
   // 删除（未被学生词库引用 → 物理删除）
-  const beber = await prisma.vocabEntry.findUniqueOrThrow({ where: { word: 'beber' } });
+  const beber = await prisma.vocabEntry.findUniqueOrThrow({ where: { word: 'tararear' } });
   const deleted = await inject('DELETE', `/api/v1/admin/vocab/${beber.id}`);
   assert.equal(deleted.statusCode, 200);
   assert.equal(deleted.json().deletedVocabEntryId, beber.id);

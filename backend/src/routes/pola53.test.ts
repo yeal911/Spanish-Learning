@@ -391,7 +391,7 @@ test('llm/cost-report：Token 支出、缓存节省估算与报错率告警', as
 test('四题型出题：题型轮换 + LISTENING 选义选项 + 变位填空零 LLM 调用', async () => {
   const now = new Date();
   const ser = await prisma.vocabEntry.findUniqueOrThrow({ where: { word: 'ser' } });
-  const carta = await prisma.vocabEntry.findUniqueOrThrow({ where: { word: 'la carta' } });
+  const carta = await prisma.vocabEntry.findUniqueOrThrow({ where: { word: 'el menú' } });
   const serUv = await prisma.userVocabulary.create({
     data: { userId: studentId, vocabEntryId: ser.id, nextReviewAt: now },
   });
@@ -436,7 +436,7 @@ test('四题型出题：题型轮换 + LISTENING 选义选项 + 变位填空零 
   assert.equal(cartaEx2.expectedAnswer, '菜单');
   assert.ok(cartaEx2.options.includes('菜单'));
   assert.ok(cartaEx2.options.length >= 2);
-  assert.ok(!cartaEx2.prompt.includes('carta')); // 题干不泄露原词
+  assert.ok(!cartaEx2.prompt.includes('menú')); // 题干不泄露原词
 
   // 依旧零 LLM 调用
   assert.equal(await prisma.llmCallLog.count(), llmCallsBefore);
@@ -458,7 +458,7 @@ test('四题型作答与评分：submit-practice 按题型判分（含 SENTENCE 
       srsAnswers: [
         { vocabId: serUv.id, exerciseType: 'CLOZE', userAnswer: 'es', selfGrade: 'GOOD' },
         { vocabId: serUv.id, exerciseType: 'TRANSLATION', userAnswer: 'ser', selfGrade: 'GOOD' },
-        { vocabId: serUv.id, exerciseType: 'LISTENING', userAnswer: '是（本质属性）', selfGrade: 'GOOD' },
+        { vocabId: serUv.id, exerciseType: 'LISTENING', userAnswer: '是（本质、身份、属性）', selfGrade: 'GOOD' },
         { vocabId: serUv.id, exerciseType: 'SENTENCE', userAnswer: 'La paella es típica de Valencia.', selfGrade: 'GOOD' },
         // 造句未用该词 → 答错 → 强制 AGAIN
         { vocabId: serUv.id, exerciseType: 'SENTENCE', userAnswer: 'Como una paella.', selfGrade: 'GOOD' },

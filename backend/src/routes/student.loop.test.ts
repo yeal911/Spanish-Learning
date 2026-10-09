@@ -75,6 +75,30 @@ before(async () => {
   });
   assert.equal(login.statusCode, 200);
   token = login.json().token as string;
+
+  // 强制 Planner 选中 A1-024「综合复习」（sortOrder 24）：该课同时含动词
+  // （repasar）与带阴阳性名词（práctica 等），供输入卡片变位块与离线批改
+  // 两个启发式检测器使用。将其全部词条置为到期复习（dueReviewPressure=1，
+  // 权重 w1=0.35），优先级恒高于其他仅靠学习顺序/兴趣加成的候选 Topic。
+  const studentRow = await prisma.user.findUniqueOrThrow({ where: { email: 'student@example.com' } });
+  const reviewTopic = await prisma.topic.findFirstOrThrow({ where: { level: 'A1', sortOrder: 24 } });
+  const reviewLinks = await prisma.topicVocab.findMany({
+    where: { topicId: reviewTopic.id },
+    select: { vocabEntryId: true },
+  });
+  for (const link of reviewLinks) {
+    await prisma.userVocabulary.create({
+      data: {
+        userId: studentRow.id,
+        vocabEntryId: link.vocabEntryId,
+        topicId: reviewTopic.id,
+        nextReviewAt: new Date(),
+      },
+    });
+  }
+  await prisma.userTopicProgress.create({
+    data: { userId: studentRow.id, topicId: reviewTopic.id, status: 'IN_PROGRESS' },
+  });
 });
 
 after(async () => {
@@ -132,10 +156,10 @@ test('POST /submit-practice：SRS 评分 + 结构化批改 + 弱点累积 + 数�
   const rebuilt = buildExercise(uv, uv.vocabEntry, exercise.exerciseType, student.currentLevel, student.locale);
   assert.equal(rebuilt.expectedAnswer.length > 0, true);
 
-  // 情景作答：故意包含 "Yo <原形>"（VERB_CONJ，llamarse 为 A1 首课动词）
-  // 与 "el profesión"（GENDER_AGREEMENT，profesión 为阴性）——两词均属首课
-  // 「Saludos y presentaciones」的 TopicVocab，命中离线批改的两个启发式检测器
-  const scenarioAnswer = 'Yo llamarse Ana y el profesión de mi padre es ingeniero.';
+  // 情景作答：故意包含 "Yo <原形>"（VERB_CONJ，repasar 为 A1-024 动词）
+  // 与 "el práctica"（GENDER_AGREEMENT，práctica 为阴性）——两词均属
+  // 「Repaso general y comunicación」的 TopicVocab，命中离线批改的两个启发式检测器
+  const scenarioAnswer = 'Yo repasar todos los días y el práctica es muy importante.';
 
   const submitRes = await app.inject({
     method: 'POST',

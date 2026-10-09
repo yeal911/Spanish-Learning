@@ -1,17 +1,18 @@
 /**
  * 课程大纲静态数据入口（POLA-54）。
  *
- * 《现代西班牙语》A1-C2 全级别大纲，供 `prisma/seed-curriculum.ts` 幂等入库，
- * 也可供管理端 / Planner 直接读取（静态配置，§3.0）。
+ * 《现代西班牙语》A1-C2 全级别大纲（88 Topic / 972 词条），数据源为 repo 根目录
+ * 《现代西班牙语topic.xlsx》，由 tools/curriculum/gen.py 生成，供
+ * `prisma/seed-curriculum.ts` 幂等入库，也可供管理端 / Planner 直接读取（静态配置，§3.0）。
  */
 import type { TopicSeed, VocabSeed } from './types';
 
-import { A1 } from './data/a1';
-import { A2 } from './data/a2';
-import { B1 } from './data/b1';
-import { B2 } from './data/b2';
-import { C1 } from './data/c1';
-import { C2 } from './data/c2';
+import { A1 } from './data/topics-a1';
+import { A2 } from './data/topics-a2';
+import { B1 } from './data/topics-b1';
+import { B2 } from './data/topics-b2';
+import { C1 } from './data/topics-c1';
+import { C2 } from './data/topics-c2';
 
 export * from './types';
 export { verb, irregularVerb } from './conjugations';
