@@ -9,11 +9,12 @@
  * - 示例学生账号（供 student-login 接口验证）
  *
  * 全部使用 upsert，重复执行安全。
+ *
+ * 导出 `seedAll(prisma)` 供集成测试对独立临时库播种；
+ * 直接执行（`npm run seed`）时才自建客户端连接。
  */
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
-
-const prisma = new PrismaClient();
 
 /** §3.1 动词变位表结构：五时态 × 六人称。 */
 function conjugation(
@@ -30,7 +31,7 @@ function conjugation(
   return JSON.stringify({ infinitive, irregular, stemChange, reflexive: false, tenses: tenseMap });
 }
 
-async function seedAdmin(): Promise<void> {
+async function seedAdmin(prisma: PrismaClient): Promise<void> {
   await prisma.adminUser.upsert({
     where: { username: 'admin' },
     update: {},
@@ -44,7 +45,7 @@ async function seedAdmin(): Promise<void> {
   });
 }
 
-async function seedAgents(): Promise<void> {
+async function seedAgents(prisma: PrismaClient): Promise<void> {
   const agents = [
     {
       agentKey: 'PLANNER',
@@ -117,7 +118,7 @@ async function seedAgents(): Promise<void> {
   }
 }
 
-async function seedErrorTags(): Promise<void> {
+async function seedErrorTags(prisma: PrismaClient): Promise<void> {
   // §6.1 预置标签字典（labelLocal 为多语 JSON，前端按 locale 解析）
   const tags = [
     { key: 'GENDER_AGREEMENT', category: 'GRAMMAR', labelLocal: JSON.stringify({ 'zh-CN': '阴阳性/单复数配合', en: 'Gender/number agreement' }) },
@@ -141,7 +142,7 @@ async function seedErrorTags(): Promise<void> {
   }
 }
 
-async function seedVocabAndTopics(): Promise<void> {
+async function seedVocabAndTopics(prisma: PrismaClient): Promise<void> {
   // 示例词汇字典：中英双释义必填；动词携带 §3.1 五时态变位表
   const vocab = [
     {
@@ -311,7 +312,7 @@ async function seedVocabAndTopics(): Promise<void> {
   }
 }
 
-async function seedDemoStudent(): Promise<void> {
+async function seedDemoStudent(prisma: PrismaClient): Promise<void> {
   // 示例学生（供 POST /api/v1/auth/student-login 验证；生产环境由管理端创建）
   await prisma.user.upsert({
     where: { email: 'student@example.com' },
@@ -330,18 +331,23 @@ async function seedDemoStudent(): Promise<void> {
   });
 }
 
-async function main(): Promise<void> {
-  await seedAdmin();
-  await seedAgents();
-  await seedErrorTags();
-  await seedVocabAndTopics();
-  await seedDemoStudent();
-  console.log('Seed completed.');
+/** 全量播种（幂等）：管理端 / Agent Prompt / 错误标签 / 词条与大纲 / 示例学生。 */
+export async function seedAll(prisma: PrismaClient): Promise<void> {
+  await seedAdmin(prisma);
+  await seedAgents(prisma);
+  await seedErrorTags(prisma);
+  await seedVocabAndTopics(prisma);
+  await seedDemoStudent(prisma);
 }
 
-main()
-  .catch((err) => {
-    console.error(err);
-    process.exit(1);
-  })
-  .finally(() => prisma.$disconnect());
+// 直接执行时才连接数据库（被测试 import 时不触发）
+if (require.main === module) {
+  const prisma = new PrismaClient();
+  seedAll(prisma)
+    .then(() => console.log('Seed completed.'))
+    .catch((err) => {
+      console.error(err);
+      process.exit(1);
+    })
+    .finally(() => prisma.$disconnect());
+}
