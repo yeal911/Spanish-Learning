@@ -1,15 +1,21 @@
 /**
- * EXAMINER（确定性实现，§3.1 / §11）。
+ * EXAMINER（确定性实现，§3.1 / §4 阶段 2 / §11）。
  *
  * 设计文档明确规定：动词变位填空"直接由字典变位表确定性生成"，
  * 释义与变位是确定性数据、不走 LLM。因此本阶段 Examiner 全部
- * 由字典数据出题（CLOZE 变位填空 / TRANSLATION 中英→西），
+ * 由字典数据出题（§4 阶段 2 四题型轮换）：
+ * - CLOZE        变位填空（仅带变位表的动词，§3.1 级别-时态映射）
+ * - TRANSLATION  中英释义 → 西语原词
+ * - LISTENING    TTS 播报西语原词 → 选释义（音频由前端 Web Speech API 合成，
+ *                选项为确定性干扰项；expectedAnswer = 对应 locale 的释义）
+ * - SENTENCE     造句（答案须包含该词；动词接受变位表任意形式）
  * 不产生 LLM 调用，也不依赖 LlmCallLog。
  *
- * 确定性约束：同一 (词条, 题型, 级别) 生成的题目与答案恒定，
+ * 确定性约束：同一 (词条, 题型, 级别, locale) 生成的题目与答案恒定，
  * submit-practice 时无需存储题目即可重算正确答案。
  *
- * 困难词池（§4.2）：连续 2 次 AGAIN 的词优先抽取，并强制换题型。
+ * 题型轮换：按该词累计复习次数在可用题型中轮换；与最近一次题型不同
+ * （困难词池 §4.2 的"强制换题型"由此统一覆盖）。
  */
 import type { UserVocabulary, VocabEntry } from '@prisma/client';
 import prisma from '../lib/prisma';
@@ -46,6 +52,31 @@ export function parseConjugations(entry: VocabEntry): {
   }
 }
 
+/** §4 阶段 2 四题型（轮换池）。 */
+export const EXERCISE_TYPES: ExerciseType[] = ['CLOZE', 'TRANSLATION', 'LISTENING', 'SENTENCE'];
+
+/** 该词可出的题型：CLOZE 仅限带变位表的动词，其余题型全部词条可出。 */
+export function eligibleExerciseTypes(entry: VocabEntry): ExerciseType[] {
+  return parseConjugations(entry) ? EXERCISE_TYPES : ['TRANSLATION', 'LISTENING', 'SENTENCE'];
+}
+
+/**
+ * 题型轮换（§4 阶段 2）：按累计复习次数在可用题型中轮换；
+ * 有最近题型记录时强制换题型（覆盖 §4.2 困难词池规则）。
+ */
+export function pickExerciseType(
+  entry: VocabEntry,
+  reviewCount: number,
+  lastType?: ExerciseType,
+): ExerciseType {
+  const eligible = eligibleExerciseTypes(entry);
+  let type = eligible[reviewCount % eligible.length];
+  if (lastType && type === lastType) {
+    type = eligible[(eligible.indexOf(type) + 1) % eligible.length];
+  }
+  return type;
+}
+
 /** 题干指令模板（模拟 Examiner 按 locale 出题，§11；非 UI 文案）。 */
 const CLOZE_INSTRUCTION: Record<string, string> = {
   'zh-CN': '补全动词变位',
@@ -57,11 +88,34 @@ const TRANSLATION_INSTRUCTION: Record<string, string> = {
   en: 'Say it in Spanish',
   es: 'Dilo en español',
 };
+const LISTENING_INSTRUCTION: Record<string, string> = {
+  'zh-CN': '听音频，选择释义',
+  en: 'Listen and choose the meaning',
+  es: 'Escucha y elige el significado',
+};
+const SENTENCE_INSTRUCTION: Record<string, string> = {
+  'zh-CN': '用该词造一个西语句子',
+  en: 'Make a Spanish sentence with',
+  es: 'Haz una frase en español con',
+};
+
+const instructionFor = (templates: Record<string, string>, locale: string): string =>
+  templates[locale] ?? templates.en;
+
+/** LISTENING 考察的释义（按 locale：zh-CN 取中文释义，其余取英文释义）。 */
+export function listeningMeaning(
+  entry: Pick<VocabEntry, 'translationZh' | 'translationEn'>,
+  locale: string,
+): string {
+  return locale === 'zh-CN' ? entry.translationZh : entry.translationEn;
+}
 
 /**
- * 为一个到期词确定性生成微练习。
- * CLOZE 仅限带变位表的动词（固定考察 "él" 人称，级别内首个可用时态）；
- * 其余词条用 TRANSLATION（字典双释义 → 西语原词）。
+ * 为一个到期词确定性生成微练习（§4 四题型）。
+ * - CLOZE 仅限带变位表的动词（固定考察 "él" 人称，级别内首个可用时态）；
+ *   无变位表时回退 TRANSLATION（调用方已按 eligible 轮换，此处仅兜底）。
+ * - LISTENING 的 expectedAnswer 为 locale 对应释义（前端 Web Speech API 播报原词）。
+ * - SENTENCE 的 expectedAnswer 为原词（判分走"包含该词"口径，见 gradeExerciseAnswer）。
  */
 export function buildExercise(
   uv: UserVocabulary,
@@ -77,6 +131,7 @@ export function buildExercise(
     translationZh: entry.translationZh,
     translationEn: entry.translationEn,
     audioUrl: null,
+    options: null,
   };
 
   const conj = parseConjugations(entry);
@@ -84,7 +139,7 @@ export function buildExercise(
     const tense = tensesForLevel(level).find((t) => conj.tenses[t]) ?? Object.keys(conj.tenses)[0];
     const forms = conj.tenses[tense];
     const expected = forms['él'];
-    const instruction = CLOZE_INSTRUCTION[locale] ?? CLOZE_INSTRUCTION.en;
+    const instruction = instructionFor(CLOZE_INSTRUCTION, locale);
     return {
       ...base,
       exerciseType: 'CLOZE',
@@ -93,7 +148,27 @@ export function buildExercise(
     };
   }
 
-  const instruction = TRANSLATION_INSTRUCTION[locale] ?? TRANSLATION_INSTRUCTION.en;
+  if (exerciseType === 'LISTENING') {
+    // 原词由前端 Web Speech API（es-ES）播报；题干不显示原词文本，避免泄题
+    return {
+      ...base,
+      exerciseType: 'LISTENING',
+      prompt: instructionFor(LISTENING_INSTRUCTION, locale),
+      expectedAnswer: listeningMeaning(entry, locale),
+    };
+  }
+
+  if (exerciseType === 'SENTENCE') {
+    const meaning = listeningMeaning(entry, locale);
+    return {
+      ...base,
+      exerciseType: 'SENTENCE',
+      prompt: `${instructionFor(SENTENCE_INSTRUCTION, locale)}: ${entry.word} (${meaning})`,
+      expectedAnswer: entry.word,
+    };
+  }
+
+  const instruction = instructionFor(TRANSLATION_INSTRUCTION, locale);
   return {
     ...base,
     exerciseType: 'TRANSLATION',
@@ -117,6 +192,7 @@ export function toExerciseView(ex: SrsExercise): SrsExerciseView {
     exerciseType: ex.exerciseType,
     prompt: ex.prompt,
     audioUrl: ex.audioUrl,
+    options: ex.options,
   };
 }
 
@@ -137,11 +213,91 @@ export function isAnswerCorrect(expectedAnswer: string, userAnswer: string): boo
   return bareExpected !== expected && actual === bareExpected;
 }
 
+/** 小写化并去除标点/多余空白（SENTENCE 判分用归一化）。 */
+const normalizeSpanish = (s: string): string =>
+  s
+    .toLowerCase()
+    .replace(/[¿¡.,!?;:()"“”'’-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const isSpanishLetter = (c: string): boolean => /[a-záéíóúüñ]/.test(c);
+
+/** 归一化文本中是否出现完整词形 target（前后均为非字母字符，避免 "carta" 命中 "cartas"）。 */
+function containsWordForm(answer: string, target: string): boolean {
+  const a = normalizeSpanish(answer);
+  const t = normalizeSpanish(target);
+  if (!a || !t) return false;
+  let idx = a.indexOf(t);
+  while (idx !== -1) {
+    const before = idx > 0 ? a[idx - 1] : ' ';
+    const after = idx + t.length < a.length ? a[idx + t.length] : ' ';
+    if (!isSpanishLetter(before) && !isSpanishLetter(after)) return true;
+    idx = a.indexOf(t, idx + 1);
+  }
+  return false;
+}
+
+/** 造句题可接受的词形集合：原词（去冠词）+ 动词变位表全部形式。 */
+export function sentenceAcceptableForms(entry: VocabEntry): string[] {
+  const forms = new Set<string>([entry.word.replace(/^(el|la|los|las)\s+/, '')]);
+  const conj = parseConjugations(entry);
+  if (conj) {
+    for (const tenseForms of Object.values(conj.tenses)) {
+      for (const form of Object.values(tenseForms)) forms.add(form);
+    }
+  }
+  return [...forms];
+}
+
 /**
- * 检索到期词并生成微练习（阶段 2）。
+ * SENTENCE 造句判分（确定性，零 LLM）：
+ * 句子须包含该词（动词接受变位表任意形式，名词去冠词亦可），且至少两个词。
+ */
+export function isSentenceAnswerValid(entry: VocabEntry, userAnswer: string): boolean {
+  const tokens = normalizeSpanish(userAnswer).split(' ').filter(Boolean);
+  if (tokens.length < 2) return false;
+  return sentenceAcceptableForms(entry).some((form) => containsWordForm(userAnswer, form));
+}
+
+/** 微练习判分入口（submit-practice 与生成口径一致地重算）。 */
+export function gradeExerciseAnswer(
+  entry: VocabEntry,
+  exerciseType: ExerciseType,
+  expectedAnswer: string,
+  userAnswer: string,
+): boolean {
+  if (exerciseType === 'SENTENCE') return isSentenceAnswerValid(entry, userAnswer);
+  return isAnswerCorrect(expectedAnswer, userAnswer);
+}
+
+/** LISTENING 选义的确定性干扰项池（同词性、按 id 稳定抽取）。 */
+async function listeningDistractors(entry: VocabEntry, locale: string, count = 3): Promise<string[]> {
+  const pool = await prisma.vocabEntry.findMany({
+    where: { isActive: true, wordType: entry.wordType, id: { not: entry.id } },
+    select: { id: true, translationZh: true, translationEn: true },
+    orderBy: { id: 'asc' },
+    take: 60,
+  });
+  if (pool.length === 0) return [];
+
+  const meanings = new Set<string>();
+  const step = Math.max(1, Math.floor(pool.length / count));
+  for (let i = 0; i < pool.length && meanings.size < count; i++) {
+    // 以 (词条 id × 步长) 偏移的确定性游走：同一条目每次抽取结果一致
+    const candidate = pool[(entry.id * step + i * step) % pool.length];
+    meanings.add(listeningMeaning(candidate, locale));
+  }
+  return [...meanings].slice(0, count);
+}
+
+/**
+ * 检索到期词并生成微练习（阶段 2，§4 四题型轮换）。
  *
  * - 到期条件：nextReviewAt <= now（UTC，§10.2）
- * - 困难词池（连续 2 次 AGAIN）优先，且强制换题型（§4.2）
+ * - 困难词池（连续 2 次 AGAIN）优先（§4.2）
+ * - 题型按累计复习次数轮换，且与该词最近一次题型不同（§4 阶段 2 / §4.2）
+ * - LISTENING 附确定性释义选项（含 3 个干扰项）
  * - 其余按 nextReviewAt 升序；每次任务最多 `max` 题（1-2 道，§4）
  */
 export async function pickDueExercises(
@@ -159,21 +315,24 @@ export async function pickDueExercises(
   });
   if (due.length === 0) return [];
 
-  // 每个到期词最近 2 次评分（困难词池判定）与最近一次题型（强制换题型）
-  const recentLogs = await prisma.vocabReviewLog.findMany({
+  // 每个到期词的完整复习历史：困难词池判定（近 2 次评分）、
+  // 最近题型（强制换题型）与累计次数（题型轮换基数）
+  const logs = await prisma.vocabReviewLog.findMany({
     where: { userId, vocabId: { in: due.map((d) => d.id) } },
     orderBy: { createdAt: 'desc' },
-    take: 200,
+    select: { vocabId: true, grade: true, exerciseType: true },
   });
   const gradesByVocab = new Map<number, string[]>();
   const lastTypeByVocab = new Map<number, ExerciseType>();
-  for (const log of recentLogs) {
+  const reviewCountByVocab = new Map<number, number>();
+  for (const log of logs) {
     const grades = gradesByVocab.get(log.vocabId) ?? [];
     if (grades.length < 2) grades.push(log.grade);
     gradesByVocab.set(log.vocabId, grades);
     if (!lastTypeByVocab.has(log.vocabId) && log.exerciseType) {
       lastTypeByVocab.set(log.vocabId, log.exerciseType as ExerciseType);
     }
+    reviewCountByVocab.set(log.vocabId, (reviewCountByVocab.get(log.vocabId) ?? 0) + 1);
   }
 
   const difficult = due.filter((d) => isInDifficultPool(gradesByVocab.get(d.id) ?? []));
@@ -182,16 +341,21 @@ export async function pickDueExercises(
   const exercises: SrsExercise[] = [];
   for (const uv of [...difficult, ...normal]) {
     if (exercises.length >= max) break;
-    let type = defaultExerciseType(uv.vocabEntry);
-    if (difficult.includes(uv)) {
-      const lastType = lastTypeByVocab.get(uv.id);
-      // 强制换题型：变位填空 ↔ 中译西（非动词无变位表，只能保持翻译题）
-      if (lastType === 'CLOZE') type = 'TRANSLATION';
-      else if (lastType === 'TRANSLATION' && uv.vocabEntry.wordType === 'VERB' && uv.vocabEntry.conjugations) {
-        type = 'CLOZE';
-      }
+    const type = pickExerciseType(
+      uv.vocabEntry,
+      reviewCountByVocab.get(uv.id) ?? 0,
+      lastTypeByVocab.get(uv.id),
+    );
+    const exercise = buildExercise(uv, uv.vocabEntry, type, level, locale);
+    if (type === 'LISTENING') {
+      const correct = exercise.expectedAnswer;
+      const distractors = await listeningDistractors(uv.vocabEntry, locale);
+      const options = [correct, ...distractors.filter((d) => d !== correct).slice(0, 3)];
+      // 确定性乱序：按 (vocabId + 选项下标) 旋转，同一题每次展示顺序一致
+      const rotate = uv.id % options.length;
+      exercise.options = [...options.slice(rotate), ...options.slice(0, rotate)];
     }
-    exercises.push(buildExercise(uv, uv.vocabEntry, type, level, locale));
+    exercises.push(exercise);
   }
   return exercises;
 }
