@@ -88,6 +88,16 @@
 
 ## 3. 完整数据库 Schema 设计 (Prisma/SQLite)
 
+### 3.0 Schema 阅读说明（Prisma 关系字段不是存储列）
+
+下文 Schema 中的 `user User @relation(fields: [userId], ...)` 与 `progresses UserTopicProgress[]` 这类字段是 **Prisma 的关系声明（type-level wiring），不是数据库列**——表中真正存储的只有 `userId Int`、`topicId Int` 这类外键列。阅读时注意三点：
+
+1. **关系必须双侧声明**：`UserTopicProgress.topicId` 外键指向 `Topic`，Prisma 就要求 `Topic` 上必须出现反向声明 `progresses UserTopicProgress[]`（数组表示"一对多"）。因此静态配置表（`Topic`、`VocabEntry`）上出现这些数组字段**不代表它存了任何用户数据**，零存储成本，仅用于生成外键约束与嵌套查询（如 `include: { topic: true }`）。
+2. **`@relation(fields: [...], references: [...])`** 把外键列映射为类型化对象引用，方便嵌套读写；实际落库的仍是 `userId`/`topicId` 整型列。
+3. **`onDelete: Cascade`** 表示删除被引用行时级联删除引用行（如删除学生即清空其全部学习状态），防止孤儿数据。
+
+**静态与动态分离原则**：`Topic` / `VocabEntry` / `ErrorTag` / `LlmProviderConfig` / `AgentConfig` 为静态配置（管理端维护）；`UserTopicProgress` / `UserVocabulary` / `VocabReviewLog` / `DailyLog` / `LearningEvent` 等用户表**只存学习状态与引用（外键），不复制静态数据**。
+
 ```prisma
 datasource db {
   provider = "sqlite"
@@ -141,7 +151,7 @@ model User {
 
 // -------------------- 2. 大纲与学习进度 --------------------
 
-// CEFR 大纲 Topic 主表
+// CEFR 大纲 Topic 主表（静态配置）
 model Topic {
   id            Int                 @id @default(autoincrement())
   level         String              // A1, A2, B1, B2, C1, C2
@@ -150,13 +160,44 @@ model Topic {
   titleLocal    String?             // JSON: {"zh-CN": "在餐厅", "en": "At the restaurant"} 多语标题
   grammarFocus  String?             // 语法重点（如 "Presente de Indicativo"）
   errorTagKeys  String?             // JSON: 该 Topic 训练的错误标签 key 列表，供弱点匹配调度
-  targetVocab   String?             // JSON 字符串: 预置的核心词汇列表
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
 
+  // ↓ 反向关系声明，非存储列（见 §3.0 阅读说明）
   progresses    UserTopicProgress[]
   dailyLogs     DailyLog[]
   vocabularies  UserVocabulary[]
+  topicVocabs   TopicVocab[]
+}
+
+// 词汇字典（静态配置：中英双释义 + 动词变位表，管理端统一维护）
+model VocabEntry {
+  id              Int       @id @default(autoincrement())
+  word            String    @unique // 西语原词/短语（词条形式）
+  wordType        String    // NOUN, VERB, ADJ, PHRASE
+  translationZh   String    // 中文释义（必填）
+  translationEn   String    // 英文释义（必填）
+  gender          String?   // NOUN 阴阳性: M, F
+  conjugations    String?   // JSON: 动词变位表（wordType=VERB 时必填），结构见 §3.1
+  exampleSentence String?   // 西语例句
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // ↓ 反向关系声明，非存储列
+  userVocabularies UserVocabulary[]
+  topicVocabs      TopicVocab[]
+}
+
+// Topic 预置词汇关联表（静态：大纲规定每个 Topic 教哪些词条）
+model TopicVocab {
+  id           Int        @id @default(autoincrement())
+  topicId      Int
+  vocabEntryId Int
+  topic        Topic      @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  vocabEntry   VocabEntry @relation(fields: [vocabEntryId], references: [id], onDelete: Cascade)
+
+  @@unique([topicId, vocabEntryId])
 }
 
 // 学生 Topic 学习状态表
@@ -175,14 +216,12 @@ model UserTopicProgress {
 
 // -------------------- 3. SRS 间隔重复词库 --------------------
 
-// 生词与间断重复 (SRS) 词库表
+// 学生生词与 SRS 状态表（只存学习状态；词条、双义释义、变位在 VocabEntry，不复制）
 model UserVocabulary {
   id             Int       @id @default(autoincrement())
   userId         Int
-  topicId        Int?
-  word           String    // 西语原词/短语
-  translation    String    // 中文释义
-  wordType       String?   // NOUN, VERB, ADJ, PHRASE
+  vocabEntryId   Int
+  topicId        Int?      // 首次学习时的来源 Topic
   errorCount     Int       @default(0)
   intervalDays   Float     @default(1.0)    // 当前 SRS 间隔天数（支持 0.5 等小时级间隔）
   easeFactor     Float     @default(2.5)    // SM-2 难度因子 (1.3 - 2.8)
@@ -192,9 +231,13 @@ model UserVocabulary {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  topic          Topic?    @relation(fields: [topicId], references: [id])
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vocabEntry     VocabEntry      @relation(fields: [vocabEntryId], references: [id])
+  topic          Topic?          @relation(fields: [topicId], references: [id])
   reviewLogs     VocabReviewLog[]
+
+  @@unique([userId, vocabEntryId])
+  @@index([userId, nextReviewAt])
 }
 
 // 复习历史日志（间隔更新可解释、可回放）
@@ -340,9 +383,41 @@ model ContentCache {
 
 **Schema 设计说明：**
 - 所有 `DateTime` 字段一律存 UTC；`User.timezone` 仅用于“每日任务”日界与前端展示换算。
+- **词汇三层结构**：`VocabEntry`（静态字典：中英双释义 + 变位表）→ `TopicVocab`（大纲规定各 Topic 教哪些词）→ `UserVocabulary`（学生 SRS 状态，仅外键引用）。释义修一处、全用户生效；学生表不再复制词条文本。
 - `LearningEvent` 只追加不修改，是分析引擎（趋势、streak、预测）的唯一数据源；`DailyLog` 保留为每日聚合快照，便于管理端直接调阅。
 - `masteryLevel (1-5)` 不再人工维护，由 `intervalDays` 里程碑推导（见 §4.2）。
 - 主键沿用 `Int autoincrement`（SQLite 下 join 效率高）；如未来演进多租户，迁移路径为：新增 `tenantId` 列 + 复合唯一索引，不改动主键体系。
+
+### 3.1 动词变位表结构（`VocabEntry.conjugations`）
+
+`wordType = VERB` 的词条必须携带变位表（JSON 存储，管理端表单化维护）：
+
+```json
+{
+  "infinitive": "recomendar",
+  "irregular": true,
+  "stemChange": "e→ie",
+  "reflexive": false,
+  "tenses": {
+    "PRESENTE":   { "yo": "recomiendo", "tú": "recomiendas", "él": "recomienda", "nosotros": "recomendamos", "vosotros": "recomendáis", "ellos": "recomiendan" },
+    "PRETERITO":  { "yo": "recomendé",  "tú": "recomendaste", "él": "recomendó",  "nosotros": "recomendamos", "vosotros": "recomendasteis", "ellos": "recomendaron" },
+    "IMPERFECTO": { "yo": "recomendaba", "tú": "recomendabas", "él": "recomendaba", "nosotros": "recomendábamos", "vosotros": "recomendabais", "ellos": "recomendaban" },
+    "FUTURO":     { "yo": "recomendaré", "tú": "recomendarás", "él": "recomendará", "nosotros": "recomendaremos", "vosotros": "recomendaréis", "ellos": "recomendarán" },
+    "CONDICIONAL":{ "yo": "recomendaría", "tú": "recomendarías", "él": "recomendaría", "nosotros": "recomendaríamos", "vosotros": "recomendaríais", "ellos": "recomendarían" }
+  }
+}
+```
+
+**级别-时态映射**（Tutor/Examiner 按学生 CEFR 级别选取展示与考察的时态，避免超纲）：
+
+| CEFR 级别 | 考察时态 |
+| :--- | :--- |
+| A1 | PRESENTE |
+| A2 | PRESENTE, FUTURO, PRETERITO |
+| B1 | + IMPERFECTO, CONDICIONAL |
+| B2+ | 全部时态 + 虚拟式（字典扩展 `SUBJUNTIVO` 键） |
+
+**释义与变位是确定性数据，不走 LLM**：输入卡片的词汇释义、动词变位一律取自字典；LLM（Tutor）只负责生成句型、情景与讲解文案。这同时消除了 LLM 编造释义/变位的风险，并让 Examiner 可以直接用变位表**确定性生成**变位填空题（如 "Yo (recomendar) ___ el pescado"）。
 
 ---
 
@@ -355,7 +430,9 @@ model ContentCache {
 │ 阶段 1：定向输入 (Input)                                                    │
 │  - Planner 多信号调度选定 Topic（见 §5）：                                   │
 │    到期复习积压 > 阈值 → 复习优先；弱点相关 Topic 加权；新内容与复习穿插      │
-│  - Tutor Agent 生成 3-5 个核心词汇 + 1 个关键动词变位 + 1 个实用句型          │
+│  - Tutor Agent 基于 TopicVocab 预置词条生成输入卡片：                         │
+│    3-5 个核心词汇（中英释义取自 VocabEntry 字典，确定性数据）                 │
+│    + 1 个关键动词变位（取自字典变位表，按级别选时态）+ 1 个实用句型（LLM 生成）│
 │  - 生成内容按 cacheKey 查缓存，命中则零 LLM 调用、毫秒级返回                  │
 └────────────────────────────────────────────┬────────────────────────────────┘
                                              ▼
@@ -489,7 +566,8 @@ Summarizer 的输出 Prompt 强制 JSON Schema：除展示用的对比文本次�
 
 | 功能模块 | 页面路由 | 关键功能与交互逻辑 |
 | :--- | :--- | :--- |
-| **大纲配置** | `/admin/curriculum` | - **A1 到 C2 级联标签页**：管理各级别的 Topic 列表<br>- **拖拽与排序**：灵活调整 `sortOrder`<br>- **语法点与词库关联**：为每个 Topic 配置 `grammarFocus`、`errorTagKeys` 与预置词汇<br>- **批量导入/导出**：支持 JSON 标准文件一键导入课程包 |
+| **大纲配置** | `/admin/curriculum` | - **A1 到 C2 级联标签页**：管理各级别的 Topic 列表<br>- **拖拽与排序**：灵活调整 `sortOrder`<br>- **语法点与词库关联**：为每个 Topic 配置 `grammarFocus`、`errorTagKeys`，并从词汇字典勾选预置词条（`TopicVocab`）<br>- **批量导入/导出**：支持 JSON 标准文件一键导入课程包（含词条与关联） |
+| **词汇字典** | `/admin/vocab` | - **词条 CRUD**：西语词/短语、词性、阴阳性、**中文释义 + 英文释义（双必填）**<br>- **动词变位表编辑**：表单化维护各时态六人称变位（§3.1 结构）， irregular/词干变化标记<br>- **批量导入/导出**：JSON 词条包；与 Topic 关联视图（该词出现在哪些 Topic） |
 | **Agent & Prompt** | `/admin/agent-settings` | - **4 大 Agent 独立调优**：修改 Planner, Tutor, Examiner, Summarizer 的 Prompt<br>- **模板变量支持**：`{username}`, `{currentLevel}`, `{topicTitle}`, `{topWeakTags}` 动态替换<br>- **Prompt 热更新**：保存即生效并自动递增 `promptVersion`（缓存失效） |
 | **LLM 供应与日志** | `/admin/llm` | - **多供应商配置**：管理 OpenAI, Anthropic, DeepSeek, Ollama 等 API Key 与模型<br>- **调用日志审计**：Latency、Token 消耗、缓存命中、输入 Prompt 与原始 Output<br>- **成本监控**：全站 Token 支出分析与报错率告警 |
 | **学习分析** | `/admin/analytics` | - **群体指标**：级别分布、日活跃度、平均得分趋势<br>- **at-risk 预警**：疏离/下滑/积压三类风险学生列表，一键跳转干预 |
@@ -531,16 +609,20 @@ GET /api/v1/student/daily-task
     "grammarFocus": "Presente de Indicativo",
     "inputCard": {
       "vocab": [
-        { "word": "la carta", "translation": "菜单", "type": "NOUN" },
-        { "word": "recomendar", "translation": "推荐", "type": "VERB" }
+        { "vocabEntryId": 31, "word": "la carta", "translationZh": "菜单", "translationEn": "menu", "type": "NOUN", "gender": "F" },
+        { "vocabEntryId": 42, "word": "recomendar", "translationZh": "推荐", "translationEn": "to recommend", "type": "VERB" }
       ],
-      "conjugation": { "verb": "recomendar", "yo": "recomiendo", "tú": "recomiendas" },
+      "conjugation": {
+        "verb": "recomendar", "tense": "PRESENTE",
+        "forms": { "yo": "recomiendo", "tú": "recomiendas", "él": "recomienda", "nosotros": "recomendamos", "vosotros": "recomendáis", "ellos": "recomiendan" }
+      },
       "goldenPhrase": "¿Me trae la cuenta, por favor?"
     },
     "srsReview": [
       {
-        "vocabId": 102, "word": "reservar", "exerciseType": "CLOZE",
-        "prompt": "Quiero ___ una mesa. (预订)",
+        "vocabId": 102, "word": "reservar", "translationZh": "预订", "translationEn": "to book",
+        "exerciseType": "CLOZE",
+        "prompt": "Quiero ___ una mesa. (预订 / to book)",
         "audioUrl": null                            // LISTENING 题型时提供 TTS 地址
       }
     ],
@@ -611,6 +693,13 @@ DELETE /api/v1/admin/curriculum/topic/:id
 GET    /api/v1/admin/error-tags
 PUT    /api/v1/admin/error-tags/:key
 
+// 词汇字典
+GET    /api/v1/admin/vocab?search=carta&type=VERB&topicId=5
+POST   /api/v1/admin/vocab                     // { word, wordType, translationZh, translationEn, gender?, conjugations? }
+PUT    /api/v1/admin/vocab/:id
+POST   /api/v1/admin/vocab/batch-import        // JSON 词条包（词条 + Topic 关联）
+GET    /api/v1/admin/vocab/:id/conjugations    // 变位表结构化读取（表单回显）
+
 // Agent 与 LLM 配置
 GET    /api/v1/admin/agents
 PUT    /api/v1/admin/agents/:agentKey          // 保存后 promptVersion +1，缓存失效
@@ -677,6 +766,7 @@ POST   /api/v1/admin/students/:id/reset-progress
 - [ ] 前端所有用户可见文案走翻译键（`i18n.t('student.dashboard.dueReviewCount')`），资源包按 `zh-CN / en / es` 三语维护。
 - [ ] 后端 API 只输出 code + details；错误文案由前端解析。
 - [ ] 需要本地化的业务文本（批改 explanation、Topic 标题）用 localized JSON（`{ "zh-CN": "...", "es": "..." }`）或由 Agent 按 `User.locale` 生成。
+- [ ] 词汇释义在字典层双语持久化（`VocabEntry.translationZh` / `translationEn` 双必填），前端按 locale 选用展示；未来新增界面语言时扩展字典列，不触碰用户表。
 - [ ] Agent System Prompt 内嵌输出语言指令：`{locale}` 模板变量控制批改解释语言（西语例句本身保持西语）。
 
 ### 10.2 UTC 与时区
@@ -697,8 +787,8 @@ POST   /api/v1/admin/students/:id/reset-progress
 | Agent 标识 | Agent 名称 | 核心职责 | 依赖数据库上下文 | 输出结构 | 推荐模型/参数设置 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `PLANNER` | 规划 Agent | 多信号加权调度，选定每日 Topic 及 SRS 队列 | `User`, `UserTopicProgress`, `UserVocabulary`, `UserErrorTagStat` | 调度决策（topicId + 复习词表） | 低 Temperature (0.2)，高确定性 |
-| `TUTOR` | 教学陪练 Agent | 生成 Input 卡片、语法讲解与情景互动提问 | `Topic`, `User.interests`, `UserErrorTagStat` | JSON（卡片/情景题），可缓存 | 中 Temperature (0.7)，富有创意 |
-| `EXAMINER` | 考核 Agent | 提取到期词（困难词池优先）生成多题型微练习 | `UserVocabulary` (nextReviewAt <= NOW) | JSON（题型 + 题干） | 低 Temperature (0.3)，考题标准 |
+| `TUTOR` | 教学陪练 Agent | 生成 Input 卡片（释义/变位取自字典）、语法讲解与情景互动提问 | `Topic`, `TopicVocab`/`VocabEntry`, `User.interests`, `UserErrorTagStat` | JSON（卡片/情景题），可缓存 | 中 Temperature (0.7)，富有创意 |
+| `EXAMINER` | 考核 Agent | 提取到期词（困难词池优先）生成多题型微练习；动词变位填空直接由字典变位表确定性生成 | `UserVocabulary` (nextReviewAt <= NOW), `VocabEntry` | JSON（题型 + 题干） | 低 Temperature (0.3)，考题标准 |
 | `SUMMARIZER` | 批改沉淀 Agent | 对比学生输出与地道表达，输出结构化错误标签与四档评分 | `DailyLog`, `UserVocabulary`, `ErrorTag` | JSON Schema 强约束（corrections + errorTags + grade） | 低 Temperature (0.2)，格式化输出 |
 
 ---
@@ -713,7 +803,8 @@ POST   /api/v1/admin/students/:id/reset-progress
      * 默认管理员账号：`admin / admin`
      * 预置 4 大 Agent 的默认 System Prompt（`promptVersion = 1`）
      * 预置 `ErrorTag` 错误标签字典（§6.1 十项）
-     * 预置 CEFR A1 - C2 的标准课程大纲框架
+     * 预置 `VocabEntry` 词汇字典（常用词条含中英双释义；高频动词含 §3.1 变位表）
+     * 预置 CEFR A1 - C2 的标准课程大纲框架（Topic + `TopicVocab` 词条关联）
 
 2. **登录 Admin 后台**：
    * 访问 `/admin` 页面，使用 `admin/admin` 登录（首次登录强制改密）。
@@ -738,7 +829,7 @@ POST   /api/v1/admin/students/:id/reset-progress
 
 | 阶段 | 内容 | 交付物 |
 | :--- | :--- | :--- |
-| **P0 地基** | 项目脚手架、Prisma Schema 全量落地、Auth/RBAC、统一错误码信封、i18n 基建、UTC 规范 | 可运行骨架 + 规范中间件 |
+| **P0 地基** | 项目脚手架、Prisma Schema 全量落地（含词汇字典 `VocabEntry`/`TopicVocab` 与变位表）、Auth/RBAC、统一错误码信封、i18n 基建、UTC 规范 | 可运行骨架 + 规范中间件 |
 | **P0 核心闭环** | 4 Agent 引擎、四阶段学习流程、SRS 算法（SM-2 + 四档评分）、错误标签与弱点画像、DailyLog + LearningEvent 落库 | 学生端最小可用学习闭环 |
 | **P1 体验与可见性** | Dashboard v2（trend / weak-points / forecast API）、Planner 多信号调度 + catch-up、ContentCache、管理端学生 CRUD 与诊断 | 双端完整功能 |
 | **P2 增强项** | 管理端 `/admin/analytics` 群体分析与 at-risk、练习多样化（cloze/翻译/听力 TTS）、错误标签维护页、成本报表 | 全量交付 |
