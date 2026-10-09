@@ -124,12 +124,42 @@ export default function HomePage() {
         )}
 
         {user.role === 'STUDENT' && (
-          <Link
-            to="/daily"
-            className="mt-6 inline-block rounded-lg bg-brand-600 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
-          >
-            {t('student.home.startDaily')}
-          </Link>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link
+              to="/daily"
+              className="rounded-lg bg-brand-600 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
+            >
+              {t('student.home.startDaily')}
+            </Link>
+            <Link
+              to="/dashboard"
+              className="rounded-lg border border-brand-200 px-6 py-3 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50"
+            >
+              {t('student.home.openDashboard')}
+            </Link>
+          </div>
+        )}
+
+        {user.role === 'SUPER_ADMIN' && (
+          <div className="mt-6 flex flex-wrap gap-3">
+            {(
+              [
+                { to: '/admin/curriculum', key: 'admin.nav.curriculum' },
+                { to: '/admin/vocab', key: 'admin.nav.vocab' },
+                { to: '/admin/agent-settings', key: 'admin.nav.agentSettings' },
+                { to: '/admin/llm', key: 'admin.nav.llm' },
+                { to: '/admin/students', key: 'admin.nav.students' },
+              ] as const
+            ).map((m) => (
+              <Link
+                key={m.to}
+                to={m.to}
+                className="rounded-lg border border-neutral-200 px-4 py-2.5 text-sm text-neutral-600 transition-colors hover:border-brand-400 hover:text-brand-700"
+              >
+                {t(m.key)}
+              </Link>
+            ))}
+          </div>
         )}
 
         {user.role !== 'STUDENT' && <p className="mt-4 text-xs text-neutral-400">{t('app.p0SkeletonNote')}</p>}
