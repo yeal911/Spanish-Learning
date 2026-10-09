@@ -121,7 +121,7 @@ export function startScheduler(): void {
   for (const [jobKey, def] of Object.entries(JOB_SCHEDULES) as [JobKey, (typeof JOB_SCHEDULES)[JobKey]][]) {
     const task = cron.schedule(def.cron, () => {
       runJobNow(jobKey).catch((err) => console.error(`[scheduler] job ${jobKey} failed`, err));
-    });
+    }, { timezone: 'UTC' });
     tasks.set(jobKey, task);
     console.log(`[scheduler] ${jobKey} scheduled: "${def.cron}" (${def.description})`);
   }
