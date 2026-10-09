@@ -1,3 +1,25 @@
+import path from 'node:path';
+
+// 启动期加载 backend/.env（存在时）。已设置的环境变量优先（与 node --env-file 语义一致），
+// 因此测试用独立临时库覆盖 process.env 不受影响。Prisma Client 要到实例化时才加载 .env，
+// 而本模块在 app.ts 中先于 prisma 单例求值——不在此加载，JWT_SECRET 等配置永远不会生效。
+try {
+  process.loadEnvFile(path.resolve(__dirname, '../../.env'));
+} catch {
+  // .env 不存在（如生产环境直接注入真实环境变量）：继续，由下方必填校验兜底。
+}
+
+// 必需环境变量缺失时启动期 fail-fast（§1.2 结构化错误码 ENV_MISSING_VARIABLE），
+// 避免运行期第一个请求才以裸 500 暴露 Prisma 内部错误。
+const REQUIRED_VARS = ['DATABASE_URL'] as const;
+const missing = REQUIRED_VARS.filter((name) => !process.env[name]);
+if (missing.length > 0) {
+  throw new Error(
+    `[env] ENV_MISSING_VARIABLE: ${missing.join(', ')} is not set. ` +
+      'Copy backend/.env.example to backend/.env and run `npx prisma migrate deploy` first (see README).',
+  );
+}
+
 const DEV_JWT_SECRET = 'spanish-learning-dev-secret-do-not-use-in-production';
 
 export const env = {
