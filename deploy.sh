@@ -22,7 +22,8 @@ fi
 npm install
 npx prisma generate
 npm run build
-pm2 restart spanish-learning-api 2>/dev/null || pm2 start dist/src/server.js --name "spanish-learning-api" --cwd /root/ai-project/Spanish-Learning/backend
+# 说明：后端不内置 dotenv，生产环境用 Node 的 --env-file 注入 .env（dev 模式由 tsx 自动加载）
+pm2 restart spanish-learning-api 2>/dev/null || pm2 start dist/src/server.js --name "spanish-learning-api" --cwd /root/ai-project/Spanish-Learning/backend --node-args="--env-file=/root/ai-project/Spanish-Learning/backend/.env"
 pm2 save
 
 # 健康验证：后端必须真正响应，否则部署判失败（防止"pm2 显示 online 但实际崩溃循环"的假成功）
