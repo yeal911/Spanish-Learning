@@ -8,6 +8,13 @@ export const env = {
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean),
+  // LLM 统一封装（OpenAI 兼容 Chat Completions，JSON Mode 结构化输出）
+  llmApiKey: process.env.LLM_API_KEY ?? process.env.OPENAI_API_KEY ?? '',
+  llmBaseUrl: process.env.LLM_BASE_URL ?? 'https://api.openai.com/v1',
+  llmModel: process.env.LLM_MODEL ?? 'gpt-4o-mini',
+  llmTimeoutMs: Number(process.env.LLM_TIMEOUT_MS ?? 30_000),
+  // 无任何可用供应商时是否启用离线确定性回退（开发/测试环境走通闭环用）
+  llmOfflineFallback: (process.env.LLM_OFFLINE_FALLBACK ?? 'true') !== 'false',
 };
 
 if (!process.env.JWT_SECRET) {

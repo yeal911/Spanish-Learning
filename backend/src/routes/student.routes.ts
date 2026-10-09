@@ -1,0 +1,165 @@
+/**
+ * 学生学习端接口（§9.3）。
+ *
+ * - GET  /api/v1/student/daily-task          四阶段任务组装（阶段 1-3）
+ * - POST /api/v1/student/submit-practice     批改与沉淀（阶段 4）
+ * - POST /api/v1/student/review/:vocabId/grade  SRS 单独补评（自评修正）
+ */
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { AppError } from '../lib/errors';
+import prisma from '../lib/prisma';
+import { Principal } from '../lib/jwt';
+import { authenticate, requireRole } from '../middleware/auth';
+import { buildDailyTask } from '../services/daily-task';
+import { applySrsGrade, isSrsGrade } from '../services/srs';
+import { submitPractice } from '../services/submit-practice';
+import { utcNow } from '../utils/datetime';
+
+const submitPracticeSchema = z.object({
+  topicId: z.number().int().positive(),
+  durationSec: z.number().int().min(0),
+  srsAnswers: z
+    .array(
+      z.object({
+        vocabId: z.number().int().positive(),
+        exerciseType: z.enum(['CLOZE', 'TRANSLATION', 'LISTENING', 'SENTENCE']),
+        userAnswer: z.string(),
+        selfGrade: z.string(),
+      }),
+    )
+    .max(20),
+  scenarioAnswer: z.string().min(1),
+  scenarioQuestion: z.string().optional(),
+});
+
+const reviewGradeSchema = z.object({
+  grade: z.string(),
+});
+
+/** zod 校验失败 → VALIDATION_INVALID_PARAM（与 auth.routes 同口径）。 */
+function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
+  const result = schema.safeParse(body);
+  if (!result.success) {
+    const issues = result.error.issues.map((i) => ({
+      field: i.path.join('.') || '(root)',
+      code: i.code,
+      message: i.message,
+    }));
+    throw new AppError('VALIDATION_INVALID_PARAM', { issues });
+  }
+  return result.data;
+}
+
+/** 取当前登录学生（含账号状态校验）；非学生 Token 被 requireRole 拦截。 */
+async function requireActiveStudent(userId: number) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || user.status !== 'ACTIVE') {
+    throw new AppError('AUTH_FORBIDDEN', { reason: 'ACCOUNT_NOT_ACTIVE' });
+  }
+  return user;
+}
+
+export async function studentRoutes(app: FastifyInstance): Promise<void> {
+  const studentAuth = [authenticate, requireRole('STUDENT')];
+
+  // 四阶段任务（阶段 1 输入卡片 → 阶段 2 SRS 微练 → 阶段 3 情景问题）
+  app.get('/api/v1/student/daily-task', { preHandler: studentAuth }, async (req) => {
+    const principal = req.user as Principal;
+    const user = await requireActiveStudent(principal.id);
+    return buildDailyTask(user);
+  });
+
+  // 阶段 4：提交作答，批改 + SRS 更新 + 弱点画像 + 数据沉淀
+  app.post('/api/v1/student/submit-practice', { preHandler: studentAuth }, async (req) => {
+    const principal = req.user as Principal;
+    const user = await requireActiveStudent(principal.id);
+    const input = parseBody(submitPracticeSchema, req.body);
+
+    // 自评档位前置校验（§4.2 四档）
+    const invalidGrade = input.srsAnswers.find((a) => !isSrsGrade(a.selfGrade));
+    if (invalidGrade) {
+      throw new AppError('SRS_INVALID_GRADE', {
+        field: 'srsAnswers.selfGrade',
+        vocabId: invalidGrade.vocabId,
+        allowed: ['AGAIN', 'HARD', 'GOOD', 'EASY'],
+      });
+    }
+
+    return submitPractice(user, {
+      ...input,
+      srsAnswers: input.srsAnswers.map((a) => ({ ...a, selfGrade: a.selfGrade as 'AGAIN' | 'HARD' | 'GOOD' | 'EASY' })),
+    });
+  });
+
+  // SRS 单独补评（自评修正，§9.3）
+  app.post<{ Params: { vocabId: string } }>(
+    '/api/v1/student/review/:vocabId/grade',
+    { preHandler: studentAuth },
+    async (req) => {
+      const principal = req.user as Principal;
+      const user = await requireActiveStudent(principal.id);
+
+      const vocabId = Number(req.params.vocabId);
+      if (!Number.isInteger(vocabId) || vocabId <= 0) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { field: 'vocabId' });
+      }
+      const { grade } = parseBody(reviewGradeSchema, req.body);
+      if (!isSrsGrade(grade)) {
+        throw new AppError('SRS_INVALID_GRADE', { field: 'grade', allowed: ['AGAIN', 'HARD', 'GOOD', 'EASY'] });
+      }
+
+      const uv = await prisma.userVocabulary.findFirst({ where: { id: vocabId, userId: user.id } });
+      if (!uv) {
+        throw new AppError('SRS_VOCAB_NOT_FOUND', { vocabId });
+      }
+
+      const now = utcNow();
+      const update = applySrsGrade(
+        { intervalDays: uv.intervalDays, easeFactor: uv.easeFactor, masteryLevel: uv.masteryLevel },
+        grade,
+        now,
+      );
+      await prisma.userVocabulary.update({
+        where: { id: uv.id },
+        data: {
+          intervalDays: update.intervalAfter,
+          easeFactor: update.easeFactorAfter,
+          masteryLevel: update.masteryLevelAfter,
+          nextReviewAt: update.nextReviewAt,
+          lastReviewedAt: now,
+          errorCount: { increment: update.errorCountDelta },
+        },
+      });
+      await prisma.vocabReviewLog.create({
+        data: {
+          userId: user.id,
+          vocabId: uv.id,
+          grade,
+          intervalBefore: update.intervalBefore,
+          intervalAfter: update.intervalAfter,
+        },
+      });
+      await prisma.learningEvent.create({
+        data: {
+          userId: user.id,
+          type: 'REVIEW_GRADE',
+          payload: JSON.stringify({
+            vocabId: uv.id,
+            grade,
+            intervalBefore: update.intervalBefore,
+            intervalAfter: update.intervalAfter,
+            source: 'manual-regrade',
+          }),
+        },
+      });
+
+      return {
+        vocabId: uv.id,
+        nextIntervalDays: update.intervalAfter,
+        nextReviewAt: update.nextReviewAt,
+        masteryLevel: update.masteryLevelAfter,
+      };
+    },
+  );
+}

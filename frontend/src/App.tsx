@@ -4,6 +4,7 @@ import LanguageSwitcher from './components/LanguageSwitcher';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import LoginPage from './pages/LoginPage';
 import HomePage from './pages/HomePage';
+import DailyTaskPage from './pages/DailyTaskPage';
 
 function Header() {
   const { t } = useTranslation();
@@ -25,6 +26,7 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
       <Route path="/" element={user ? <HomePage /> : <Navigate to="/login" replace />} />
+      <Route path="/daily" element={user ? <DailyTaskPage /> : <Navigate to="/login" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
