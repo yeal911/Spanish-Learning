@@ -45,6 +45,8 @@ model User {
   notes          String?             // 管理员备注
   lastLoginAt    DateTime?
   lastStudyAt    DateTime? // 最近一次学习（at-risk 检测依据）
+  riskFlags      String? // JSON: at-risk 扫描物化结果（§6.4，每日 06:00 UTC 由 cron 写入）
+  riskScannedAt  DateTime? // 最近一次 at-risk 扫描时间（UTC）
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
 
