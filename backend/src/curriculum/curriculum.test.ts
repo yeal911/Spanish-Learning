@@ -2,8 +2,9 @@
  * 课程大纲数据契约校验（对应 POLA-54 验收标准）。
  *
  * 覆盖设计文档 §3 / §3.1 / §6.1 的数据契约：
- * - 每级别 8-15 个 Topic，sortOrder 级别内从 1 连续递增；
- * - 每个 Topic 关联 5-10 个词条；
+ * - 每级别 Topic 数与《现代西班牙语topic.xlsx》一致（A1:24 A2:18 B1:16 B2:14 C1:8 C2:8），
+ *   sortOrder 级别内从 1 连续递增；
+ * - 每个 Topic 关联 5-30 个词条；
  * - NOUN 必带阴阳性（M/F）且冠词与阴阳性一致；
  * - VERB 必带五时态 × 六人称变位表（§3.1）；
  * - 中英释义双必填；errorTagKeys 取自 §6.1 十项字典；
@@ -32,11 +33,26 @@ function assertArticleMatchesGender(entry: VocabSeed): void {
   );
 }
 
+/** 各级别 Topic 数（与《现代西班牙语topic.xlsx》数据源一致） */
+const EXPECTED_LEVEL_COUNTS: Record<string, number> = {
+  A1: 24,
+  A2: 18,
+  B1: 16,
+  B2: 14,
+  C1: 8,
+  C2: 8,
+};
+
 describe('级别覆盖与排序', () => {
-  it('A1-C2 每级别 8-15 个 Topic', () => {
+  it('A1-C2 各级别 Topic 数与 xlsx 数据源一致（共 88）', () => {
+    assert.equal(CURRICULUM.length, 88, 'Topic 总数应为 88');
     for (const level of LEVELS) {
       const count = CURRICULUM.filter((t) => t.level === level).length;
-      assert.ok(count >= 8 && count <= 15, `${level} 有 ${count} 个 Topic，应在 8-15 之间`);
+      assert.equal(
+        count,
+        EXPECTED_LEVEL_COUNTS[level],
+        `${level} 应有 ${EXPECTED_LEVEL_COUNTS[level]} 个 Topic，实际 ${count}`,
+      );
     }
   });
 
@@ -71,11 +87,11 @@ describe('Topic 数据契约（§3 / §6.1）', () => {
     }
   });
 
-  it('每个 Topic 关联 5-10 个词条', () => {
+  it('每个 Topic 关联 5-30 个词条', () => {
     for (const topic of CURRICULUM) {
       assert.ok(
-        topic.vocab.length >= 5 && topic.vocab.length <= 10,
-        `${topic.title} 关联 ${topic.vocab.length} 个词条，应在 5-10 之间`,
+        topic.vocab.length >= 5 && topic.vocab.length <= 30,
+        `${topic.title} 关联 ${topic.vocab.length} 个词条，应在 5-30 之间`,
       );
     }
   });
@@ -165,9 +181,10 @@ describe('验收抽查', () => {
 
   it('抽查名词：阴阳性正确（含 el agua 例外）', () => {
     const byWord = new Map(uniqueVocabEntries().map((v) => [v.word, v]));
-    assert.equal(byWord.get('la carta')!.gender, 'F');
-    assert.equal(byWord.get('el camarero')!.gender, 'M');
+    assert.equal(byWord.get('el libro')!.gender, 'M');
+    assert.equal(byWord.get('la mesa')!.gender, 'F');
     assert.equal(byWord.get('el agua')!.gender, 'F');
+    assert.equal(byWord.get('la mano')!.gender, 'F');
   });
 
   it('全部 Topic 可供 seed 使用：无空 vocab', () => {

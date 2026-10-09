@@ -7,7 +7,10 @@
  * - VocabEntry 按 word 唯一键 upsert（释义 / 变位修正随数据文件生效）；
  * - Topic 无唯一约束，按 (level, sortOrder) 定位：存在则更新、不存在则创建；
  * - TopicVocab 按 (topicId, vocabEntryId) 唯一键 upsert，并清理该 Topic 下
- *   不在大纲中的旧关联（词条换课时避免残留）。
+ *   不在大纲中的旧关联（词条换课时避免残留）；
+ * - 清理不在大纲中的旧 Topic（含同键重复行；先删其 DailyLog / ContentCache，
+ *   FK 限制所致）；
+ * - 清理未被任何学生学习状态引用的孤儿词条（大纲换版后避免残留）。
  *
  * 执行：npm run seed:curriculum（或由 prisma/seed.ts 统一调用）。
  */
@@ -43,6 +46,7 @@ export async function seedCurriculum(prisma: PrismaClient = fallbackPrisma): Pro
   }
 
   // 2. Topic 与 TopicVocab：按 (level, sortOrder) 定位后更新 / 创建
+  const seededTopicIds = new Set<number>();
   for (const topic of CURRICULUM) {
     const data = {
       level: topic.level,
@@ -58,6 +62,7 @@ export async function seedCurriculum(prisma: PrismaClient = fallbackPrisma): Pro
     const topicRow = existing
       ? await prisma.topic.update({ where: { id: existing.id }, data })
       : await prisma.topic.create({ data });
+    seededTopicIds.add(topicRow.id);
 
     const wantedIds = topic.vocab.map((v) => {
       const id = vocabIdByWord.get(v.word);
@@ -77,6 +82,45 @@ export async function seedCurriculum(prisma: PrismaClient = fallbackPrisma): Pro
     });
   }
 
+  // 3. 清理不在大纲中的旧 Topic：包括换版后 (level, sortOrder) 不在大纲内的残留
+  //    （如旧 C1/C2 第 9-10 课），以及同一 (level, sortOrder) 键上除已入库行外的
+  //    重复行（sortOrder 级别内唯一是 Planner / 大纲排序的不变式）。
+  //    DailyLog.topic 为 Restrict 外键，须先删日志；ContentCache 无外键、按
+  //    cacheKey 前缀 "{topicId}:" 清理；UserTopicProgress/TopicVocab 随 Topic
+  //    级联删除；UserVocabulary.topicId 自动置空。
+  const allTopics = await prisma.topic.findMany({
+    select: { id: true, level: true, sortOrder: true },
+  });
+  const staleTopics = allTopics.filter((t) => !seededTopicIds.has(t.id));
+  for (const stale of staleTopics) {
+    await prisma.dailyLog.deleteMany({ where: { topicId: stale.id } });
+    await prisma.contentCache.deleteMany({
+      where: { cacheKey: { startsWith: `${stale.id}:` } },
+    });
+    await prisma.topic.delete({ where: { id: stale.id } });
+  }
+
+  // 4. 清理孤儿词条：不在大纲字典中、且未被学生学习状态（UserVocabulary，
+  //    Restrict 外键）引用的 VocabEntry。仍被引用的保留，避免破坏学生 SRS 状态。
+  const wantedWords = new Set(vocabIdByWord.keys());
+  const allVocab = await prisma.vocabEntry.findMany({
+    select: { id: true, word: true },
+  });
+  const orphanIds = allVocab
+    .filter((v) => !wantedWords.has(v.word))
+    .map((v) => v.id);
+  if (orphanIds.length > 0) {
+    const referenced = await prisma.userVocabulary.findMany({
+      where: { vocabEntryId: { in: orphanIds } },
+      select: { vocabEntryId: true },
+    });
+    const referencedIds = new Set(referenced.map((r) => r.vocabEntryId));
+    const deletableIds = orphanIds.filter((id) => !referencedIds.has(id));
+    if (deletableIds.length > 0) {
+      await prisma.vocabEntry.deleteMany({ where: { id: { in: deletableIds } } });
+    }
+  }
+
   const topicsByLevel = new Map<string, number>();
   for (const topic of CURRICULUM) {
     topicsByLevel.set(topic.level, (topicsByLevel.get(topic.level) ?? 0) + 1);
@@ -84,7 +128,11 @@ export async function seedCurriculum(prisma: PrismaClient = fallbackPrisma): Pro
   const summary = [...topicsByLevel.entries()]
     .map(([level, count]) => `${level}:${count}`)
     .join(' ');
-  console.log(`Curriculum seeded: ${CURRICULUM.length} topics (${summary}), ${vocabIdByWord.size} vocab entries.`);
+  console.log(
+    `Curriculum seeded: ${CURRICULUM.length} topics (${summary}), ${vocabIdByWord.size} vocab entries` +
+      (staleTopics.length > 0 ? `, pruned ${staleTopics.length} stale topics` : '') +
+      '.',
+  );
 }
 
 async function main(): Promise<void> {

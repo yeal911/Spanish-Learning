@@ -130,7 +130,7 @@ async function seedErrorTags(prisma: PrismaClient): Promise<void> {
 async function seedVocabAndTopics(prisma: PrismaClient): Promise<void> {
   // 课程大纲数据（POLA-54）：《现代西班牙语》A1-C2 全级别 Topic / VocabEntry / TopicVocab，
   // 见 seed-curriculum.ts / src/curriculum。原 POLA-49-1 示例词条与示例 Topic 已被真实
-  // 大纲数据取代（示例词条并入 A1「En el restaurante」等课），全部幂等 upsert。
+  // 大纲数据取代（示例词条并入 A1「Comida y compras」等课），全部幂等 upsert。
   await seedCurriculum(prisma);
 }
 

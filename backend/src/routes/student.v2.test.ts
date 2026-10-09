@@ -154,37 +154,37 @@ test('daily-task 缓存：二次请求命中（cacheHit=true、零 LLM 调用）
 test('加权公式纯函数：weaknessMatch / interestMatch 信号计算', async () => {
   const topics = await prisma.topic.findMany({ where: { level: 'A1' }, orderBy: { sortOrder: 'asc' } });
   assert.ok(topics.length >= 2);
-  // 课程大纲（POLA-54）固定数据：La familia 训练 GENDER_AGREEMENT+VERB_CONJ；
-  // Saludos y presentaciones 训练 VERB_CONJ+SPELLING+WORD_ORDER；
-  // En el restaurante 标题命中兴趣 "restaurante"
+  // 课程大纲（POLA-54，数据源 xlsx）：Género y número del sustantivo（A1-004）
+  // 只训练 GENDER_AGREEMENT；Pronombres personales y ser/estar（A1-003）训练
+  // SER_ESTAR+PRONOUN+VERB_CONJ；Comida y compras（A1-021）标题命中兴趣 "comida"
   const byTitle = (title: string) => topics.find((t: Topic) => t.title === title);
-  const familia = byTitle('La familia');
-  const saludos = byTitle('Saludos y presentaciones');
-  const restaurante = byTitle('En el restaurante');
-  assert.ok(familia && saludos && restaurante, 'curriculum topics present');
+  const genero = byTitle('Género y número del sustantivo');
+  const pronombres = byTitle('Pronombres personales y ser/estar');
+  const comida = byTitle('Comida y compras');
+  assert.ok(genero && pronombres && comida, 'curriculum topics present');
 
   // weaknessMatch：学生 Top 弱点中被该 Topic 训练的比例
-  assert.equal(computeWeaknessMatch(familia, ['GENDER_AGREEMENT']), 1); // familia 训练 GENDER_AGREEMENT
-  assert.equal(computeWeaknessMatch(familia, ['WORD_ORDER']), 0);
-  assert.equal(computeWeaknessMatch(saludos, ['VERB_CONJ', 'WORD_ORDER']), 1); // saludos 两个都训练
-  assert.equal(computeWeaknessMatch(saludos, ['VERB_CONJ', 'SER_ESTAR']), 0.5); // 命中 1/2
-  assert.equal(computeWeaknessMatch(saludos, []), 0);
+  assert.equal(computeWeaknessMatch(genero, ['GENDER_AGREEMENT']), 1); // genero 训练 GENDER_AGREEMENT
+  assert.equal(computeWeaknessMatch(genero, ['WORD_ORDER']), 0);
+  assert.equal(computeWeaknessMatch(pronombres, ['SER_ESTAR', 'VERB_CONJ']), 1); // pronombres 两个都训练
+  assert.equal(computeWeaknessMatch(pronombres, ['VERB_CONJ', 'GENDER_AGREEMENT']), 0.5); // 命中 1/2
+  assert.equal(computeWeaknessMatch(pronombres, []), 0);
 
   // interestMatch：interests 命中 Topic 标题/本地标题/语法点
-  assert.equal(computeInterestMatch(restaurante, ['restaurante']), 1);
-  assert.equal(computeInterestMatch(restaurante, ['商务']), 0);
-  assert.equal(computeInterestMatch(restaurante, []), 0);
+  assert.equal(computeInterestMatch(comida, ['comida']), 1);
+  assert.equal(computeInterestMatch(comida, ['商务']), 0);
+  assert.equal(computeInterestMatch(comida, []), 0);
 });
 
-test('弱点匹配信号改变线性选题：GENDER_AGREEMENT 弱点 → 选中 La familia 而非首个 Topic', async () => {
-  // 前序用例已把 Topic 1（Saludos y presentaciones）推进为 IN_PROGRESS 且其词条到期
+test('弱点匹配信号改变线性选题：GENDER_AGREEMENT 弱点 → 选中 Género y número del sustantivo 而非首个 Topic', async () => {
+  // 前序用例已把 Topic 1（El alfabeto y la pronunciación）推进为 IN_PROGRESS 且其词条到期
   // （dueReviewPressure=1）。先把到期词压到远期，使各 Topic 信号对齐到"纯弱点匹配"对决。
   await prisma.userVocabulary.updateMany({
     where: { userId: student.id, nextReviewAt: { lte: new Date() } },
     data: { nextReviewAt: new Date(Date.now() + 10 * DAY_MS) },
   });
 
-  // 学生 Top 弱点 = GENDER_AGREEMENT（首课 Saludos 不训练、La familia 训练）；
+  // 学生 Top 弱点 = GENDER_AGREEMENT（首课不训练、A1-004 训练）；
   // 若按线性选题会选 sortOrder=1
   await prisma.userErrorTagStat.upsert({
     where: { userId_errorTagKey: { userId: student.id, errorTagKey: 'GENDER_AGREEMENT' } },
@@ -195,7 +195,7 @@ test('弱点匹配信号改变线性选题：GENDER_AGREEMENT 弱点 → 选中 
   const task = await getDailyTask();
   assert.equal(task.status, 200);
   const topic = await prisma.topic.findUniqueOrThrow({ where: { id: task.body.topicId } });
-  assert.equal(topic.sortOrder, 2, 'weaknessMatch (w2=0.3) outweighs sequenceBonus gap and flips the pick');
+  assert.equal(topic.sortOrder, 4, 'weaknessMatch (w2=0.3) outweighs sequenceBonus gap and flips the pick');
 
   // 清理弱点，避免影响后续用例
   await prisma.userErrorTagStat.deleteMany({ where: { userId: student.id, errorTagKey: 'GENDER_AGREEMENT' } });
@@ -416,10 +416,10 @@ test('GET /student/progress/weak-points：弱点画像 + suggestedTopics', async
       assert.ok(topic.title.length > 0);
     }
   }
-  // GENDER_AGREEMENT 由 La familia（A1-2）等课训练 → 建议命中训练该标签的 Topic
+  // GENDER_AGREEMENT 由 Género y número del sustantivo（A1-004）等课训练 → 建议命中训练该标签的 Topic
   const genderTag = weakTags.find((t: { key: string }) => t.key === 'GENDER_AGREEMENT');
   assert.ok(genderTag);
-  assert.ok(genderTag.suggestedTopics.some((t: { title: string }) => t.title === 'La familia'));
+  assert.ok(genderTag.suggestedTopics.some((t: { title: string }) => t.title === 'Género y número del sustantivo'));
 });
 
 test('GET /student/review-forecast：未来 7 天按日分桶到期词量', async () => {
