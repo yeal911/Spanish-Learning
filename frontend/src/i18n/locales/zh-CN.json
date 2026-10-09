@@ -1,0 +1,59 @@
+{
+  "app": {
+    "title": "Spanish-Learning",
+    "tagline": "自适应 AI 西语学习平台",
+    "p0SkeletonNote": "P0 地基阶段：当前为可运行骨架，学习闭环将在后续阶段交付。"
+  },
+  "common": {
+    "loading": "加载中…",
+    "submit": "提交",
+    "cancel": "取消",
+    "logout": "退出登录",
+    "language": "语言"
+  },
+  "login": {
+    "title": "登录",
+    "subtitle": "开始你的西语学习之旅",
+    "tabAdmin": "管理员",
+    "tabStudent": "学生",
+    "username": "用户名",
+    "usernamePlaceholder": "请输入管理员用户名",
+    "email": "邮箱",
+    "emailPlaceholder": "请输入学生邮箱",
+    "password": "密码",
+    "passwordPlaceholder": "请输入密码",
+    "submit": "登录"
+  },
+  "home": {
+    "welcome": "你好，{{name}}",
+    "roleAdmin": "管理员",
+    "roleStudent": "学生",
+    "level": "当前级别：{{level}}",
+    "tokenCheck": "鉴权状态：Token 有效",
+    "adminOverview": "平台概览：{{students}} 名学生 · {{topics}} 个 Topic · {{vocabEntries}} 个词条 · {{errorTags}} 个错误标签"
+  },
+  "changePassword": {
+    "title": "修改密码",
+    "requiredNotice": "检测到您正在使用初始密码，请先修改密码后再继续。",
+    "oldPassword": "当前密码",
+    "newPassword": "新密码（至少 8 位）",
+    "submit": "确认修改",
+    "success": "密码修改成功"
+  },
+  "error": {
+    "AUTH_INVALID_TOKEN": "登录状态无效或已过期，请重新登录",
+    "AUTH_FORBIDDEN": "没有权限执行此操作",
+    "VALIDATION_INVALID_PARAM": "请求参数不正确，请检查后重试",
+    "SRS_VOCAB_NOT_FOUND": "复习词汇不存在",
+    "SRS_INVALID_GRADE": "非法的评分档位",
+    "TOPIC_NOT_FOUND": "Topic 不存在",
+    "CONTENT_GENERATION_FAILED": "内容生成失败，请稍后重试",
+    "LLM_PROVIDER_UNAVAILABLE": "AI 服务暂不可用，请稍后重试",
+    "LLM_TIMEOUT": "AI 服务响应超时，请稍后重试",
+    "RATE_LIMITED": "操作过于频繁，请稍后再试",
+    "ROUTE_NOT_FOUND": "接口不存在",
+    "INTERNAL_ERROR": "服务器内部错误，请稍后重试",
+    "NETWORK_ERROR": "网络异常，请检查连接后重试",
+    "UNKNOWN": "发生未知错误，请稍后重试"
+  }
+}
