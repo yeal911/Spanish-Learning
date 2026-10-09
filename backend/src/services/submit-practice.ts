@@ -29,6 +29,7 @@ export interface SubmitPracticeInput {
   topicId: number;
   durationSec: number;
   srsAnswers: SrsAnswerInput[];
+  /** 情景作答；catch-up 只复习日（§4.1）可为空串（跳过 SUMMARIZER 批改） */
   scenarioAnswer: string;
   /** 当日情景问题回传（§9.3 契约的扩展字段，供 SUMMARIZER 批改对题） */
   scenarioQuestion?: string;
@@ -146,26 +147,43 @@ export async function submitPractice(user: User, input: SubmitPracticeInput): Pr
   }
 
   // ---------- 2. SUMMARIZER 批改情景输出 ----------
-  const [activeErrorTags, topicVocabs, weakTags] = await Promise.all([
-    prisma.errorTag.findMany({ where: { isActive: true }, select: { key: true } }),
-    prisma.topicVocab.findMany({
-      where: { topicId: topic.id, vocabEntry: { isActive: true } },
-      include: { vocabEntry: true },
-      orderBy: { vocabEntryId: 'asc' },
-    }),
-    topWeakTags(user.id),
-  ]);
+  // catch-up 只复习日（§4.1）无情景作答：跳过批改，得分由微练正误推导
+  const hasScenarioAnswer = input.scenarioAnswer.trim().length > 0;
+  let grading: { corrections: ScenarioCorrection[]; errorTags: string[]; grade: SrsGrade; score: number };
 
-  // 情景问题由前端当日回传（批改需要对照原题语境）
-  const grading = await runSummarizer(
-    user,
-    topic,
-    input.scenarioAnswer,
-    input.scenarioQuestion ?? '',
-    topicVocabs.map((tv) => tv.vocabEntry),
-    activeErrorTags.map((t) => t.key),
-    weakTags,
-  );
+  if (!hasScenarioAnswer) {
+    const correctRate =
+      exerciseResults.length > 0
+        ? exerciseResults.filter((r) => r.correct).length / exerciseResults.length
+        : 0;
+    grading = {
+      corrections: [],
+      errorTags: [],
+      grade: correctRate >= 0.8 ? 'GOOD' : correctRate >= 0.5 ? 'HARD' : 'AGAIN',
+      score: Math.max(1, Math.round(correctRate * 100)),
+    };
+  } else {
+    const [activeErrorTags, topicVocabs, weakTags] = await Promise.all([
+      prisma.errorTag.findMany({ where: { isActive: true }, select: { key: true } }),
+      prisma.topicVocab.findMany({
+        where: { topicId: topic.id, vocabEntry: { isActive: true } },
+        include: { vocabEntry: true },
+        orderBy: { vocabEntryId: 'asc' },
+      }),
+      topWeakTags(user.id),
+    ]);
+
+    // 情景问题由前端当日回传（批改需要对照原题语境）
+    grading = await runSummarizer(
+      user,
+      topic,
+      input.scenarioAnswer,
+      input.scenarioQuestion ?? '',
+      topicVocabs.map((tv) => tv.vocabEntry),
+      activeErrorTags.map((t) => t.key),
+      weakTags,
+    );
+  }
 
   // ---------- 3. 弱点画像累积（§6.1） ----------
   for (const tagKey of grading.errorTags) {
