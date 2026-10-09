@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "migrate": "prisma migrate dev",
     "seed": "tsx prisma/seed.ts",
-    "test": "tsx --test src/utils/*.test.ts",
+    "seed:curriculum": "tsx prisma/seed-curriculum.ts",
+    "test": "tsx --test src/utils/*.test.ts src/curriculum/*.test.ts",
     "prisma:generate": "prisma generate"
   },
   "prisma": {

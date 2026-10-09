@@ -36,8 +36,7 @@ npm run dev               # http://localhost:3000
 - 默认管理员 `admin / admin`（首次登录强制改密）
 - 4 大 Agent（PLANNER / TUTOR / EXAMINER / SUMMARIZER）默认 System Prompt
 - §6.1 十项 ErrorTag 错误标签字典
-- 示例词汇字典 `VocabEntry`（中英双释义 + 动词五时态变位表）
-- 示例 CEFR A1 Topic 与 `TopicVocab` 关联
+- 《现代西班牙语》A1-C2 课程大纲（POLA-54）：62 个 Topic、359 个 `VocabEntry`（中英双释义 + 动词五时态变位表）与 `TopicVocab` 关联，数据见 `backend/src/curriculum/`，可单独执行 `npm run seed:curriculum`
 - 示例学生 `student@example.com / student123`（供学生登录接口验证）
 
 ### 2. 启动前端（默认端口 5173）
@@ -112,7 +111,7 @@ curl http://localhost:3000/api/v1/admin/overview -H "Authorization: Bearer <STUD
 | :--- | :--- | :--- |
 | backend | `npm run dev` | 开发模式（tsx watch，热重载） |
 | backend | `npm run build` / `npm start` | 编译 / 运行产物 |
-| backend | `npm test` | UTC / 时区工具单元测试 |
-| backend | `npm run seed` | 幂等种子脚本 |
+| backend | `npm test` | UTC / 时区工具 + 课程大纲数据契约单元测试 |
+| backend | `npm run seed` / `npm run seed:curriculum` | 幂等种子脚本 / 课程大纲种子（POLA-54） |
 | frontend | `npm run dev` | Vite 开发服务器 |
 | frontend | `npm run build` | 类型检查 + 产物构建 |
