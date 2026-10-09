@@ -11,7 +11,7 @@ import type { User } from '@prisma/client';
 import { AppError } from '../lib/errors';
 import prisma from '../lib/prisma';
 import { utcNow } from '../utils/datetime';
-import { buildExercise, isAnswerCorrect } from '../agents/examiner';
+import { buildExercise, gradeExerciseAnswer } from '../agents/examiner';
 import { runSummarizer } from '../agents/summarizer';
 import type { ExerciseType, ScenarioCorrection } from '../agents/types';
 import { applySrsGrade, type SrsGrade } from './srs';
@@ -71,9 +71,15 @@ export async function submitPractice(user: User, input: SubmitPracticeInput): Pr
       throw new AppError('SRS_VOCAB_NOT_FOUND', { vocabId: answer.vocabId });
     }
 
-    // 确定性重算该题正确答案（与 GET daily-task 生成口径一致）
+    // 确定性重算该题正确答案（与 GET daily-task 生成口径一致；
+    // SENTENCE 走"包含该词"判分，其余题型精确匹配，见 examiner）
     const exercise = buildExercise(uv, uv.vocabEntry, answer.exerciseType, user.currentLevel, user.locale);
-    const correct = isAnswerCorrect(exercise.expectedAnswer, answer.userAnswer);
+    const correct = gradeExerciseAnswer(
+      uv.vocabEntry,
+      answer.exerciseType,
+      exercise.expectedAnswer,
+      answer.userAnswer,
+    );
     // 综合评定：答错一律 AGAIN（未成功提取）；答对采信学生自评
     const grade: SrsGrade = correct ? answer.selfGrade : 'AGAIN';
 

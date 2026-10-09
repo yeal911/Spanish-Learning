@@ -1,0 +1,293 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import {
+  fetchAnalyticsOverview,
+  fetchJobs,
+  runJob,
+  type AnalyticsOverview,
+  type JobStatus,
+  type RiskFlag,
+} from '../../lib/admin';
+import { Card, ErrorBanner, Loading, SuccessNotice, secondaryButtonClass } from './ui';
+
+/**
+ * 学习分析页（§6.4 / §8 /admin/analytics）：
+ * 群体指标（级别分布 / 日活跃 / 平均得分趋势）+ at-risk 三规则预警列表，
+ * 附 §12.2 定时任务状态与手动触发（验收口径"可手动触发验证"）。
+ * 文案全部走 i18n 键；日期/数字格式化用 Intl API。
+ */
+
+const RISK_FLAGS: RiskFlag[] = ['DISENGAGED', 'SLIDING_SCORE', 'REVIEW_BACKLOG'];
+
+/** 迷你条形图（纯 div 实现，无图表依赖）。 */
+function BarList({ items }: { items: { label: string; value: number; hint?: string }[] }) {
+  const { t } = useTranslation();
+  const max = Math.max(1, ...items.map((i) => i.value));
+  return (
+    <ul className="space-y-2">
+      {items.map((item) => (
+        <li key={item.label} className="flex items-center gap-3 text-sm">
+          <span className="w-12 shrink-0 font-medium text-neutral-600">{item.label}</span>
+          <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-neutral-100">
+            <div
+              className="h-full rounded-full bg-brand-500"
+              style={{ width: `${(item.value / max) * 100}%` }}
+            />
+          </div>
+          <span className="w-16 shrink-0 text-right text-neutral-500">
+            {item.hint ?? t('admin.analytics.countUnit', { count: item.value })}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default function AdminAnalyticsPage() {
+  const { t, i18n } = useTranslation();
+  const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
+  const [jobs, setJobs] = useState<JobStatus[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busyJob, setBusyJob] = useState<string | null>(null);
+
+  const dateFormatter = useMemo(
+    () => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' }),
+    [i18n.language],
+  );
+  const dateTimeFormatter = useMemo(
+    () => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'medium' }),
+    [i18n.language],
+  );
+
+  const reload = useCallback(async () => {
+    try {
+      const [o, j] = await Promise.all([fetchAnalyticsOverview(), fetchJobs()]);
+      setOverview(o);
+      setJobs(j.jobs);
+      setError(null);
+    } catch (err) {
+      setError(err);
+    }
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  async function handleRunJob(jobKey: string) {
+    setBusyJob(jobKey);
+    setNotice(null);
+    try {
+      const result = await runJob(jobKey);
+      setNotice(t('admin.analytics.jobRunDone', { jobKey, count: result?.summary?.scanned ?? result?.summary?.users ?? 0 }));
+      await reload();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusyJob(null);
+    }
+  }
+
+  if (!overview || !jobs) {
+    return (
+      <>
+        {error !== null && <ErrorBanner error={error} />}
+        <Loading />
+      </>
+    );
+  }
+
+  const maxActive = Math.max(1, ...overview.dailyActivity.map((d) => d.activeCount));
+
+  return (
+    <>
+      {error !== null && <ErrorBanner error={error} />}
+      {notice && (
+        <div className="mb-3">
+          <SuccessNotice message={notice} />
+        </div>
+      )}
+
+      <Card title={t('admin.analytics.groupTitle')}>
+        <div className="grid gap-6 sm:grid-cols-2">
+          <div className="space-y-1">
+            <p className="text-xs uppercase tracking-wide text-neutral-400">
+              {t('admin.analytics.levelDistribution')}
+            </p>
+            <BarList
+              items={overview.levelDistribution.map((l) => ({ label: l.level, value: l.count }))}
+            />
+          </div>
+          <div className="space-y-1">
+            <p className="text-xs uppercase tracking-wide text-neutral-400">
+              {t('admin.analytics.dailyActivity')}
+            </p>
+            <div className="flex h-28 items-end gap-1">
+              {overview.dailyActivity.map((d) => (
+                <div key={d.date} className="group relative flex-1">
+                  <div
+                    className="w-full rounded-t bg-brand-400 group-hover:bg-brand-600"
+                    style={{ height: `${Math.max(4, (d.activeCount / maxActive) * 100)}%` }}
+                    title={`${dateFormatter.format(new Date(d.date))} · ${d.activeCount}`}
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-between text-xs text-neutral-400">
+              <span>{dateFormatter.format(new Date(overview.dailyActivity[0].date))}</span>
+              <span>{dateFormatter.format(new Date(overview.dailyActivity[overview.dailyActivity.length - 1].date))}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-6 space-y-1">
+          <p className="text-xs uppercase tracking-wide text-neutral-400">
+            {t('admin.analytics.scoreTrend')}
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-neutral-100 text-left text-xs text-neutral-400">
+                  <th className="py-2 pr-3">{t('admin.analytics.colDate')}</th>
+                  <th className="py-2 pr-3">{t('admin.analytics.colAvgScore')}</th>
+                  <th className="py-2 pr-3">{t('admin.analytics.colActiveCount')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overview.scoreTrend
+                  .slice()
+                  .reverse()
+                  .map((point) => {
+                    const activity = overview.dailyActivity.find(
+                      (d) => d.date === point.date,
+                    );
+                    return (
+                      <tr key={point.date} className="border-b border-neutral-50">
+                        <td className="py-1.5 pr-3 text-neutral-500">
+                          {dateFormatter.format(new Date(point.date))}
+                        </td>
+                        <td className="py-1.5 pr-3 font-medium text-neutral-700">
+                          {point.avgScore === null ? '—' : point.avgScore}
+                        </td>
+                        <td className="py-1.5 pr-3 text-neutral-500">{activity?.activeCount ?? 0}</td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </Card>
+
+      <Card title={t('admin.analytics.atRiskTitle')}>
+        <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-neutral-500">
+          <span>
+            {t('admin.analytics.studentCounts', {
+              active: overview.activeStudents,
+              total: overview.totalStudents,
+            })}
+          </span>
+          <span>
+            {overview.atRisk.lastScanAt
+              ? t('admin.analytics.lastScanAt', {
+                  date: dateTimeFormatter.format(new Date(overview.atRisk.lastScanAt)),
+                })
+              : t('admin.analytics.neverScanned')}
+          </span>
+        </div>
+
+        <div className="mb-4 flex flex-wrap gap-2">
+          {RISK_FLAGS.map((flag) => (
+            <Link
+              key={flag}
+              to={`/admin/students?risk=${flag}`}
+              className="rounded-full bg-amber-50 px-3 py-1 text-xs text-amber-700 transition-colors hover:bg-amber-100"
+            >
+              {t(`admin.students.risk.${flag}`)} · {overview.atRisk.counts[flag]}
+            </Link>
+          ))}
+        </div>
+
+        {overview.atRisk.students.length === 0 ? (
+          <p className="text-sm text-neutral-400">{t('admin.analytics.noRiskStudents')}</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-neutral-100 text-left text-xs text-neutral-400">
+                  <th className="py-2 pr-3">{t('admin.analytics.colStudent')}</th>
+                  <th className="py-2 pr-3">{t('admin.analytics.colLevel')}</th>
+                  <th className="py-2 pr-3">{t('admin.analytics.colLastStudy')}</th>
+                  <th className="py-2 pr-3">{t('admin.analytics.colRiskFlags')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overview.atRisk.students.map((s) => (
+                  <tr key={s.id} className="border-b border-neutral-50">
+                    <td className="py-2 pr-3">
+                      <span className="font-medium text-neutral-700">{s.username}</span>
+                      <span className="ml-2 text-xs text-neutral-400">{s.email}</span>
+                    </td>
+                    <td className="py-2 pr-3 text-neutral-600">{s.currentLevel}</td>
+                    <td className="py-2 pr-3 text-xs text-neutral-500">
+                      {s.lastStudyAt
+                        ? dateTimeFormatter.format(new Date(s.lastStudyAt))
+                        : t('admin.students.neverStudied')}
+                    </td>
+                    <td className="py-2 pr-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        {s.riskFlags.map((flag) => (
+                          <span
+                            key={flag}
+                            className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700"
+                          >
+                            {t(`admin.students.risk.${flag}`)}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      <Card title={t('admin.analytics.jobsTitle')}>
+        <ul className="divide-y divide-neutral-100">
+          {jobs.map((job) => (
+            <li key={job.jobKey} className="flex items-center gap-3 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-neutral-800">
+                  {t(`admin.analytics.job.${job.jobKey}`)}
+                  <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-xs text-neutral-500">
+                    {job.schedule} UTC
+                  </span>
+                </p>
+                <p className="text-xs text-neutral-400">
+                  {job.lastRun
+                    ? t('admin.analytics.jobLastRun', {
+                        date: dateTimeFormatter.format(new Date(job.lastRun.finishedAt)),
+                      })
+                    : t('admin.analytics.jobNeverRun')}
+                </p>
+              </div>
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={() => handleRunJob(job.jobKey)}
+                disabled={busyJob !== null}
+              >
+                {busyJob === job.jobKey ? t('common.loading') : t('admin.analytics.jobRunNow')}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-xs text-neutral-400">{t('admin.analytics.jobsNotice')}</p>
+      </Card>
+    </>
+  );
+}

@@ -132,7 +132,26 @@ function InputStage({ task, onContinue }: { task: DailyTask; onContinue: () => v
   );
 }
 
-/** 阶段 2：SRS 微练（作答 + 自评四档，§4.2）。 */
+/** LISTENING 听力播报（Web Speech API，es-ES 本地 TTS 合成，无服务端音频）。 */
+function speakSpanish(text: string): boolean {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'es-ES';
+    utterance.rate = 0.9;
+    const spanishVoice = window.speechSynthesis
+      .getVoices()
+      .find((v) => v.lang.toLowerCase().startsWith('es'));
+    if (spanishVoice) utterance.voice = spanishVoice;
+    window.speechSynthesis.speak(utterance);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 阶段 2：SRS 微练（四题型，§4 阶段 2；作答 + 自评四档，§4.2）。 */
 function ReviewStage({
   exercises,
   onDone,
@@ -146,6 +165,7 @@ function ReviewStage({
   const [answers, setAnswers] = useState<
     { vocabId: number; exerciseType: string; userAnswer: string; selfGrade: SrsGrade }[]
   >([]);
+  const [ttsAvailable, setTtsAvailable] = useState(true);
 
   if (exercises.length === 0) {
     return (
@@ -161,6 +181,12 @@ function ReviewStage({
   }
 
   const exercise = exercises[index];
+  const isListening = exercise.exerciseType === 'LISTENING';
+  const isSentence = exercise.exerciseType === 'SENTENCE';
+
+  function playAudio() {
+    setTtsAvailable(speakSpanish(exercise.word));
+  }
 
   function grade(selfGrade: SrsGrade) {
     const next = [...answers, { vocabId: exercise.vocabId, exerciseType: exercise.exerciseType, userAnswer: answer, selfGrade }];
@@ -181,13 +207,53 @@ function ReviewStage({
       <div className="rounded-xl border border-neutral-200 bg-white p-4">
         <p className="text-xs uppercase tracking-wide text-brand-600">{exercise.exerciseType}</p>
         <p className="mt-2 text-lg font-medium text-neutral-800">{exercise.prompt}</p>
-        <input
-          className={`${inputClass} mt-4`}
-          value={answer}
-          onChange={(e) => setAnswer(e.target.value)}
-          placeholder={t('student.dailyTask.exerciseAnswerPlaceholder')}
-          autoFocus
-        />
+
+        {isListening ? (
+          <div className="mt-4 space-y-3">
+            <button
+              type="button"
+              onClick={playAudio}
+              className="rounded-lg bg-brand-50 px-4 py-2.5 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-100"
+            >
+              🔊 {t('student.dailyTask.playAudio')}
+            </button>
+            {!ttsAvailable && (
+              <p className="text-xs text-red-500">{t('student.dailyTask.ttsUnavailable')}</p>
+            )}
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(exercise.options ?? []).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => setAnswer(option)}
+                  className={`rounded-lg border px-3 py-2 text-left text-sm transition-colors ${
+                    answer === option
+                      ? 'border-brand-500 bg-brand-50 text-brand-700'
+                      : 'border-neutral-200 text-neutral-700 hover:border-brand-400'
+                  }`}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : isSentence ? (
+          <textarea
+            className={`${inputClass} mt-4 min-h-24`}
+            value={answer}
+            onChange={(e) => setAnswer(e.target.value)}
+            placeholder={t('student.dailyTask.sentencePlaceholder')}
+            autoFocus
+          />
+        ) : (
+          <input
+            className={`${inputClass} mt-4`}
+            value={answer}
+            onChange={(e) => setAnswer(e.target.value)}
+            placeholder={t('student.dailyTask.exerciseAnswerPlaceholder')}
+            autoFocus
+          />
+        )}
       </div>
 
       <div>

@@ -12,6 +12,8 @@ const MODULES = [
   { path: '/admin/agent-settings', key: 'admin.nav.agentSettings' },
   { path: '/admin/llm', key: 'admin.nav.llm' },
   { path: '/admin/students', key: 'admin.nav.students' },
+  { path: '/admin/analytics', key: 'admin.nav.analytics' },
+  { path: '/admin/error-tags', key: 'admin.nav.errorTags' },
 ] as const;
 
 export default function AdminLayout() {

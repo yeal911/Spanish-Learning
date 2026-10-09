@@ -12,6 +12,8 @@ import AdminVocabPage from './pages/admin/AdminVocabPage';
 import AdminAgentSettingsPage from './pages/admin/AdminAgentSettingsPage';
 import AdminLlmPage from './pages/admin/AdminLlmPage';
 import AdminStudentsPage from './pages/admin/AdminStudentsPage';
+import AdminAnalyticsPage from './pages/admin/AdminAnalyticsPage';
+import AdminErrorTagsPage from './pages/admin/AdminErrorTagsPage';
 
 function Header() {
   const { t } = useTranslation();
@@ -46,6 +48,8 @@ function AppRoutes() {
         <Route path="agent-settings" element={<AdminAgentSettingsPage />} />
         <Route path="llm" element={<AdminLlmPage />} />
         <Route path="students" element={<AdminStudentsPage />} />
+        <Route path="analytics" element={<AdminAnalyticsPage />} />
+        <Route path="error-tags" element={<AdminErrorTagsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

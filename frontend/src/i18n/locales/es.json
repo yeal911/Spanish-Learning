@@ -78,7 +78,10 @@
       "catchUpTitle": "¡Bienvenido de nuevo!",
       "catchUpNotice": "Has estado unos días sin estudiar. Hoy solo hay repasos pendientes, sin tema nuevo. La programación normal se retoma tras 2 días de recuperación completados.",
       "reviewOnlyTitle": "Sesión solo de repaso",
-      "reviewOnlyNotice": "Termina los repasos de arriba y envía la sesión; no hace falta respuesta de escenario."
+      "reviewOnlyNotice": "Termina los repasos de arriba y envía la sesión; no hace falta respuesta de escenario.",
+      "playAudio": "Reproducir audio",
+      "ttsUnavailable": "La síntesis de voz no está disponible en este navegador.",
+      "sentencePlaceholder": "Escribe una frase completa en español con esta palabra…"
     },
     "dashboard": {
       "title": "Panel de aprendizaje",
@@ -106,7 +109,9 @@
       "vocab": "Vocabulario",
       "agentSettings": "Agentes",
       "llm": "Servicios LLM",
-      "students": "Estudiantes"
+      "students": "Estudiantes",
+      "analytics": "Analítica",
+      "errorTags": "Etiquetas de error"
     },
     "common": {
       "edit": "Editar",
@@ -204,7 +209,21 @@
       "colStatus": "Estado",
       "cacheHit": "acierto",
       "realCall": "llamada real",
-      "totalCalls": "{{count}} llamadas en total"
+      "totalCalls": "{{count}} llamadas en total",
+      "costReportTitle": "Informe de costes (30 días)",
+      "errorRateAlert": "Alerta de errores: {{rate}} de llamadas reales fallidas, por encima del 5%",
+      "statTotalTokens": "Gasto total de tokens",
+      "statTokenSplit": "Entrada {{prompt}} / salida {{completion}}",
+      "statCacheHitRate": "Tasa de acierto de caché",
+      "statCacheCounts": "{{hits}} aciertos / {{real}} llamadas reales",
+      "statSavedTokens": "Tokens ahorrados (est.)",
+      "statSavedHint": "Estimado por tokens medios por llamada real",
+      "statErrorRate": "Tasa de error",
+      "statErrorCounts": "{{errors}} fallos / {{real}} llamadas reales",
+      "costColCalls": "Llamadas reales",
+      "costColCacheHits": "Aciertos de caché",
+      "costColErrorRate": "Tasa de error",
+      "costReportWindow": "Ventana: últimos {{days}} días (criterio cacheHit, §7)"
     },
     "students": {
       "title": "Estudiantes",
@@ -249,6 +268,57 @@
         "riskCount": "Marcas de riesgo",
         "trendTitle": "Tendencia de puntuación (14 días)",
         "weakTagsTitle": "Perfil de debilidades"
+      }
+    },
+    "analytics": {
+      "groupTitle": "Métricas del grupo",
+      "levelDistribution": "Distribución por nivel",
+      "dailyActivity": "Actividad diaria (14 días)",
+      "scoreTrend": "Tendencia de puntuación media (14 días)",
+      "colDate": "Fecha",
+      "colAvgScore": "Puntuación media",
+      "colActiveCount": "Estudiantes activos",
+      "countUnit": "{{count}}",
+      "atRiskTitle": "Alertas de riesgo",
+      "studentCounts": "{{active}} activos / {{total}} estudiantes",
+      "lastScanAt": "Último análisis: {{date}}",
+      "neverScanned": "Sin análisis",
+      "noRiskStudents": "No hay estudiantes en riesgo.",
+      "colStudent": "Estudiante",
+      "colLevel": "Nivel",
+      "colLastStudy": "Último estudio",
+      "colRiskFlags": "Indicadores",
+      "jobsTitle": "Tareas programadas",
+      "job": {
+        "at-risk-scan": "análisis de riesgo",
+        "mastery-summary": "resumen de dominio y debilidades"
+      },
+      "jobLastRun": "Última ejecución: {{date}}",
+      "jobNeverRun": "Nunca ejecutada",
+      "jobRunNow": "Ejecutar ahora",
+      "jobRunDone": "Tarea {{jobKey}} terminada ({{count}} estudiantes)",
+      "jobsNotice": "El análisis de riesgo se ejecuta a las 06:00 UTC y el resumen de dominio a las 06:30 UTC cada día; también pueden ejecutarse manualmente aquí."
+    },
+    "errorTags": {
+      "title": "Mantenimiento de etiquetas de error",
+      "inactive": "Desactivada",
+      "noLabels": "Sin etiquetas localizadas",
+      "notice": "Las etiquetas desactivadas se excluyen de la corrección y del perfil de debilidades; las etiquetas localizadas se muestran según el idioma.",
+      "saved": "Etiqueta {{key}} guardada",
+      "deactivated": "Etiqueta {{key}} desactivada",
+      "activated": "Etiqueta {{key}} activada",
+      "disable": "Desactivar",
+      "enable": "Activar",
+      "closeEditor": "Cerrar",
+      "category": {
+        "GRAMMAR": "Gramática",
+        "VOCAB": "Vocabulario",
+        "USAGE": "Uso"
+      },
+      "labelLang": {
+        "zh-CN": "Etiqueta en chino",
+        "en": "Etiqueta en inglés",
+        "es": "Etiqueta en español"
       }
     }
   },

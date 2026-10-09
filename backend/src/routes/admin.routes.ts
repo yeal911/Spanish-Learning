@@ -7,6 +7,10 @@
  * - Agent 配置 GET/PUT /admin/agents*（Prompt 热更新 → promptVersion+1 → 缓存失效）
  * - LLM 供应   GET/POST/PUT /admin/llm-providers*（Key 脱敏返回）
  * - LLM 日志   GET /admin/llm-logs（分页 + agentKey/cacheHit 过滤，审计含 cacheHit）
+ * - 成本报表   GET /admin/llm/cost-report（Token 支出、缓存节省、报错率告警，§7 监控口径）
+ * - 学习分析   GET /admin/analytics/overview（级别分布 / 日活跃 / 得分趋势 / at-risk，§6.4）
+ * - 错误标签   GET/PUT /admin/error-tags*（启用/停用、多语标签名，§9.4）
+ * - 定时任务   GET /admin/jobs、POST /admin/jobs/:jobKey/run（§12.2 手动触发验证）
  * - 学生管理   GET/POST/PUT /admin/students*（CRUD、重置密码、重置进度、risk 过滤、learning-report）
  */
 import bcrypt from 'bcryptjs';
@@ -15,8 +19,11 @@ import { z } from 'zod';
 import { AppError } from '../lib/errors';
 import prisma from '../lib/prisma';
 import { authenticate, requireRole } from '../middleware/auth';
+import { getAnalyticsOverview } from '../services/analytics';
 import { computeRiskFlags, getLearningReport, type RiskFlag } from '../services/dashboard';
 import { parseBody, parsePagination } from '../lib/validate';
+import { getJobsStatus, runJobNow, type JobKey } from '../jobs/scheduler';
+import { utcNow } from '../utils/datetime';
 
 const adminAuth = [authenticate, requireRole('SUPER_ADMIN')];
 
@@ -99,6 +106,13 @@ const studentUpdateSchema = z.object({
 
 const resetPasswordSchema = z.object({
   newPassword: z.string().min(8).optional(), // 缺省时服务端生成随机密码并返回
+});
+
+/** 错误标签维护（§9.4 PUT /admin/error-tags/:key）：多语标签名 + 启用/停用。 */
+const errorTagUpdateSchema = z.object({
+  labelLocal: localizedStringSchema.optional(),
+  category: z.enum(['GRAMMAR', 'VOCAB', 'USAGE']).optional(),
+  isActive: z.boolean().optional(),
 });
 
 /** Topic 视图：附 TopicVocab 词条 ID 列表（管理端勾选回显）。 */
@@ -211,6 +225,120 @@ function providerView(p: {
     isActive: p.isActive,
     hasApiKey: Boolean(p.apiKey),
     maskedApiKey: p.apiKey ? `${p.apiKey.slice(0, 4)}****${p.apiKey.slice(-4)}` : null,
+  };
+}
+
+// -------------------- LLM 成本报表（§7 监控口径 / §8 成本监控） --------------------
+
+/** 报错率告警阈值（真实调用失败占比超过 5% 且样本 ≥ 10 时告警）。 */
+const LLM_ERROR_RATE_ALERT_THRESHOLD = 0.05;
+const LLM_ERROR_RATE_MIN_SAMPLES = 10;
+
+interface LlmCostReport {
+  days: number;
+  totals: {
+    calls: number;
+    realCalls: number;
+    cacheHits: number;
+    cacheHitRate: number;
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+    /** 缓存节省 Token（§7 cacheHit 口径）：按真实调用平均 Token 估算命中省下的支出 */
+    estimatedSavedTokens: number;
+    errors: number;
+    errorRate: number;
+    errorRateAlert: boolean;
+  };
+  byAgent: {
+    agentKey: string;
+    calls: number;
+    realCalls: number;
+    cacheHits: number;
+    totalTokens: number;
+    errors: number;
+    errorRate: number;
+  }[];
+  daily: { date: string; realCalls: number; cacheHits: number; totalTokens: number; errors: number }[];
+}
+
+/** GET /admin/llm/cost-report?days=30：Token 支出分析、缓存节省统计、报错率告警。 */
+async function buildLlmCostReport(days: number): Promise<LlmCostReport> {
+  const since = new Date(utcNow().getTime() - days * 24 * 60 * 60 * 1000);
+  const logs = await prisma.llmCallLog.findMany({
+    where: { createdAt: { gte: since } },
+    select: {
+      agentKey: true,
+      cacheHit: true,
+      promptTokens: true,
+      completionTokens: true,
+      status: true,
+      createdAt: true,
+    },
+  });
+
+  const realCalls = logs.filter((l) => !l.cacheHit);
+  const cacheHits = logs.length - realCalls.length;
+  const errors = realCalls.filter((l) => l.status !== 'SUCCESS').length;
+  const promptTokens = realCalls.reduce((s, l) => s + l.promptTokens, 0);
+  const completionTokens = realCalls.reduce((s, l) => s + l.completionTokens, 0);
+  // 平均每次真实调用消耗的 Token（失败调用同样消耗 Token，计入分母）
+  const avgTokensPerRealCall =
+    realCalls.length > 0 ? (promptTokens + completionTokens) / realCalls.length : 0;
+  const errorRate = realCalls.length > 0 ? errors / realCalls.length : 0;
+
+  const byAgentMap = new Map<string, { calls: number; realCalls: number; cacheHits: number; totalTokens: number; errors: number }>();
+  for (const log of logs) {
+    const row = byAgentMap.get(log.agentKey) ?? { calls: 0, realCalls: 0, cacheHits: 0, totalTokens: 0, errors: 0 };
+    row.calls++;
+    if (log.cacheHit) row.cacheHits++;
+    else {
+      row.realCalls++;
+      row.totalTokens += log.promptTokens + log.completionTokens;
+      if (log.status !== 'SUCCESS') row.errors++;
+    }
+    byAgentMap.set(log.agentKey, row);
+  }
+
+  const dayKey = (d: Date) => d.toISOString().slice(0, 10);
+  const dailyMap = new Map<string, { realCalls: number; cacheHits: number; totalTokens: number; errors: number }>();
+  for (const log of logs) {
+    const key = dayKey(log.createdAt);
+    const row = dailyMap.get(key) ?? { realCalls: 0, cacheHits: 0, totalTokens: 0, errors: 0 };
+    if (log.cacheHit) row.cacheHits++;
+    else {
+      row.realCalls++;
+      row.totalTokens += log.promptTokens + log.completionTokens;
+      if (log.status !== 'SUCCESS') row.errors++;
+    }
+    dailyMap.set(key, row);
+  }
+
+  return {
+    days,
+    totals: {
+      calls: logs.length,
+      realCalls: realCalls.length,
+      cacheHits,
+      cacheHitRate: logs.length > 0 ? cacheHits / logs.length : 0,
+      promptTokens,
+      completionTokens,
+      totalTokens: promptTokens + completionTokens,
+      estimatedSavedTokens: Math.round(avgTokensPerRealCall * cacheHits),
+      errors,
+      errorRate,
+      errorRateAlert: realCalls.length >= LLM_ERROR_RATE_MIN_SAMPLES && errorRate > LLM_ERROR_RATE_ALERT_THRESHOLD,
+    },
+    byAgent: [...byAgentMap.entries()]
+      .map(([agentKey, row]) => ({
+        agentKey,
+        ...row,
+        errorRate: row.realCalls > 0 ? row.errors / row.realCalls : 0,
+      }))
+      .sort((a, b) => b.calls - a.calls),
+    daily: [...dailyMap.entries()]
+      .map(([date, row]) => ({ date, ...row }))
+      .sort((a, b) => a.date.localeCompare(b.date)),
   };
 }
 
@@ -680,6 +808,87 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         limit,
         total,
       };
+    },
+  );
+
+  // -------------------- LLM 成本报表（§8 /admin/llm 成本监控） --------------------
+  app.get<{ Querystring: { days?: string } }>(
+    '/api/v1/admin/llm/cost-report',
+    { preHandler: adminAuth },
+    async (req) => {
+      let days = 30;
+      if (req.query.days !== undefined) {
+        days = Number(req.query.days);
+        if (!Number.isInteger(days) || days < 1 || days > 90) {
+          throw new AppError('VALIDATION_INVALID_PARAM', { field: 'days', allowedRange: [1, 90] });
+        }
+      }
+      return buildLlmCostReport(days);
+    },
+  );
+
+  // -------------------- 学习分析（§6.4 / §8 /admin/analytics） --------------------
+  app.get('/api/v1/admin/analytics/overview', { preHandler: adminAuth }, async () =>
+    getAnalyticsOverview(utcNow()),
+  );
+
+  // -------------------- 错误标签维护（§9.4 / §8 /admin/error-tags） --------------------
+  app.get('/api/v1/admin/error-tags', { preHandler: adminAuth }, async () => {
+    const tags = await prisma.errorTag.findMany({ orderBy: { key: 'asc' } });
+    return {
+      tags: tags.map((tag) => ({
+        key: tag.key,
+        category: tag.category,
+        labelLocal: tag.labelLocal ? JSON.parse(tag.labelLocal) : null,
+        isActive: tag.isActive,
+      })),
+    };
+  });
+
+  app.put<{ Params: { key: string } }>(
+    '/api/v1/admin/error-tags/:key',
+    { preHandler: adminAuth },
+    async (req) => {
+      const { key } = req.params;
+      const existing = await prisma.errorTag.findUnique({ where: { key } });
+      if (!existing) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'ERROR_TAG', key, reason: 'NOT_FOUND' });
+      }
+      const input = parseBody(errorTagUpdateSchema, req.body);
+      const updated = await prisma.errorTag.update({
+        where: { key },
+        data: {
+          ...(input.labelLocal !== undefined
+            ? { labelLocal: input.labelLocal ? JSON.stringify(input.labelLocal) : null }
+            : {}),
+          ...(input.category !== undefined ? { category: input.category } : {}),
+          ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+        },
+      });
+      return {
+        key: updated.key,
+        category: updated.category,
+        labelLocal: updated.labelLocal ? JSON.parse(updated.labelLocal) : null,
+        isActive: updated.isActive,
+      };
+    },
+  );
+
+  // -------------------- 定时任务（§12.2：状态查询 + 手动触发验证） --------------------
+  app.get('/api/v1/admin/jobs', { preHandler: adminAuth }, async () => ({ jobs: getJobsStatus() }));
+
+  app.post<{ Params: { jobKey: string } }>(
+    '/api/v1/admin/jobs/:jobKey/run',
+    { preHandler: adminAuth },
+    async (req) => {
+      const { jobKey } = req.params;
+      if (jobKey !== 'at-risk-scan' && jobKey !== 'mastery-summary') {
+        throw new AppError('VALIDATION_INVALID_PARAM', {
+          field: 'jobKey',
+          allowed: ['at-risk-scan', 'mastery-summary'],
+        });
+      }
+      return runJobNow(jobKey as JobKey);
     },
   );
 

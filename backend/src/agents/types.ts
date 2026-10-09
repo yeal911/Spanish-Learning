@@ -45,7 +45,8 @@ export interface SrsExercise {
   exerciseType: ExerciseType;
   prompt: string;
   expectedAnswer: string;
-  audioUrl: string | null; // LISTENING 题型 TTS 地址（本阶段恒为 null）
+  audioUrl: string | null; // LISTENING 题型 TTS 地址（音频由前端 Web Speech API 合成，恒为 null）
+  options: string[] | null; // LISTENING 选义选项（含确定性干扰项），其余题型为 null
 }
 
 /** 客户端视角的微练习（§9.3 srsReview[]，不含答案）。 */
@@ -57,6 +58,7 @@ export interface SrsExerciseView {
   exerciseType: ExerciseType;
   prompt: string;
   audioUrl: string | null;
+  options: string[] | null;
 }
 
 /** TUTOR 的 LLM 生成部分：实用句型 + 情景问题（词条与变位不走 LLM）。 */

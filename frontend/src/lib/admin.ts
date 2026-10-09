@@ -239,6 +239,110 @@ export function fetchLlmLogs(params: {
   );
 }
 
+// -------------------- 学习分析（/admin/analytics，§6.4） --------------------
+
+export interface AnalyticsOverview {
+  totalStudents: number;
+  activeStudents: number;
+  levelDistribution: { level: string; count: number }[];
+  dailyActivity: { date: string; activeCount: number }[];
+  scoreTrend: { date: string; avgScore: number | null }[];
+  atRisk: {
+    lastScanAt: string | null;
+    counts: Record<RiskFlag, number>;
+    students: {
+      id: number;
+      username: string;
+      email: string;
+      currentLevel: string;
+      lastStudyAt: string | null;
+      riskFlags: RiskFlag[];
+    }[];
+  };
+}
+
+export function fetchAnalyticsOverview(): Promise<AnalyticsOverview> {
+  return apiFetch<AnalyticsOverview>('/admin/analytics/overview');
+}
+
+// -------------------- 错误标签维护（/admin/error-tags，§9.4） --------------------
+
+export interface AdminErrorTag {
+  key: string;
+  category: 'GRAMMAR' | 'VOCAB' | 'USAGE' | string;
+  labelLocal: Record<string, string> | null;
+  isActive: boolean;
+}
+
+export function fetchErrorTags(): Promise<{ tags: AdminErrorTag[] }> {
+  return apiFetch<{ tags: AdminErrorTag[] }>('/admin/error-tags');
+}
+
+export function updateErrorTag(
+  key: string,
+  input: Partial<{ labelLocal: Record<string, string>; category: 'GRAMMAR' | 'VOCAB' | 'USAGE'; isActive: boolean }>,
+): Promise<AdminErrorTag> {
+  return apiFetch<AdminErrorTag>(`/admin/error-tags/${encodeURIComponent(key)}`, {
+    method: 'PUT',
+    json: input,
+  });
+}
+
+// -------------------- 定时任务（/admin/jobs，§12.2） --------------------
+
+export interface JobStatus {
+  jobKey: 'at-risk-scan' | 'mastery-summary' | string;
+  schedule: string;
+  timezone: string;
+  description: string;
+  running: boolean;
+  lastRun: { jobKey: string; startedAt: string; finishedAt: string; summary: Record<string, number> } | null;
+}
+
+export function fetchJobs(): Promise<{ jobs: JobStatus[] }> {
+  return apiFetch<{ jobs: JobStatus[] }>('/admin/jobs');
+}
+
+export function runJob(jobKey: string): Promise<JobStatus['lastRun']> {
+  return apiFetch<JobStatus['lastRun']>(`/admin/jobs/${encodeURIComponent(jobKey)}/run`, {
+    method: 'POST',
+    json: {},
+  });
+}
+
+// -------------------- LLM 成本报表（/admin/llm/cost-report，§7 监控口径） --------------------
+
+export interface LlmCostReport {
+  days: number;
+  totals: {
+    calls: number;
+    realCalls: number;
+    cacheHits: number;
+    cacheHitRate: number;
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+    estimatedSavedTokens: number;
+    errors: number;
+    errorRate: number;
+    errorRateAlert: boolean;
+  };
+  byAgent: {
+    agentKey: string;
+    calls: number;
+    realCalls: number;
+    cacheHits: number;
+    totalTokens: number;
+    errors: number;
+    errorRate: number;
+  }[];
+  daily: { date: string; realCalls: number; cacheHits: number; totalTokens: number; errors: number }[];
+}
+
+export function fetchLlmCostReport(days = 30): Promise<LlmCostReport> {
+  return apiFetch<LlmCostReport>(`/admin/llm/cost-report?days=${days}`);
+}
+
 // -------------------- 学生管理（/admin/students） --------------------
 
 export type RiskFlag = 'DISENGAGED' | 'SLIDING_SCORE' | 'REVIEW_BACKLOG';

@@ -78,7 +78,10 @@
       "catchUpTitle": "欢迎回来！",
       "catchUpNotice": "你有一段时间没学了，今天先专注复习到期词汇，不安排新内容。连续完成 2 天补课后恢复正常学习节奏。",
       "reviewOnlyTitle": "今日为复习专项",
-      "reviewOnlyNotice": "完成上面的复习后即可提交本次学习，无需情景作答。"
+      "reviewOnlyNotice": "完成上面的复习后即可提交本次学习，无需情景作答。",
+      "playAudio": "播放音频",
+      "ttsUnavailable": "当前浏览器不支持语音合成，无法播放听力音频。",
+      "sentencePlaceholder": "用该词写一个完整的西语句子…"
     },
     "dashboard": {
       "title": "学习数据面板",
@@ -106,7 +109,9 @@
       "vocab": "词汇字典",
       "agentSettings": "Agent 设置",
       "llm": "LLM 服务",
-      "students": "学生管理"
+      "students": "学生管理",
+      "analytics": "学习分析",
+      "errorTags": "错误标签"
     },
     "common": {
       "edit": "编辑",
@@ -204,7 +209,21 @@
       "colStatus": "状态",
       "cacheHit": "命中",
       "realCall": "真实调用",
-      "totalCalls": "共 {{count}} 条"
+      "totalCalls": "共 {{count}} 条",
+      "costReportTitle": "成本报表（近 30 天）",
+      "errorRateAlert": "报错率告警：真实调用失败率 {{rate}}，超过 5% 阈值",
+      "statTotalTokens": "Token 总支出",
+      "statTokenSplit": "输入 {{prompt}} / 输出 {{completion}}",
+      "statCacheHitRate": "缓存命中率",
+      "statCacheCounts": "命中 {{hits}} / 真实调用 {{real}}",
+      "statSavedTokens": "缓存节省 Token（估算）",
+      "statSavedHint": "按真实调用平均 Token 估算",
+      "statErrorRate": "报错率",
+      "statErrorCounts": "失败 {{errors}} / 真实调用 {{real}}",
+      "costColCalls": "真实调用",
+      "costColCacheHits": "缓存命中",
+      "costColErrorRate": "报错率",
+      "costReportWindow": "统计窗口：近 {{days}} 天（cacheHit 口径，§7）"
     },
     "students": {
       "title": "学生管理",
@@ -249,6 +268,57 @@
         "riskCount": "风险标记数",
         "trendTitle": "近 14 天得分趋势",
         "weakTagsTitle": "弱点画像"
+      }
+    },
+    "analytics": {
+      "groupTitle": "群体指标",
+      "levelDistribution": "级别分布",
+      "dailyActivity": "近 14 天日活跃度",
+      "scoreTrend": "平均得分趋势（近 14 天）",
+      "colDate": "日期",
+      "colAvgScore": "平均得分",
+      "colActiveCount": "活跃人数",
+      "countUnit": "{{count}} 人",
+      "atRiskTitle": "at-risk 预警",
+      "studentCounts": "活跃学生 {{active}} / 共 {{total}}",
+      "lastScanAt": "最近扫描：{{date}}",
+      "neverScanned": "尚未执行扫描",
+      "noRiskStudents": "暂无风险学生。",
+      "colStudent": "学生",
+      "colLevel": "级别",
+      "colLastStudy": "最近学习",
+      "colRiskFlags": "风险标记",
+      "jobsTitle": "定时任务",
+      "job": {
+        "at-risk-scan": "at-risk 扫描",
+        "mastery-summary": "掌握度与弱点汇总"
+      },
+      "jobLastRun": "最近执行：{{date}}",
+      "jobNeverRun": "尚未执行",
+      "jobRunNow": "立即执行",
+      "jobRunDone": "任务 {{jobKey}} 已执行（涉及 {{count}} 名学生）",
+      "jobsNotice": "at-risk 扫描每日 06:00 UTC、掌握度汇总每日 06:30 UTC 自动执行；也可在此手动触发验证。"
+    },
+    "errorTags": {
+      "title": "错误标签维护",
+      "inactive": "已停用",
+      "noLabels": "未配置多语标签名",
+      "notice": "停用的标签不再进入批改结果与弱点画像；多语标签名按界面语言展示。",
+      "saved": "标签 {{key}} 已保存",
+      "deactivated": "标签 {{key}} 已停用",
+      "activated": "标签 {{key}} 已启用",
+      "disable": "停用",
+      "enable": "启用",
+      "closeEditor": "收起",
+      "category": {
+        "GRAMMAR": "语法",
+        "VOCAB": "词汇",
+        "USAGE": "用法"
+      },
+      "labelLang": {
+        "zh-CN": "中文标签名",
+        "en": "英文标签名",
+        "es": "西语标签名"
       }
     }
   },

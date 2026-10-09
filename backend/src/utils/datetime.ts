@@ -84,6 +84,11 @@ export function localDateKeyInZone(date: Date, timeZone = 'UTC'): string {
   return `${local.getUTCFullYear()}-${PAD(local.getUTCMonth() + 1)}-${PAD(local.getUTCDate())}`;
 }
 
+/** UTC 日界（管理端群体分析分桶用，§6.4 全局视角按 UTC 日聚合）。 */
+export function utcDayStart(date: Date): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+
 /** 在 UTC 上加 N 天（日界推算用）。 */
 export function addDaysUtc(date: Date, days: number): Date {
   return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);

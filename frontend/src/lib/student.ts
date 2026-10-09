@@ -27,6 +27,8 @@ export interface SrsReviewExercise {
   exerciseType: 'CLOZE' | 'TRANSLATION' | 'LISTENING' | 'SENTENCE';
   prompt: string;
   audioUrl: string | null;
+  /** LISTENING 选义选项（其余题型为 null）；音频由 Web Speech API 本地合成 */
+  options: string[] | null;
 }
 
 export interface DailyTask {
