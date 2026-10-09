@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { fetchAdminOverview, type AdminOverview } from '../lib/auth';
 import { ApiError } from '../lib/api';
@@ -122,7 +123,16 @@ export default function HomePage() {
           </p>
         )}
 
-        <p className="mt-4 text-xs text-neutral-400">{t('app.p0SkeletonNote')}</p>
+        {user.role === 'STUDENT' && (
+          <Link
+            to="/daily"
+            className="mt-6 inline-block rounded-lg bg-brand-600 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
+          >
+            {t('student.home.startDaily')}
+          </Link>
+        )}
+
+        {user.role !== 'STUDENT' && <p className="mt-4 text-xs text-neutral-400">{t('app.p0SkeletonNote')}</p>}
       </div>
 
       {user.mustChangePassword && <ChangePasswordCard />}

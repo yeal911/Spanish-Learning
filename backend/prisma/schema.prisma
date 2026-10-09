@@ -8,7 +8,8 @@
 
 datasource db {
   provider = "sqlite"
-  url      = "file:./spanish_learning.db"
+  // 开发环境在 backend/.env 提供（见 .env.example）；测试用独立临时库覆盖
+  url      = env("DATABASE_URL")
 }
 
 generator client {

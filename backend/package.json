@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "migrate": "prisma migrate dev",
     "seed": "tsx prisma/seed.ts",
-    "test": "tsx --test src/utils/*.test.ts",
+    "test": "tsx --test src/utils/*.test.ts src/services/*.test.ts src/routes/*.test.ts",
     "prisma:generate": "prisma generate"
   },
   "prisma": {

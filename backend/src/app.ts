@@ -5,6 +5,7 @@ import { serializeDates } from './lib/prisma';
 import { assignRequestId } from './lib/request-id';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { adminRoutes, authRoutes } from './routes/auth.routes';
+import { studentRoutes } from './routes/student.routes';
 import { toIsoUtc } from './utils/datetime';
 
 export async function buildApp(): Promise<FastifyInstance> {
@@ -28,6 +29,7 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   await app.register(authRoutes);
   await app.register(adminRoutes);
+  await app.register(studentRoutes);
 
   return app;
 }
