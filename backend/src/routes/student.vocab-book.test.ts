@@ -7,12 +7,15 @@
  * 3. 词典外生词：显式双释义（API 兼容）或 LEXICOGRAPHER LLM 生成释义创建
  *    私有词条，其他学生 lookup / list 均不可见；
  * 4. 越权：学生 B 无法删除学生 A 的生词（SRS_VOCAB_NOT_FOUND）；
- * 5. 参数校验：VOCAB_WORD_INVALID / VOCAB_TRANSLATION_REQUIRED / RBAC。
+ * 5. 参数校验：VOCAB_WORD_INVALID / VOCAB_TRANSLATION_REQUIRED / RBAC；
+ * 6. LLM 释义（gloss 端点 + 入本动词取原型）：离线回退与 mock 供应商真实路径。
  */
 import { execSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
+import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import type { AddressInfo } from 'node:net';
 
 // ---- 必须先于任何业务 import：隔离临时库 + 强制离线 LLM 回退 ----
 const TMP_DIR = mkdtempSync(path.join(tmpdir(), 'spanish-learning-vocabbook-test-'));
@@ -29,6 +32,8 @@ const prisma = require('../lib/prisma').default;
 const { seedAll } = require('../../prisma/seed');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const bcrypt = require('bcryptjs');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { resolveGlossEntryWord } = require('../services/vocab-book');
 
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -356,6 +361,155 @@ test('词典外生词（LLM 路径）：无人工释义 → LEXICOGRAPHER 生成
   assert.equal(again.statusCode, 200);
   assert.equal(again.json().added, false);
   assert.equal(again.json().vocabId, llmVocabId);
+});
+
+test('resolveGlossEntryWord：动词变位取 LLM 原型（纯函数）', () => {
+  const verbGloss = { translationZh: '说话', translationEn: 'to speak', wordType: 'VERB', infinitive: 'Hablar' };
+  // 动词 + 原型 → 归一化小写后的原型
+  assert.equal(resolveGlossEntryWord('hablo', verbGloss), 'hablar');
+  // 动词但无原型 / 原型归一化后为空 → 保持原词
+  assert.equal(resolveGlossEntryWord('hablo', { ...verbGloss, infinitive: null }), 'hablo');
+  assert.equal(resolveGlossEntryWord('hablo', { ...verbGloss, infinitive: '  ¿?  ' }), 'hablo');
+  // 非动词 → 保持原词
+  assert.equal(resolveGlossEntryWord('libro', { ...verbGloss, wordType: 'NOUN' }), 'libro');
+});
+
+test('gloss 端点（离线回退）：返回中英释义与入本词，不入本', async () => {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/v1/student/vocab-book/gloss',
+    headers: authHeaders(tokenA),
+    payload: { word: 'palabrita' },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.json().word, 'palabrita');
+  assert.ok(res.json().translationZh.length > 0);
+  assert.ok(res.json().translationEn.length > 0);
+  assert.equal(res.json().wordType, 'PHRASE');
+
+  // 只解析不入本：生词本无该词
+  const list = await app.inject({
+    method: 'GET',
+    url: '/api/v1/student/vocab-book',
+    headers: authHeaders(tokenA),
+  });
+  assert.equal(
+    list.json().items.some((i: { word: string }) => i.word === 'palabrita'),
+    false,
+  );
+});
+
+test('gloss + 入本（mock 供应商真实 LLM 路径）：动词变位 → 原型入本', async () => {
+  // 本地 mock OpenAI 兼容端点：按请求词返回不同释义
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+    });
+    req.on('end', () => {
+      const payload = JSON.parse(body) as { messages?: { content?: string }[] };
+      const userContent = payload.messages?.[1]?.content ?? '';
+      const content = userContent.includes('parloteo')
+        ? JSON.stringify({
+            translationZh: '闲聊',
+            translationEn: 'to chatter',
+            wordType: 'VERB',
+            infinitive: 'parlotear',
+          })
+        : JSON.stringify({
+            translationZh: '说话',
+            translationEn: 'to speak',
+            wordType: 'VERB',
+            infinitive: 'hablar',
+          });
+      res.setHeader('Content-Type', 'application/json');
+      res.end(
+        JSON.stringify({
+          choices: [{ message: { content } }],
+          usage: { prompt_tokens: 12, completion_tokens: 34 },
+        }),
+      );
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as AddressInfo).port;
+  const provider = await prisma.llmProviderConfig.create({
+    data: {
+      provider: 'mock',
+      modelName: 'mock-model',
+      apiKey: 'mock-key',
+      baseUrl: `http://127.0.0.1:${port}`,
+      apiFormat: 'openai_compatible',
+      isActive: true,
+    },
+  });
+
+  try {
+    // 两段式（前端真实流程）：gloss 返回原型 → add 用原型入本 → 关联字典词条
+    const gloss = await app.inject({
+      method: 'POST',
+      url: '/api/v1/student/vocab-book/gloss',
+      headers: authHeaders(tokenB),
+      payload: { word: 'charleo' },
+    });
+    assert.equal(gloss.statusCode, 200);
+    assert.equal(gloss.json().word, 'hablar'); // 变位 charleo → 原型 hablar
+    assert.equal(gloss.json().wordType, 'VERB');
+    assert.equal(gloss.json().translationZh, '说话');
+
+    const add = await app.inject({
+      method: 'POST',
+      url: '/api/v1/student/vocab-book',
+      headers: authHeaders(tokenB),
+      payload: {
+        word: gloss.json().word,
+        topicId,
+        translationZh: gloss.json().translationZh,
+        translationEn: gloss.json().translationEn,
+        wordType: gloss.json().wordType,
+      },
+    });
+    assert.equal(add.statusCode, 200);
+    assert.equal(add.json().added, true);
+    assert.equal(add.json().entry.word, 'hablar');
+    // 关联的是字典词条（非私有），不重复建词条
+    const dictEntry = await prisma.vocabEntry.findUniqueOrThrow({ where: { word: 'hablar' } });
+    const row = await prisma.userVocabulary.findUniqueOrThrow({
+      where: { id: add.json().vocabId },
+    });
+    assert.equal(row.vocabEntryId, dictEntry.id);
+    assert.equal(row.topicId, topicId);
+
+    // 单段式 API（无释义入参）：后台 LLM → 原型不在字典 → 私有词条 word=原型
+    const add2 = await app.inject({
+      method: 'POST',
+      url: '/api/v1/student/vocab-book',
+      headers: authHeaders(tokenB),
+      payload: { word: 'parloteo', topicId },
+    });
+    assert.equal(add2.statusCode, 200);
+    assert.equal(add2.json().added, true);
+    assert.equal(add2.json().entry.word, 'parlotear');
+    const privateEntry = await prisma.vocabEntry.findUniqueOrThrow({
+      where: { word: 'parlotear' },
+    });
+    assert.equal(privateEntry.isUserCreated, true);
+    assert.equal(privateEntry.createdByUserId, studentB.id);
+    assert.equal(privateEntry.translationZh, '闲聊');
+    assert.equal(privateEntry.translationEn, 'to chatter');
+
+    // 真实调用日志：SUCCESS + 供应商标识（POLA-74 口径）
+    const log = await prisma.llmCallLog.findFirst({
+      where: { agentKey: 'LEXICOGRAPHER', status: 'SUCCESS' },
+      orderBy: { id: 'desc' },
+    });
+    assert.ok(log);
+    assert.equal(log.providerName, 'mock');
+    assert.equal(log.modelName, 'mock-model');
+  } finally {
+    await prisma.llmProviderConfig.delete({ where: { id: provider.id } });
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
 
 test('参数与 RBAC：VOCAB_WORD_INVALID / VOCAB_TRANSLATION_REQUIRED / 管理端禁入', async () => {

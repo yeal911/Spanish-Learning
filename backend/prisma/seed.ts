@@ -101,8 +101,9 @@ async function seedAgents(prisma: PrismaClient): Promise<void> {
         'The learner saved the Spanish word or phrase "{word}", which is missing from the system dictionary.',
         'Return its most common, learner-friendly meaning (CEFR A1-B1 range).',
         'Rules: keep glosses short (one phrase each, no examples, no pronunciation);',
-        'wordType must be one of NOUN / VERB / ADJ / PHRASE.',
-        'Respond ONLY with a JSON object: { "translationZh": string, "translationEn": string, "wordType": "NOUN" | "VERB" | "ADJ" | "PHRASE" }.',
+        'wordType must be one of NOUN / VERB / ADJ / PHRASE;',
+        'if the word is a conjugated verb form, also return its infinitive ("hablo" → "hablar"), else infinitive = null.',
+        'Respond ONLY with a JSON object: { "translationZh": string, "translationEn": string, "wordType": "NOUN" | "VERB" | "ADJ" | "PHRASE", "infinitive": string | null }.',
       ].join('\n'),
     },
   ];

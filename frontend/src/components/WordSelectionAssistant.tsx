@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../lib/api';
-import { addVocabBookEntry } from '../lib/student';
+import {
+  addVocabBookEntry,
+  glossVocabBookWord,
+  lookupVocabBookWord,
+  type VocabBookWordType,
+} from '../lib/student';
 
 /**
  * 划词添加生词（POLA-72-4，含所有者追加需求）。
@@ -9,7 +14,10 @@ import { addVocabBookEntry } from '../lib/student';
  * 包裹学习内容区域：选中西语词后在选区末尾出现浮动工具条——
  * 「+」入本（词典外生词由后台 LEXICOGRAPHER LLM 生成中英释义，无手动表单）、
  * 「查词义」打开 WordReference 西英词典、「查变位」打开 WordReference 动词变位表。
- * 入本成功 / 失败以右下角 toast 提示（无 toast 库依赖，与全站轻依赖口径一致）。
+ *
+ * 入本过程在界面顶部居中分阶段展示（真实进度，非定时器模拟）：
+ * 查询中英文释义中…（lookup / LLM gloss）→ 添加到生词本中… → 已完成添加。
+ * 结果以右下角 toast 提示（无 toast 库依赖，与全站轻依赖口径一致）。
  */
 
 /** WordReference 西英词典 / 动词变位表（单词拼接在地址后）。 */
@@ -17,6 +25,15 @@ const WR_ES_EN_URL = 'https://www.wordreference.com/esen/';
 const WR_CONJ_URL = 'https://www.wordreference.com/conj/esverbs.aspx?v=';
 
 type AddStatus = 'idle' | 'adding';
+
+/** 入本进度阶段（顶部居中进度条）：查询释义 → 添加 → 完成。 */
+type ProgressStage = 'gloss' | 'adding' | 'done';
+
+const PROGRESS_STAGE_KEYS: Record<ProgressStage, string> = {
+  gloss: 'student.vocabBook.progressGloss',
+  adding: 'student.vocabBook.progressAdding',
+  done: 'student.vocabBook.progressDone',
+};
 
 interface SelectionTarget {
   word: string;
@@ -56,6 +73,7 @@ export default function WordSelectionAssistant({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [target, setTarget] = useState<SelectionTarget | null>(null);
   const [addStatus, setAddStatus] = useState<AddStatus>('idle');
+  const [progress, setProgress] = useState<ProgressStage | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   // 选区变化：仅当无进行中的入本请求时更新浮动工具条
@@ -102,18 +120,48 @@ export default function WordSelectionAssistant({
     return () => window.clearTimeout(id);
   }, [toast]);
 
+  // 进度条在「已完成添加。」停留后收起
+  useEffect(() => {
+    if (progress !== 'done') return;
+    const id = window.setTimeout(() => setProgress(null), 2000);
+    return () => window.clearTimeout(id);
+  }, [progress]);
+
   async function addToBook() {
     if (!target) return;
     setAddStatus('adding');
+    setProgress('gloss');
     try {
-      // 单次 POST 完成解析链 + 幂等入本；词典外生词由后台 LLM 生成释义
-      const result = await addVocabBookEntry({ word: target.word, topicId });
+      // 阶段 1：查询中英文释义——先走字典解析链，词典外生词再由 LLM 生成释义
+      const lookup = await lookupVocabBookWord(target.word);
+      let wordToAdd = target.word;
+      let glossInput:
+        | { translationZh: string; translationEn: string; wordType: VocabBookWordType }
+        | undefined;
+      if (!lookup.found) {
+        const gloss = await glossVocabBookWord(target.word);
+        // 动词变位形式 → 入本词取 LLM 返回的原型（hablo → hablar）
+        wordToAdd = gloss.word;
+        glossInput = {
+          translationZh: gloss.translationZh,
+          translationEn: gloss.translationEn,
+          wordType: gloss.wordType,
+        };
+      }
+
+      // 阶段 2：添加到生词本（幂等；原型已在字典时关联字典词条）
+      setProgress('adding');
+      const result = await addVocabBookEntry({ word: wordToAdd, topicId, ...glossInput });
+
+      // 阶段 3：已完成
+      setProgress('done');
       setToast({
         kind: 'success',
         message: t(result.added ? 'student.vocabBook.added' : 'student.vocabBook.alreadyInBook'),
       });
       if (result.added) setTarget(null);
     } catch (err) {
+      setProgress(null);
       setToast({
         kind: 'error',
         message: t(`error.${err instanceof ApiError ? err.code : 'UNKNOWN'}`, {
@@ -181,6 +229,43 @@ export default function WordSelectionAssistant({
               <path strokeLinecap="round" strokeLinejoin="round" d="M3 5h18M3 12h18M3 19h18M8 5v14M16 5v14" />
             </svg>
           </button>
+        </div>
+      )}
+
+      {progress && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed left-1/2 top-4 z-50 -translate-x-1/2"
+        >
+          <div
+            className={`flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-medium shadow-soft ${
+              progress === 'done'
+                ? 'border-green-100 bg-green-50 text-green-700'
+                : 'border-neutral-200 bg-white text-neutral-700'
+            }`}
+          >
+            {progress === 'done' ? (
+              <svg
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0 text-green-500"
+              >
+                <path
+                  fillRule="evenodd"
+                  d="M16.7 5.3a.75.75 0 010 1.06l-7.5 7.5a.75.75 0 01-1.06 0l-3.5-3.5a.75.75 0 111.06-1.06l2.97 2.97 6.97-6.97a.75.75 0 011.06 0z"
+                  clipRule="evenodd"
+                />
+              </svg>
+            ) : (
+              <svg className="h-4 w-4 shrink-0 animate-spin text-brand-600" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+              </svg>
+            )}
+            {t(PROGRESS_STAGE_KEYS[progress])}
+          </div>
         </div>
       )}
 

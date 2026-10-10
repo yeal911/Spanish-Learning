@@ -251,6 +251,22 @@ export function lookupVocabBookWord(word: string): Promise<VocabBookLookup> {
   return apiFetch<VocabBookLookup>(`/student/vocab-book/lookup?${query.toString()}`);
 }
 
+/** LLM 释义解析结果（词典外生词）：word 为入本词（动词变位取原型）。 */
+export interface VocabBookGloss {
+  word: string;
+  translationZh: string;
+  translationEn: string;
+  wordType: VocabBookWordType;
+}
+
+/** LLM 释义解析（两段式入本第一阶段，只解析不入本；动词返回原型入本词）。 */
+export function glossVocabBookWord(word: string): Promise<VocabBookGloss> {
+  return apiFetch<VocabBookGloss>('/student/vocab-book/gloss', {
+    method: 'POST',
+    json: { word },
+  });
+}
+
 /** 加入生词本（幂等；词典外生词由后台 LLM 生成中英释义，translation* 仅 API 兼容保留）。 */
 export function addVocabBookEntry(input: {
   word: string;

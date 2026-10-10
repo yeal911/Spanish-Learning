@@ -13,7 +13,7 @@ import type { User, VocabEntry } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { AppError } from '../lib/errors';
 import { utcNow } from '../utils/datetime';
-import { runLexicographer } from '../agents/lexicographer';
+import { runLexicographer, type LexicographerOutput } from '../agents/lexicographer';
 
 /** 词条客户端视角（生词本 lookup / add 响应共用）。 */
 export interface VocabBookEntryView {
@@ -64,6 +64,14 @@ export interface VocabBookListResult {
   page: number;
   limit: number;
   total: number;
+}
+
+/** LLM 释义解析结果（POST /student/vocab-book/gloss）：word 为入本词（动词取原型）。 */
+export interface VocabGlossResult {
+  word: string;
+  translationZh: string;
+  translationEn: string;
+  wordType: 'NOUN' | 'VERB' | 'ADJ' | 'PHRASE';
 }
 
 /** 归一化：trim / lowercase / 去首尾西语标点（¿¡ 等）/ 压缩空白。 */
@@ -124,6 +132,48 @@ function conjugationMatches(entry: VocabEntry, target: string): boolean {
 }
 
 /**
+ * LLM 释义的入本词解析（纯函数）：选中词为动词变位形式时取 LLM 返回的
+ * 原型（归一化；无效或非动词时原样返回）。如 hablo → hablar。
+ */
+export function resolveGlossEntryWord(word: string, gloss: LexicographerOutput): string {
+  if (gloss.wordType !== 'VERB' || !gloss.infinitive) return word;
+  const infinitive = normalizeVocabWord(gloss.infinitive);
+  return infinitive || word;
+}
+
+/** LLM 释义结果 → gloss 端点响应（trim 释义；入本词走原型解析）。 */
+function toGlossResult(word: string, gloss: LexicographerOutput): VocabGlossResult {
+  return {
+    word: resolveGlossEntryWord(word, gloss),
+    translationZh: gloss.translationZh.trim(),
+    translationEn: gloss.translationEn.trim(),
+    wordType: gloss.wordType,
+  };
+}
+
+/** LLM 释义为空白（trim 后）→ 视为生成失败（Schema 非空约束的兜底）。 */
+function assertGlossTranslations(translationZh: string, translationEn: string): void {
+  if (!translationZh || !translationEn) {
+    throw new AppError('CONTENT_GENERATION_FAILED', {
+      agentKey: 'LEXICOGRAPHER',
+      reason: 'EMPTY_GLOSS',
+    });
+  }
+}
+
+/**
+ * LLM 释义解析（POST /student/vocab-book/gloss）：只解析不入本。
+ * 前端划词入本的两段式流程第一阶段（真实进度：查询释义 → 添加）。
+ */
+export async function glossVocabWord(user: User, rawWord: string): Promise<VocabGlossResult> {
+  const word = assertVocabWord(rawWord);
+  const gloss = await runLexicographer(user, word);
+  const result = toGlossResult(word, gloss);
+  assertGlossTranslations(result.translationZh, result.translationEn);
+  return result;
+}
+
+/**
  * 词条解析链（GET /student/vocab-book/lookup）：
  * 1. `VocabEntry.word` 精确匹配（大小写不敏感）；
  * 2. 动词变位反查：变位表任一形式命中 → 返回原形词条；
@@ -173,6 +223,8 @@ async function assertTopicExists(topicId: number): Promise<void> {
  *   `VocabEntry` 入本；调用方显式传入双释义时优先采用（API 兼容），
  *   只传其一 → VOCAB_TRANSLATION_REQUIRED。LLM 失败原样上抛
  *   （LLM_PROVIDER_UNAVAILABLE / LLM_TIMEOUT / CONTENT_GENERATION_FAILED）。
+ * - 动词变位形式：入本词取 LLM 返回的原型（hablo → hablar）；原型已在字典
+ *   中时直接关联字典词条，不重复建私有词条。
  */
 export async function addVocabToBook(user: User, input: AddVocabToBookInput): Promise<AddVocabToBookResult> {
   const word = assertVocabWord(input.word);
@@ -180,10 +232,35 @@ export async function addVocabToBook(user: User, input: AddVocabToBookInput): Pr
     await assertTopicExists(input.topicId);
   }
 
-  const lookup = await lookupVocabWord(user.id, word);
+  let lookup = await lookupVocabWord(user.id, word);
+  let entryWord = word; // 入本词：动词变位形式时替换为 LLM 返回的原型
   const now = utcNow();
 
-  // ---- 解析命中：入本 / 幂等返回 ----
+  // ---- 词典外生词：释义来源 = 调用方显式传入（双释义齐全）或 LEXICOGRAPHER LLM 生成 ----
+  let translationZh = (input.translationZh ?? '').trim();
+  let translationEn = (input.translationEn ?? '').trim();
+  let wordType = input.wordType;
+  if (!lookup.found && !translationZh && !translationEn) {
+    // 无人工释义 → 后台 LLM 结构化生成（无供应商时离线回退，见 lexicographer.ts）
+    const gloss = await runLexicographer(user, word);
+    translationZh = gloss.translationZh.trim();
+    translationEn = gloss.translationEn.trim();
+    wordType = wordType ?? gloss.wordType;
+    assertGlossTranslations(translationZh, translationEn);
+
+    // 动词变位形式 → 入本词取原型；原型可能已在字典中（如 hablo → hablar）
+    entryWord = resolveGlossEntryWord(word, gloss);
+    if (entryWord !== word) {
+      lookup = await lookupVocabWord(user.id, entryWord);
+    }
+  } else if (!lookup.found && (!translationZh || !translationEn)) {
+    // 只传其一：视为不完整的手动补录（API 兼容口径）
+    throw new AppError('VOCAB_TRANSLATION_REQUIRED', {
+      fields: ['translationZh', 'translationEn'],
+    });
+  }
+
+  // ---- 解析命中（含原型回查命中字典）：入本 / 幂等返回 ----
   if (lookup.found && lookup.entry) {
     const entry = await prisma.vocabEntry.findUniqueOrThrow({
       where: { id: lookup.entry.vocabEntryId },
@@ -214,40 +291,16 @@ export async function addVocabToBook(user: User, input: AddVocabToBookInput): Pr
     return { vocabId: created.id, added: true, entry: toEntryView(entry) };
   }
 
-  // ---- 词典外生词：释义来源 = 调用方显式传入（双释义齐全）或 LEXICOGRAPHER LLM 生成 ----
-  let translationZh = (input.translationZh ?? '').trim();
-  let translationEn = (input.translationEn ?? '').trim();
-  let wordType = input.wordType;
-  if (!translationZh && !translationEn) {
-    // 无人工释义 → 后台 LLM 结构化生成（无供应商时离线回退，见 lexicographer.ts）
-    const gloss = await runLexicographer(user, word);
-    translationZh = gloss.translationZh.trim();
-    translationEn = gloss.translationEn.trim();
-    wordType = wordType ?? gloss.wordType;
-    if (!translationZh || !translationEn) {
-      // Schema 已约束非空，此处兜底 trim 后为空白的异常输出
-      throw new AppError('CONTENT_GENERATION_FAILED', {
-        agentKey: 'LEXICOGRAPHER',
-        reason: 'EMPTY_GLOSS',
-      });
-    }
-  } else if (!translationZh || !translationEn) {
-    // 只传其一：视为不完整的手动补录（API 兼容口径）
-    throw new AppError('VOCAB_TRANSLATION_REQUIRED', {
-      fields: ['translationZh', 'translationEn'],
-    });
-  }
-
   // word 全局唯一：若被他人私有词条占用（对本学生不可见），不能重复创建
   const allEntries = await prisma.vocabEntry.findMany({ select: { word: true } });
-  const conflict = allEntries.some((e) => normalizeVocabWord(e.word) === word);
+  const conflict = allEntries.some((e) => normalizeVocabWord(e.word) === entryWord);
   if (conflict) {
     throw new AppError('VALIDATION_INVALID_PARAM', { field: 'word', reason: 'DUPLICATE' });
   }
 
   const entry = await prisma.vocabEntry.create({
     data: {
-      word,
+      word: entryWord,
       wordType: wordType ?? 'PHRASE',
       translationZh,
       translationEn,

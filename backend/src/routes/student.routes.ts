@@ -11,7 +11,8 @@
  * - GET  /api/v1/student/review-forecast     未来 N 天复习预报
  * - GET  /api/v1/student/llm-logs            本人 LLM 调用日志（POLA-72-3，隐私裁剪）
  * - GET  /api/v1/student/vocab-book/lookup   生词本词条解析（精确 / 变位反查）
- * - POST /api/v1/student/vocab-book          加入生词本（幂等；词典外生词手动补录）
+ * - POST /api/v1/student/vocab-book/gloss    LLM 释义解析（词典外生词；动词取原型）
+ * - POST /api/v1/student/vocab-book          加入生词本（幂等；词典外生词 LLM 释义）
  * - GET  /api/v1/student/vocab-book          本人生词本列表（分页 / 来源 Topic 过滤）
  * - DEL  /api/v1/student/vocab-book/:vocabId 删除本人生词
  */
@@ -29,6 +30,7 @@ import { submitPractice } from '../services/submit-practice';
 import {
   addVocabToBook,
   deleteVocabBookEntry,
+  glossVocabWord,
   listVocabBook,
   lookupVocabWord,
 } from '../services/vocab-book';
@@ -63,6 +65,11 @@ const vocabBookAddSchema = z.object({
   translationZh: z.string().optional(),
   translationEn: z.string().optional(),
   wordType: z.enum(['NOUN', 'VERB', 'ADJ', 'PHRASE']).optional(),
+});
+
+/** POLA-76：LLM 释义解析（两段式入本第一阶段，只解析不入本）。 */
+const vocabBookGlossSchema = z.object({
+  word: z.string(),
 });
 
 /** zod 校验失败 → VALIDATION_INVALID_PARAM（与 auth.routes 同口径）。 */
@@ -319,7 +326,15 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  // 加入生词本：解析命中幂等入本；词典外生词须补中英释义（私有词条）
+  // LLM 释义解析：词典外生词的中英释义 + 词性 + 动词原型（只解析不入本）
+  app.post('/api/v1/student/vocab-book/gloss', { preHandler: studentAuth }, async (req) => {
+    const principal = req.user as Principal;
+    const user = await requireActiveStudent(principal.id);
+    const input = parseBody(vocabBookGlossSchema, req.body);
+    return glossVocabWord(user, input.word);
+  });
+
+  // 加入生词本：解析命中幂等入本；词典外生词由 LLM 生成释义（私有词条）
   app.post('/api/v1/student/vocab-book', { preHandler: studentAuth }, async (req) => {
     const principal = req.user as Principal;
     const user = await requireActiveStudent(principal.id);
