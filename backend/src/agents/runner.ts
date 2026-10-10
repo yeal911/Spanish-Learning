@@ -5,8 +5,10 @@
  * 1. 从 `AgentConfig` 读取 System Prompt（管理端可热更新），渲染模板变量；
  * 2. 经统一 LLM 封装调用（JSON Mode），zod 强校验结构化输出；
  * 3. 每次调用（真实 LLM / 离线回退 / 失败）都落一条 `LlmCallLog`；
- * 4. 无可用供应商时回退到确定性离线生成器（开发/测试可走通闭环，
- *    日志以 errorMessage 标记 OFFLINE_FALLBACK，与真实调用可区分）。
+ * 4. 无可用供应商时回退到确定性离线生成器（开发/测试可走通闭环）。
+ *    POLA-74 状态口径三分：离线回退落 `status='FALLBACK'`（不再记 SUCCESS），
+ *    真实调用成功 SUCCESS / 失败 ERROR；真实调用日志同时落
+ *    providerName / modelName（env 回退记 'ENV'），离线回退两字段为 null。
  *
  * 错误映射（§9.5）：超时 → LLM_TIMEOUT(504)；供应商不可用 →
  * LLM_PROVIDER_UNAVAILABLE(503)；输出不合法 → CONTENT_GENERATION_FAILED(500)。
@@ -14,7 +16,7 @@
 import type { ZodType } from 'zod';
 import { env } from '../config/env';
 import { AppError } from '../lib/errors';
-import { callLlmJson, resolveLlmProvider } from '../lib/llm';
+import { callLlmJson, resolveLlmForAgent } from '../lib/llm';
 import prisma from '../lib/prisma';
 import { renderPromptTemplate } from './prompts';
 import type { AgentKey } from './types';
@@ -54,8 +56,12 @@ async function writeLlmLog(entry: {
   latencyMs: number;
   requestPrompt: string;
   responseBody: string;
-  status: 'SUCCESS' | 'ERROR';
+  status: 'SUCCESS' | 'ERROR' | 'FALLBACK';
   errorMessage?: string;
+  /** 实际调用的供应商标识（env 回退记 'ENV'；离线回退 null）。 */
+  providerName?: string | null;
+  /** 实际调用的模型名（离线回退 null）。 */
+  modelName?: string | null;
 }): Promise<void> {
   try {
     await prisma.llmCallLog.create({
@@ -70,6 +76,8 @@ async function writeLlmLog(entry: {
         responseBody: entry.responseBody,
         status: entry.status,
         errorMessage: entry.errorMessage ?? null,
+        providerName: entry.providerName ?? null,
+        modelName: entry.modelName ?? null,
       },
     });
   } catch (err) {
@@ -87,9 +95,13 @@ export async function runAgent<T>(options: RunAgentOptions<T>): Promise<T> {
   const requestPrompt = `${systemPrompt}\n\n---\n${userPrompt}`;
 
   // POLA-70：按 Agent 绑定解析供应商（llmConfigId → 全局回退 → env → 离线）
-  const provider = await resolveLlmProvider(agentKey);
+  const { provider, effective } = await resolveLlmForAgent(agentKey);
+  // POLA-74 日志口径：真实调用记录供应商标识（env 回退记 'ENV'），离线回退为 null
+  const logProviderName = provider ? (effective.providerName ?? 'ENV') : null;
+  const logModelName = provider ? (effective.modelName ?? provider.model) : null;
 
-  // 无可用供应商：离线确定性回退（开发/测试环境），日志标记 OFFLINE_FALLBACK
+  // 无可用供应商：离线确定性回退（开发/测试环境）。
+  // POLA-74：未发生真实调用，落 status='FALLBACK'（不再记 SUCCESS）
   if (!provider) {
     if (!env.llmOfflineFallback) {
       throw new AppError('LLM_PROVIDER_UNAVAILABLE', { reason: 'NO_PROVIDER_CONFIGURED', agentKey });
@@ -103,8 +115,10 @@ export async function runAgent<T>(options: RunAgentOptions<T>): Promise<T> {
       latencyMs: 0,
       requestPrompt,
       responseBody: JSON.stringify(result),
-      status: 'SUCCESS',
+      status: 'FALLBACK',
       errorMessage: 'OFFLINE_FALLBACK: no LLM provider configured (deterministic dev fallback)',
+      providerName: null,
+      modelName: null,
     });
     return result;
   }
@@ -133,6 +147,8 @@ export async function runAgent<T>(options: RunAgentOptions<T>): Promise<T> {
       responseBody: '',
       status: 'ERROR',
       errorMessage: `${appErr.code}: ${JSON.stringify(appErr.details)}`,
+      providerName: logProviderName,
+      modelName: logModelName,
     });
     throw appErr;
   }
@@ -152,6 +168,8 @@ export async function runAgent<T>(options: RunAgentOptions<T>): Promise<T> {
       responseBody: content,
       status: 'ERROR',
       errorMessage: `SCHEMA_VALIDATION_FAILED: ${err instanceof Error ? err.message.slice(0, 500) : 'unknown'}`,
+      providerName: logProviderName,
+      modelName: logModelName,
     });
     throw new AppError('CONTENT_GENERATION_FAILED', { agentKey, reason: 'OUTPUT_SCHEMA_MISMATCH' });
   }
@@ -165,6 +183,8 @@ export async function runAgent<T>(options: RunAgentOptions<T>): Promise<T> {
     requestPrompt,
     responseBody: content,
     status: 'SUCCESS',
+    providerName: logProviderName,
+    modelName: logModelName,
   });
   return parsed;
 }

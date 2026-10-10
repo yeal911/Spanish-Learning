@@ -255,17 +255,28 @@ interface LlmCostReport {
     errors: number;
     errorRate: number;
     errorRateAlert: boolean;
+    /** POLA-74：离线回退次数（status='FALLBACK'，未发生真实调用）与占比 */
+    fallbacks: number;
+    fallbackRate: number;
   };
   byAgent: {
     agentKey: string;
     calls: number;
     realCalls: number;
     cacheHits: number;
+    fallbacks: number;
     totalTokens: number;
     errors: number;
     errorRate: number;
   }[];
-  daily: { date: string; realCalls: number; cacheHits: number; totalTokens: number; errors: number }[];
+  daily: {
+    date: string;
+    realCalls: number;
+    cacheHits: number;
+    fallbacks: number;
+    totalTokens: number;
+    errors: number;
+  }[];
 }
 
 /** GET /admin/llm/cost-report?days=30：Token 支出分析、缓存节省统计、报错率告警。 */
@@ -283,8 +294,11 @@ async function buildLlmCostReport(days: number): Promise<LlmCostReport> {
     },
   });
 
-  const realCalls = logs.filter((l) => !l.cacheHit);
-  const cacheHits = logs.length - realCalls.length;
+  // POLA-74 三口径：真实调用 = 非 cacheHit 且非 FALLBACK；
+  // FALLBACK（离线回退）未发生真实调用，独立计数，不进 errorRate 分母（口径不变）
+  const realCalls = logs.filter((l) => !l.cacheHit && l.status !== 'FALLBACK');
+  const cacheHits = logs.filter((l) => l.cacheHit).length;
+  const fallbacks = logs.filter((l) => l.status === 'FALLBACK').length;
   const errors = realCalls.filter((l) => l.status !== 'SUCCESS').length;
   const promptTokens = realCalls.reduce((s, l) => s + l.promptTokens, 0);
   const completionTokens = realCalls.reduce((s, l) => s + l.completionTokens, 0);
@@ -292,12 +306,20 @@ async function buildLlmCostReport(days: number): Promise<LlmCostReport> {
   const avgTokensPerRealCall =
     realCalls.length > 0 ? (promptTokens + completionTokens) / realCalls.length : 0;
   const errorRate = realCalls.length > 0 ? errors / realCalls.length : 0;
+  // 离线回退占全部调用记录比例（与 cacheHitRate 同分母，三者互斥覆盖全部记录）
+  const fallbackRate = logs.length > 0 ? fallbacks / logs.length : 0;
 
-  const byAgentMap = new Map<string, { calls: number; realCalls: number; cacheHits: number; totalTokens: number; errors: number }>();
+  const byAgentMap = new Map<
+    string,
+    { calls: number; realCalls: number; cacheHits: number; fallbacks: number; totalTokens: number; errors: number }
+  >();
   for (const log of logs) {
-    const row = byAgentMap.get(log.agentKey) ?? { calls: 0, realCalls: 0, cacheHits: 0, totalTokens: 0, errors: 0 };
+    const row =
+      byAgentMap.get(log.agentKey) ??
+      { calls: 0, realCalls: 0, cacheHits: 0, fallbacks: 0, totalTokens: 0, errors: 0 };
     row.calls++;
     if (log.cacheHit) row.cacheHits++;
+    else if (log.status === 'FALLBACK') row.fallbacks++;
     else {
       row.realCalls++;
       row.totalTokens += log.promptTokens + log.completionTokens;
@@ -307,11 +329,16 @@ async function buildLlmCostReport(days: number): Promise<LlmCostReport> {
   }
 
   const dayKey = (d: Date) => d.toISOString().slice(0, 10);
-  const dailyMap = new Map<string, { realCalls: number; cacheHits: number; totalTokens: number; errors: number }>();
+  const dailyMap = new Map<
+    string,
+    { realCalls: number; cacheHits: number; fallbacks: number; totalTokens: number; errors: number }
+  >();
   for (const log of logs) {
     const key = dayKey(log.createdAt);
-    const row = dailyMap.get(key) ?? { realCalls: 0, cacheHits: 0, totalTokens: 0, errors: 0 };
+    const row =
+      dailyMap.get(key) ?? { realCalls: 0, cacheHits: 0, fallbacks: 0, totalTokens: 0, errors: 0 };
     if (log.cacheHit) row.cacheHits++;
+    else if (log.status === 'FALLBACK') row.fallbacks++;
     else {
       row.realCalls++;
       row.totalTokens += log.promptTokens + log.completionTokens;
@@ -334,6 +361,8 @@ async function buildLlmCostReport(days: number): Promise<LlmCostReport> {
       errors,
       errorRate,
       errorRateAlert: realCalls.length >= LLM_ERROR_RATE_MIN_SAMPLES && errorRate > LLM_ERROR_RATE_ALERT_THRESHOLD,
+      fallbacks,
+      fallbackRate,
     },
     byAgent: [...byAgentMap.entries()]
       .map(([agentKey, row]) => ({
@@ -837,6 +866,9 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           responseBody: l.responseBody.slice(0, 500),
           status: l.status,
           errorMessage: l.errorMessage,
+          // POLA-74 供应商可解释性（离线回退 / cacheHit 日志为 null）
+          providerName: l.providerName,
+          modelName: l.modelName,
           createdAt: l.createdAt,
         })),
         page,
@@ -870,6 +902,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         responseBody: log.responseBody,
         status: log.status,
         errorMessage: log.errorMessage,
+        providerName: log.providerName,
+        modelName: log.modelName,
         createdAt: log.createdAt,
       };
     },

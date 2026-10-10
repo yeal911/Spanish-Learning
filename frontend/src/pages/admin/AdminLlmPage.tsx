@@ -342,7 +342,7 @@ export default function AdminLlmPage() {
                 })}
               </p>
             )}
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               <StatCard
                 label={t('admin.llm.statTotalTokens')}
                 value={numberFormatter.format(costReport.totals.totalTokens)}
@@ -374,6 +374,14 @@ export default function AdminLlmPage() {
                 hint={t('admin.llm.statErrorCounts', {
                   errors: numberFormatter.format(costReport.totals.errors),
                   real: numberFormatter.format(costReport.totals.realCalls),
+                })}
+              />
+              <StatCard
+                label={t('admin.llm.statFallbackRate')}
+                value={<span className="text-amber-600">{percentFormatter.format(costReport.totals.fallbackRate)}</span>}
+                hint={t('admin.llm.statFallbacks', {
+                  fallbacks: numberFormatter.format(costReport.totals.fallbacks),
+                  calls: numberFormatter.format(costReport.totals.calls),
                 })}
               />
             </div>

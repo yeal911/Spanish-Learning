@@ -11,7 +11,7 @@
     "migrate": "prisma migrate dev",
     "seed": "tsx prisma/seed.ts",
     "seed:curriculum": "tsx prisma/seed-curriculum.ts",
-    "test": "tsx --test src/utils/*.test.ts src/curriculum/*.test.ts src/lib/*.test.ts src/services/*.test.ts src/routes/*.test.ts",
+    "test": "tsx --test src/utils/*.test.ts src/curriculum/*.test.ts src/lib/*.test.ts src/agents/*.test.ts src/services/*.test.ts src/routes/*.test.ts",
     "prisma:generate": "prisma generate"
   },
   "prisma": {

@@ -19,9 +19,18 @@ import {
  * LLM 调用日志页（POLA-68-3，§8 /admin/llm-logs）：
  * 独立菜单呈现调用审计 —— 用户维度查询（username 模糊筛选）、
  * 每条记录可点开详情 Dialog（输入/输出全量展示，JSON 自动格式化缩进）。
+ * POLA-74：状态口径三分（SUCCESS 绿 / ERROR 红 / FALLBACK 琥珀），
+ * 列表与详情展示实际调用的供应商 / 模型。
  */
 
 const PAGE_SIZE = 15;
+
+/** 状态徽标配色：SUCCESS 绿 / ERROR 红 / FALLBACK 琥珀（POLA-74 三色口径）。 */
+function statusColorClass(status: string): string {
+  if (status === 'SUCCESS') return 'text-green-600';
+  if (status === 'ERROR') return 'text-red-600';
+  return 'text-amber-600';
+}
 
 /** JSON 可解析则格式化缩进展示，否则原样文本返回。 */
 function prettyJson(text: string): string {
@@ -41,7 +50,7 @@ export default function AdminLlmLogsPage() {
   const [agentKey, setAgentKey] = useState('');
   const [username, setUsername] = useState('');
   const [cacheHit, setCacheHit] = useState<'' | 'true' | 'false'>('');
-  const [status, setStatus] = useState<'' | 'SUCCESS' | 'ERROR'>('');
+  const [status, setStatus] = useState<'' | 'SUCCESS' | 'ERROR' | 'FALLBACK'>('');
   const [page, setPage] = useState(1);
 
   // 详情 Dialog
@@ -135,12 +144,13 @@ export default function AdminLlmLogsPage() {
             value={status}
             onChange={(e) => {
               setPage(1);
-              setStatus(e.target.value as '' | 'SUCCESS' | 'ERROR');
+              setStatus(e.target.value as '' | 'SUCCESS' | 'ERROR' | 'FALLBACK');
             }}
           >
             <option value="">{t('admin.llmLogs.filterAllStatus')}</option>
             <option value="SUCCESS">{t('admin.llmLogs.statusSuccess')}</option>
             <option value="ERROR">{t('admin.llmLogs.statusError')}</option>
+            <option value="FALLBACK">{t('admin.llmLogs.statusFallback')}</option>
           </select>
         </div>
 
@@ -157,6 +167,8 @@ export default function AdminLlmLogsPage() {
                     <th className={thClass}>{t('admin.llmLogs.colTime')}</th>
                     <th className={thClass}>{t('admin.llmLogs.colAgent')}</th>
                     <th className={thClass}>{t('admin.llmLogs.colUser')}</th>
+                    <th className={thClass}>{t('admin.llmLogs.colProvider')}</th>
+                    <th className={thClass}>{t('admin.llmLogs.colModel')}</th>
                     <th className={thClass}>{t('admin.llmLogs.colCache')}</th>
                     <th className={thClass}>{t('admin.llmLogs.colTokens')}</th>
                     <th className={thClass}>{t('admin.llmLogs.colLatency')}</th>
@@ -174,6 +186,12 @@ export default function AdminLlmLogsPage() {
                       <td className={`${tdClass} text-neutral-600`}>
                         {log.username ?? <span className="text-xs text-neutral-400">{t('admin.llmLogs.noUser')}</span>}
                       </td>
+                      <td className={`${tdClass} text-xs text-neutral-600`}>
+                        {log.providerName ?? <span className="text-neutral-400">—</span>}
+                      </td>
+                      <td className={`${tdClass} text-xs text-neutral-600`}>
+                        {log.modelName ?? <span className="text-neutral-400">—</span>}
+                      </td>
                       <td className={tdClass}>
                         {log.cacheHit ? (
                           <DotBadge tone="green">{t('admin.llmLogs.cacheHit')}</DotBadge>
@@ -186,9 +204,7 @@ export default function AdminLlmLogsPage() {
                       </td>
                       <td className={`${tdClass} text-neutral-600`}>{log.latencyMs} ms</td>
                       <td className={tdClass}>
-                        <span className={`text-xs ${log.status === 'SUCCESS' ? 'text-green-600' : 'text-red-600'}`}>
-                          {log.status}
-                        </span>
+                        <span className={`text-xs font-medium ${statusColorClass(log.status)}`}>{log.status}</span>
                       </td>
                       <td className={`${tdClass} text-right`}>
                         <button
@@ -267,6 +283,14 @@ export default function AdminLlmLogsPage() {
                   <dd className="text-sm text-neutral-700">{dateFormatter.format(new Date(detail.createdAt))}</dd>
                 </div>
                 <div>
+                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('admin.llmLogs.colProvider')}</dt>
+                  <dd className="text-sm text-neutral-700">{detail.providerName ?? '—'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('admin.llmLogs.colModel')}</dt>
+                  <dd className="text-sm text-neutral-700">{detail.modelName ?? '—'}</dd>
+                </div>
+                <div>
                   <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('admin.llmLogs.colTokens')}</dt>
                   <dd className="text-sm text-neutral-700">
                     {t('admin.llmLogs.tokenSplit', {
@@ -281,7 +305,7 @@ export default function AdminLlmLogsPage() {
                 </div>
                 <div>
                   <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('admin.llmLogs.colStatus')}</dt>
-                  <dd className={`text-sm ${detail.status === 'SUCCESS' ? 'text-green-600' : 'text-red-600'}`}>
+                  <dd className={`text-sm ${statusColorClass(detail.status)}`}>
                     {detail.status}
                     {detail.cacheHit ? ` · ${t('admin.llmLogs.cacheHit')}` : ''}
                   </dd>

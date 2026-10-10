@@ -242,8 +242,13 @@ export interface LlmLogEntry {
   latencyMs: number;
   requestPrompt: string;
   responseBody: string;
+  /** SUCCESS / ERROR / FALLBACK（POLA-74：离线回退不再记 SUCCESS）。 */
   status: string;
   errorMessage: string | null;
+  /** 实际调用的供应商标识（env 回退记 'ENV'；离线回退 / cacheHit 为 null，POLA-74）。 */
+  providerName: string | null;
+  /** 实际调用的模型名（离线回退 / cacheHit 为 null）。 */
+  modelName: string | null;
   createdAt: string;
 }
 
@@ -361,17 +366,28 @@ export interface LlmCostReport {
     errors: number;
     errorRate: number;
     errorRateAlert: boolean;
+    /** POLA-74：离线回退次数（未发生真实调用）与占全部调用记录比例。 */
+    fallbacks: number;
+    fallbackRate: number;
   };
   byAgent: {
     agentKey: string;
     calls: number;
     realCalls: number;
     cacheHits: number;
+    fallbacks: number;
     totalTokens: number;
     errors: number;
     errorRate: number;
   }[];
-  daily: { date: string; realCalls: number; cacheHits: number; totalTokens: number; errors: number }[];
+  daily: {
+    date: string;
+    realCalls: number;
+    cacheHits: number;
+    fallbacks: number;
+    totalTokens: number;
+    errors: number;
+  }[];
 }
 
 export function fetchLlmCostReport(days = 30): Promise<LlmCostReport> {

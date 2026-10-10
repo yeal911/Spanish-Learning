@@ -554,6 +554,74 @@ test('llm-logs：username 返回与模糊过滤 + 详情端点全量字段（POL
   assert.equal(notFound.json().error.details.entity, 'LLM_LOG');
 });
 
+test('llm-logs + cost-report：FALLBACK 状态筛选、供应商字段与离线回退口径（POLA-74）', async () => {
+  // 造四条日志（EXAMINER：此前用例未用过，byAgent 口径可精确断言）：
+  // 真实成功（带供应商）/ 真实失败 / 离线回退 / 缓存命中
+  await prisma.llmCallLog.createMany({
+    data: [
+      {
+        agentKey: 'EXAMINER',
+        latencyMs: 700,
+        requestPrompt: 'p-real',
+        responseBody: 'r-real',
+        status: 'SUCCESS',
+        providerName: 'TestGateway',
+        modelName: 'test-model-x',
+      },
+      {
+        agentKey: 'EXAMINER',
+        latencyMs: 900,
+        requestPrompt: 'p-err',
+        responseBody: '',
+        status: 'ERROR',
+        errorMessage: 'LLM_PROVIDER_UNAVAILABLE',
+        providerName: 'TestGateway',
+        modelName: 'test-model-x',
+      },
+      {
+        agentKey: 'EXAMINER',
+        latencyMs: 0,
+        requestPrompt: 'p-off',
+        responseBody: 'r-off',
+        status: 'FALLBACK',
+        errorMessage: 'OFFLINE_FALLBACK: no LLM provider configured (deterministic dev fallback)',
+      },
+      { agentKey: 'EXAMINER', cacheHit: true, latencyMs: 0, requestPrompt: 'cacheKey=1', responseBody: '', status: 'SUCCESS', errorMessage: 'CACHE_HIT: 1' },
+    ],
+  });
+
+  // status=FALLBACK 筛选只命中离线回退记录
+  const fallbackOnly = await inject('GET', '/api/v1/admin/llm-logs?status=FALLBACK&agentKey=EXAMINER');
+  assert.equal(fallbackOnly.statusCode, 200);
+  assert.equal(fallbackOnly.json().total, 1);
+  assert.equal(fallbackOnly.json().items[0].status, 'FALLBACK');
+  assert.equal(fallbackOnly.json().items[0].providerName, null);
+  assert.equal(fallbackOnly.json().items[0].modelName, null);
+
+  // 列表 / 详情返回供应商字段（真实调用记录）
+  const list = await inject('GET', '/api/v1/admin/llm-logs?status=SUCCESS&cacheHit=false&agentKey=EXAMINER');
+  assert.equal(list.json().total, 1);
+  assert.equal(list.json().items[0].providerName, 'TestGateway');
+  assert.equal(list.json().items[0].modelName, 'test-model-x');
+  const detail = await inject('GET', `/api/v1/admin/llm-logs/${list.json().items[0].id}`);
+  assert.equal(detail.json().providerName, 'TestGateway');
+  assert.equal(detail.json().modelName, 'test-model-x');
+
+  // 成本报表：fallbacks / fallbackRate 独立计数，errorRate 口径不变（ERROR / 真实调用）
+  const report = await inject('GET', '/api/v1/admin/llm/cost-report?days=30');
+  assert.equal(report.statusCode, 200);
+  const totals = report.json().totals;
+  assert.ok(totals.fallbacks >= 1);
+  assert.ok(totals.fallbackRate > 0 && totals.fallbackRate <= 1);
+  const examiner = report.json().byAgent.find((a: { agentKey: string }) => a.agentKey === 'EXAMINER');
+  assert.equal(examiner.calls, 4);
+  assert.equal(examiner.realCalls, 2); // FALLBACK 不计入真实调用
+  assert.equal(examiner.cacheHits, 1);
+  assert.equal(examiner.fallbacks, 1);
+  assert.equal(examiner.errors, 1);
+  assert.equal(examiner.errorRate, 0.5); // ERROR / 真实调用，口径不变
+});
+
 // -------------------- 学生管理 --------------------
 
 test('students：账号 CRUD + 重置密码 + 重置进度 + learning-report + risk 过滤', async () => {

@@ -1,0 +1,187 @@
+/**
+ * POLA-74 验收测试：Agent Runner 三分支状态落库口径。
+ *
+ * - FALLBACK：无可用供应商走离线确定性回退，LlmCallLog 落 status='FALLBACK'
+ *   （不再记 SUCCESS），errorMessage 保留 OFFLINE_FALLBACK 细节，providerName/modelName 为 null；
+ * - SUCCESS：真实调用成功且 Schema 校验通过，落 providerName / modelName（DB 供应商行）；
+ * - ERROR：真实调用失败（供应商错误）与输出不合法（Schema 校验失败）均落 status='ERROR'，
+ *   同样携带 providerName / modelName；
+ * - env 回退：无 DB 供应商但 env 配了 Key 时 providerName 记 'ENV'。
+ */
+import { execSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+// ---- 必须先于任何业务 import：隔离临时库 + 清空 env 回退（先走离线分支） ----
+const TMP_DIR = mkdtempSync(path.join(tmpdir(), 'spanish-learning-runner-test-'));
+process.env.DATABASE_URL = `file:${path.join(TMP_DIR, 'runner-test.db')}`;
+process.env.LLM_API_KEY = '';
+process.env.OPENAI_API_KEY = '';
+process.env.ANTHROPIC_API_KEY = '';
+process.env.LLM_OFFLINE_FALLBACK = 'true';
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { runAgent } = require('./runner');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const prisma = require('../lib/prisma').default;
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const env = require('../config/env').env;
+
+import { z } from 'zod';
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const BACKEND_ROOT = path.resolve(__dirname, '../..');
+
+const originalFetch = globalThis.fetch;
+
+/** openai_compatible 成功响应（content 由用例注入）。 */
+function openaiResponse(content: string) {
+  return {
+    choices: [{ message: { content } }],
+    usage: { prompt_tokens: 10, completion_tokens: 5 },
+  };
+}
+
+let userId: number;
+
+before(async () => {
+  execSync('npx prisma migrate deploy', { cwd: BACKEND_ROOT, stdio: 'pipe' });
+  // LlmCallLog.userId 外键关联 User，造一个最小用户行
+  const user = await prisma.user.create({
+    data: { email: 'runner-test@example.com', username: 'runner-test', passwordHash: 'x' },
+  });
+  userId = user.id;
+});
+
+after(async () => {
+  globalThis.fetch = originalFetch;
+  env.llmApiKey = '';
+  await prisma.$disconnect();
+  rmSync(TMP_DIR, { recursive: true, force: true });
+});
+
+/** 每个用例独立口径：清空日志与供应商行，env 回退复位为空。 */
+async function reset() {
+  await prisma.llmCallLog.deleteMany();
+  await prisma.llmProviderConfig.deleteMany();
+  env.llmApiKey = '';
+}
+
+/** 插入一条可用供应商行（openai_compatible，指向 mock fetch 的任意 baseUrl）。 */
+async function seedProvider() {
+  return prisma.llmProviderConfig.create({
+    data: {
+      provider: 'TestGateway',
+      modelName: 'test-model-x',
+      apiKey: 'sk-test-key',
+      baseUrl: 'https://lls-test-gateway.example.com/v1',
+      apiFormat: 'openai_compatible',
+      isActive: true,
+    },
+  });
+}
+
+/** runAgent 入参（TUTOR + 最小 Schema + 确定性离线实现）。 */
+function agentOptions() {
+  return {
+    agentKey: 'TUTOR' as const,
+    userId,
+    vars: {},
+    userPrompt: 'Say hi',
+    schema: z.object({ answer: z.string() }),
+    offline: () => ({ answer: 'offline' }),
+  };
+}
+
+test('FALLBACK：无可用供应商走离线回退，落 status=FALLBACK 且供应商字段为 null', async () => {
+  await reset();
+  const result = await runAgent(agentOptions());
+  assert.deepEqual(result, { answer: 'offline' });
+
+  const logs = await prisma.llmCallLog.findMany();
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].status, 'FALLBACK');
+  assert.ok(logs[0].errorMessage?.startsWith('OFFLINE_FALLBACK'));
+  assert.equal(logs[0].providerName, null);
+  assert.equal(logs[0].modelName, null);
+});
+
+test('SUCCESS：真实调用成功落 providerName / modelName（DB 供应商行）', async () => {
+  await reset();
+  await seedProvider();
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify(openaiResponse('{"answer":"hola"}')), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+  const result = await runAgent(agentOptions());
+  assert.deepEqual(result, { answer: 'hola' });
+
+  const logs = await prisma.llmCallLog.findMany();
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].status, 'SUCCESS');
+  assert.equal(logs[0].providerName, 'TestGateway');
+  assert.equal(logs[0].modelName, 'test-model-x');
+  assert.equal(logs[0].errorMessage, null);
+});
+
+test('ERROR：供应商返回非 2xx → LLM_PROVIDER_UNAVAILABLE，日志带供应商字段', async () => {
+  await reset();
+  await seedProvider();
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ error: 'boom' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+  await assert.rejects(runAgent(agentOptions()), /LLM_PROVIDER_UNAVAILABLE/);
+
+  const logs = await prisma.llmCallLog.findMany();
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].status, 'ERROR');
+  assert.ok(logs[0].errorMessage?.includes('LLM_PROVIDER_UNAVAILABLE'));
+  assert.equal(logs[0].providerName, 'TestGateway');
+  assert.equal(logs[0].modelName, 'test-model-x');
+});
+
+test('ERROR：输出不合法（Schema 校验失败）→ CONTENT_GENERATION_FAILED，日志带供应商字段', async () => {
+  await reset();
+  await seedProvider();
+  // 真实调用成功但内容缺 answer 字段 → Schema 校验失败
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify(openaiResponse('{"wrong":true}')), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+  await assert.rejects(runAgent(agentOptions()), /CONTENT_GENERATION_FAILED/);
+
+  const logs = await prisma.llmCallLog.findMany();
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].status, 'ERROR');
+  assert.ok(logs[0].errorMessage?.startsWith('SCHEMA_VALIDATION_FAILED'));
+  assert.equal(logs[0].providerName, 'TestGateway');
+  assert.equal(logs[0].modelName, 'test-model-x');
+});
+
+test('ENV 回退：无 DB 供应商但 env 有 Key，providerName 记 ENV', async () => {
+  await reset();
+  env.llmApiKey = 'sk-env-key';
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify(openaiResponse('{"answer":"env"}')), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+  const result = await runAgent(agentOptions());
+  assert.deepEqual(result, { answer: 'env' });
+
+  const logs = await prisma.llmCallLog.findMany();
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].status, 'SUCCESS');
+  assert.equal(logs[0].providerName, 'ENV');
+  assert.equal(logs[0].modelName, 'gpt-4o-mini'); // env.llmModel 默认值（未设 LLM_MODEL）
+});

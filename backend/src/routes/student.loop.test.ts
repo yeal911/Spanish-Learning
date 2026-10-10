@@ -248,7 +248,10 @@ test('POST /submit-practice：SRS 评分 + 结构化批改 + 弱点累积 + 数�
   const llmLogs: {
     agentKey: string;
     cacheHit: boolean;
+    status: string;
     errorMessage: string | null;
+    providerName: string | null;
+    modelName: string | null;
     requestPrompt: string;
     responseBody: string;
   }[] = await prisma.llmCallLog.findMany({ where: { userId: student.id } });
@@ -258,6 +261,12 @@ test('POST /submit-practice：SRS 评分 + 结构化批改 + 弱点累积 + 数�
     llmLogs.every((l) => l.errorMessage?.includes('OFFLINE_FALLBACK') || l.cacheHit === true),
     'every log is either an offline fallback or a cache hit',
   );
+  // POLA-74：离线回退不再记 SUCCESS，落 status='FALLBACK'（供应商字段为 null）
+  assert.ok(
+    llmLogs.every((l) => l.cacheHit === true || l.status === 'FALLBACK'),
+    'every non-cache-hit log is a FALLBACK (offline fallback, not SUCCESS)',
+  );
+  assert.ok(llmLogs.every((l) => l.cacheHit === true || (l.providerName === null && l.modelName === null)));
   assert.ok(llmLogs.every((l) => l.requestPrompt.length > 0));
 });
 

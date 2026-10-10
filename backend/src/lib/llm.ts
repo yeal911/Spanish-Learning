@@ -159,17 +159,26 @@ export function llmEnvFallback(): LlmEnvFallback {
 }
 
 /**
- * 解析当前可用的 LLM 供应商；无任何可用配置时返回 null（触发离线回退）。
- * 传入 `agentKey` 时按 `AgentConfig.llmConfigId` 绑定解析（POLA-70），
- * 未传或 Agent 未绑定则走全局回退链（与历史行为一致）。
+ * 解析当前生效的 LLM（含实际调用参数与生效来源），POLA-74 起 runner 落日志用：
+ * providerName / modelName 从 effective 注入（env 回退记 'ENV'，离线回退为 null）。
+ * 传入 `agentKey` 时按 `AgentConfig.llmConfigId` 绑定解析（POLA-70）。
  */
-export async function resolveLlmProvider(agentKey?: string): Promise<LlmProvider | null> {
+export async function resolveLlmForAgent(agentKey?: string): Promise<ResolvedLlm> {
   const llmConfigId = agentKey
     ? (await prisma.agentConfig.findUnique({ where: { agentKey }, select: { llmConfigId: true } }))
         ?.llmConfigId ?? null
     : null;
   const providers = await prisma.llmProviderConfig.findMany();
-  return resolveEffectiveLlm(llmConfigId, providers, llmEnvFallback()).provider;
+  return resolveEffectiveLlm(llmConfigId, providers, llmEnvFallback());
+}
+
+/**
+ * 解析当前可用的 LLM 供应商；无任何可用配置时返回 null（触发离线回退）。
+ * 传入 `agentKey` 时按 `AgentConfig.llmConfigId` 绑定解析（POLA-70），
+ * 未传或 Agent 未绑定则走全局回退链（与历史行为一致）。
+ */
+export async function resolveLlmProvider(agentKey?: string): Promise<LlmProvider | null> {
+  return (await resolveLlmForAgent(agentKey)).provider;
 }
 
 /** OpenAI 兼容 Chat Completions 请求（原有路径：路径、header、response_format 均不变）。 */

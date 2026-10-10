@@ -274,8 +274,14 @@ model LlmCallLog {
   latencyMs        Int // 耗时 (毫秒)
   requestPrompt    String // 发送的 Prompt
   responseBody     String // LLM 响应结果
-  status           String // "SUCCESS", "ERROR"
+  // POLA-74 状态口径三分：SUCCESS=真实调用成功；ERROR=真实调用失败/输出不合法；
+  // FALLBACK=未发生真实调用的离线确定性回退（不再记 SUCCESS）
+  status           String // "SUCCESS", "ERROR", "FALLBACK"
   errorMessage     String?
+  // POLA-74 供应商可解释性：实际调用的供应商标识（env 回退记 "ENV"，离线回退为 null）
+  providerName     String?
+  // 实际调用的模型名（离线回退为 null；cacheHit 日志不写，保持 null）
+  modelName        String?
   createdAt        DateTime @default(now()) // UTC
 
   user User? @relation(fields: [userId], references: [id])
