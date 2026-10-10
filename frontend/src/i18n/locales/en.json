@@ -126,7 +126,8 @@
       "llm": "LLM services",
       "students": "Students",
       "analytics": "Analytics",
-      "errorTags": "Error tags"
+      "errorTags": "Error tags",
+      "llmLogs": "LLM call logs"
     },
     "common": {
       "edit": "Edit",
@@ -228,20 +229,8 @@
       "apiFormatAnthropic": "Anthropic Messages",
       "baseUrlPlaceholderAnthropic": "https://api.anthropic.com (leave empty for the official endpoint, without /v1)",
       "providerCreated": "Provider created",
-      "logsTitle": "Call log audit",
-      "filterAgentKey": "Filter by agent",
-      "filterAll": "All calls",
-      "filterCacheHit": "Cache hits only",
-      "filterRealCall": "Real calls only",
-      "colTime": "Time",
       "colAgent": "Agent",
-      "colCache": "Cache",
-      "colLatency": "Latency",
       "colTokens": "Tokens",
-      "colStatus": "Status",
-      "cacheHit": "hit",
-      "realCall": "real call",
-      "totalCalls": "{{count}} calls in total",
       "costReportTitle": "Cost report (last 30 days)",
       "errorRateAlert": "Error-rate alert: {{rate}} of real calls failed, above the 5% threshold",
       "statTotalTokens": "Total token spend",
@@ -256,8 +245,7 @@
       "costColCacheHits": "Cache hits",
       "costColErrorRate": "Error rate",
       "costReportWindow": "Window: last {{days}} days (cacheHit basis, §7)",
-      "description": "Provider configuration, cost report and call log audit.",
-      "noLogs": "No calls yet."
+      "description": "Provider configuration and cost report (call logs moved to their own menu)."
     },
     "students": {
       "title": "Students",
@@ -358,6 +346,36 @@
         "es": "Spanish label"
       },
       "description": "Enable/disable tags and maintain localized labels."
+    },
+    "llmLogs": {
+      "description": "LLM call audit: query by user, open any record for full input/output detail.",
+      "filterAgentKey": "Filter by agent",
+      "filterUsername": "Filter by username",
+      "filterAll": "All calls",
+      "filterCacheHit": "Cache hits only",
+      "filterRealCall": "Real calls only",
+      "filterAllStatus": "All statuses",
+      "statusSuccess": "Success",
+      "statusError": "Error",
+      "colTime": "Time",
+      "colAgent": "Agent",
+      "colUser": "User",
+      "colCache": "Cache",
+      "colTokens": "Tokens",
+      "colLatency": "Latency",
+      "colStatus": "Status",
+      "colErrorMessage": "Error message",
+      "cacheHit": "hit",
+      "realCall": "real call",
+      "noUser": "(no user)",
+      "noLogs": "No calls yet.",
+      "totalCalls": "{{count}} calls in total",
+      "viewDetail": "Detail",
+      "detailTitle": "Call detail",
+      "close": "Close",
+      "detailPrompt": "Input (prompt)",
+      "detailResponse": "Output (response)",
+      "tokenSplit": "Prompt {{prompt}} / completion {{completion}}"
     }
   },
   "errorTag": {

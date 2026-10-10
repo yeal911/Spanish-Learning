@@ -126,7 +126,8 @@
       "llm": "Servicios LLM",
       "students": "Estudiantes",
       "analytics": "Analítica",
-      "errorTags": "Etiquetas de error"
+      "errorTags": "Etiquetas de error",
+      "llmLogs": "Registro de llamadas LLM"
     },
     "common": {
       "edit": "Editar",
@@ -228,20 +229,8 @@
       "apiFormatAnthropic": "Anthropic Messages",
       "baseUrlPlaceholderAnthropic": "https://api.anthropic.com (vacío usa el endpoint oficial, sin /v1)",
       "providerCreated": "Proveedor creado",
-      "logsTitle": "Auditoría de llamadas",
-      "filterAgentKey": "Filtrar por agente",
-      "filterAll": "Todas las llamadas",
-      "filterCacheHit": "Solo aciertos de caché",
-      "filterRealCall": "Solo llamadas reales",
-      "colTime": "Hora",
       "colAgent": "Agente",
-      "colCache": "Caché",
-      "colLatency": "Latencia",
       "colTokens": "Tokens",
-      "colStatus": "Estado",
-      "cacheHit": "acierto",
-      "realCall": "llamada real",
-      "totalCalls": "{{count}} llamadas en total",
       "costReportTitle": "Informe de costes (30 días)",
       "errorRateAlert": "Alerta de errores: {{rate}} de llamadas reales fallidas, por encima del 5%",
       "statTotalTokens": "Gasto total de tokens",
@@ -256,8 +245,7 @@
       "costColCacheHits": "Aciertos de caché",
       "costColErrorRate": "Tasa de error",
       "costReportWindow": "Ventana: últimos {{days}} días (criterio cacheHit, §7)",
-      "description": "Configuración de proveedores, informe de costes y auditoría de llamadas.",
-      "noLogs": "Aún no hay llamadas."
+      "description": "Configuración de proveedores e informe de costes (el registro de llamadas tiene su propio menú)."
     },
     "students": {
       "title": "Estudiantes",
@@ -358,6 +346,36 @@
         "es": "Etiqueta en español"
       },
       "description": "Activa/desactiva etiquetas y mantén sus nombres localizados."
+    },
+    "llmLogs": {
+      "description": "Auditoría de llamadas LLM: consulta por usuario y detalle completo de entrada/salida.",
+      "filterAgentKey": "Filtrar por agente",
+      "filterUsername": "Filtrar por nombre de usuario",
+      "filterAll": "Todas las llamadas",
+      "filterCacheHit": "Solo aciertos de caché",
+      "filterRealCall": "Solo llamadas reales",
+      "filterAllStatus": "Todos los estados",
+      "statusSuccess": "Éxito",
+      "statusError": "Error",
+      "colTime": "Hora",
+      "colAgent": "Agente",
+      "colUser": "Usuario",
+      "colCache": "Caché",
+      "colTokens": "Tokens",
+      "colLatency": "Latencia",
+      "colStatus": "Estado",
+      "colErrorMessage": "Mensaje de error",
+      "cacheHit": "acierto",
+      "realCall": "llamada real",
+      "noUser": "(sin usuario)",
+      "noLogs": "Aún no hay llamadas.",
+      "totalCalls": "{{count}} llamadas en total",
+      "viewDetail": "Detalle",
+      "detailTitle": "Detalle de la llamada",
+      "close": "Cerrar",
+      "detailPrompt": "Entrada (prompt)",
+      "detailResponse": "Salida (respuesta)",
+      "tokenSplit": "Entrada {{prompt}} / salida {{completion}}"
     }
   },
   "errorTag": {

@@ -6,7 +6,8 @@
  * - 词汇字典   GET/POST/PUT/DELETE /admin/vocab*（双释义必填、§3.1 变位表、批量导入导出）
  * - Agent 配置 GET/PUT /admin/agents*（Prompt 热更新 → promptVersion+1 → 缓存失效）
  * - LLM 供应   GET/POST/PUT /admin/llm-providers*（Key 脱敏返回）
- * - LLM 日志   GET /admin/llm-logs（分页 + agentKey/cacheHit 过滤，审计含 cacheHit）
+ * - LLM 日志   GET /admin/llm-logs（分页 + agentKey/username/cacheHit 过滤，审计含 cacheHit）
+ *              GET /admin/llm-logs/:id（调用详情：输入/输出全量不截断，POLA-68-3）
  * - 成本报表   GET /admin/llm/cost-report（Token 支出、缓存节省、报错率告警，§7 监控口径）
  * - 学习分析   GET /admin/analytics/overview（级别分布 / 日活跃 / 得分趋势 / at-risk，§6.4）
  * - 错误标签   GET/PUT /admin/error-tags*（启用/停用、多语标签名，§9.4）
@@ -801,9 +802,11 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: adminAuth },
     async (req) => {
       const { page, limit } = parsePagination(req.query);
-      const { agentKey, cacheHit, status } = req.query;
+      const { agentKey, username, cacheHit, status } = req.query;
       const where = {
         ...(agentKey ? { agentKey } : {}),
+        // 用户名模糊匹配（POLA-68-3 用户维度查询）
+        ...(username ? { user: { username: { contains: username } } } : {}),
         ...(cacheHit === 'true' ? { cacheHit: true } : cacheHit === 'false' ? { cacheHit: false } : {}),
         ...(status ? { status } : {}),
       };
@@ -814,6 +817,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           orderBy: { id: 'desc' },
           skip: (page - 1) * limit,
           take: limit,
+          include: { user: true },
         }),
       ]);
       return {
@@ -821,10 +825,14 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           id: l.id,
           agentKey: l.agentKey,
           userId: l.userId,
+          // 调用用户（userId 为空 → null，如离线回退记录）
+          username: l.user?.username ?? null,
+          email: l.user?.email ?? null,
           cacheHit: l.cacheHit,
           promptTokens: l.promptTokens,
           completionTokens: l.completionTokens,
           latencyMs: l.latencyMs,
+          // 列表保持 500 字符截断，详情走 /admin/llm-logs/:id
           requestPrompt: l.requestPrompt.slice(0, 500),
           responseBody: l.responseBody.slice(0, 500),
           status: l.status,
@@ -834,6 +842,35 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         page,
         limit,
         total,
+      };
+    },
+  );
+
+  // -------------------- LLM 调用详情（POLA-68-3：输入/输出全量不截断） --------------------
+  app.get<{ Params: { id: string } }>(
+    '/api/v1/admin/llm-logs/:id',
+    { preHandler: adminAuth },
+    async (req) => {
+      const id = Number(req.params.id);
+      const log = await prisma.llmCallLog.findUnique({ where: { id }, include: { user: true } });
+      if (!log) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'LLM_LOG', id, reason: 'NOT_FOUND' });
+      }
+      return {
+        id: log.id,
+        agentKey: log.agentKey,
+        userId: log.userId,
+        username: log.user?.username ?? null,
+        email: log.user?.email ?? null,
+        cacheHit: log.cacheHit,
+        promptTokens: log.promptTokens,
+        completionTokens: log.completionTokens,
+        latencyMs: log.latencyMs,
+        requestPrompt: log.requestPrompt,
+        responseBody: log.responseBody,
+        status: log.status,
+        errorMessage: log.errorMessage,
+        createdAt: log.createdAt,
       };
     },
   );

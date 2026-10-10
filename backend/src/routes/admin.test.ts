@@ -485,6 +485,75 @@ test('llm-logs：分页 + agentKey / cacheHit 过滤（审计含 cacheHit 口径
   assert.equal(tutor.json().items[0].latencyMs, 800);
 });
 
+test('llm-logs：username 返回与模糊过滤 + 详情端点全量字段（POLA-68-3）', async () => {
+  // 关联学生的日志 × 2 + 无用户日志 × 1（离线回退口径）
+  const student = await prisma.user.findUnique({ where: { email: 'student@example.com' } });
+  assert.ok(student);
+  const longPrompt = 'x'.repeat(600);
+  const longBody = JSON.stringify({ choices: [{ message: { content: 'y'.repeat(600) } }] });
+  await prisma.llmCallLog.createMany({
+    data: [
+      {
+        agentKey: 'TUTOR',
+        userId: student.id,
+        latencyMs: 900,
+        requestPrompt: longPrompt,
+        responseBody: longBody,
+        status: 'SUCCESS',
+      },
+      {
+        agentKey: 'SUMMARIZER',
+        userId: student.id,
+        latencyMs: 300,
+        requestPrompt: 'p-user',
+        responseBody: 'r-user',
+        status: 'ERROR',
+        errorMessage: 'TIMEOUT',
+      },
+      { agentKey: 'TUTOR', latencyMs: 0, requestPrompt: 'p-anon', responseBody: '', status: 'SUCCESS' },
+    ],
+  });
+
+  // 列表返回调用用户；userId 为空的记录 username/email 为 null
+  const list = await inject('GET', '/api/v1/admin/llm-logs?agentKey=TUTOR&limit=50');
+  assert.equal(list.statusCode, 200);
+  const withUser = list.json().items.find((i: { userId: number | null }) => i.userId === student.id);
+  assert.ok(withUser);
+  assert.equal(withUser.username, student.username);
+  assert.equal(withUser.email, student.email);
+  const anon = list.json().items.find((i: { userId: number | null }) => i.userId === null);
+  assert.ok(anon);
+  assert.equal(anon.username, null);
+  assert.equal(anon.email, null);
+
+  // 列表截断仍生效（500 字符）
+  assert.equal(withUser.requestPrompt.length, 500);
+  assert.equal(withUser.responseBody.length, 500);
+
+  // 用户名模糊过滤（contains 口径，seed 用户名 "Estudiante Demo"）
+  const byUser = await inject('GET', `/api/v1/admin/llm-logs?username=${encodeURIComponent('studi')}&limit=50`);
+  assert.equal(byUser.statusCode, 200);
+  assert.ok(byUser.json().total >= 2);
+  assert.ok(byUser.json().items.every((i: { username: string | null }) => i.username === student.username));
+  const byUnknown = await inject('GET', '/api/v1/admin/llm-logs?username=nobody');
+  assert.equal(byUnknown.json().total, 0);
+
+  // 详情端点：全量字段不截断
+  const detail = await inject('GET', `/api/v1/admin/llm-logs/${withUser.id}`);
+  assert.equal(detail.statusCode, 200);
+  assert.equal(detail.json().id, withUser.id);
+  assert.equal(detail.json().requestPrompt, longPrompt);
+  assert.equal(detail.json().responseBody, longBody);
+  assert.equal(detail.json().username, student.username);
+  assert.equal(detail.json().errorMessage, null);
+
+  // 不存在 → VALIDATION_INVALID_PARAM
+  const notFound = await inject('GET', '/api/v1/admin/llm-logs/999999');
+  assert.equal(notFound.statusCode, 400);
+  assert.equal(notFound.json().error.code, 'VALIDATION_INVALID_PARAM');
+  assert.equal(notFound.json().error.details.entity, 'LLM_LOG');
+});
+
 // -------------------- 学生管理 --------------------
 
 test('students：账号 CRUD + 重置密码 + 重置进度 + learning-report + risk 过滤', async () => {

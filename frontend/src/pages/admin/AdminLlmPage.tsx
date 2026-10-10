@@ -3,12 +3,10 @@ import { useTranslation } from 'react-i18next';
 import {
   createLlmProvider,
   fetchLlmCostReport,
-  fetchLlmLogs,
   fetchLlmProviders,
   updateLlmProvider,
   type LlmApiFormat,
   type LlmCostReport,
-  type LlmLogEntry,
   type LlmProvider,
 } from '../../lib/admin';
 import {
@@ -29,18 +27,15 @@ import {
 } from './ui';
 
 /**
- * LLM 供应商与调用日志页（§8 /admin/llm）：
- * 供应商 CRUD（API Key 脱敏展示、留空不改）+ 调用日志审计
- * （分页、agentKey / cacheHit 过滤 —— 缓存命中率即 §7 监控口径）
+ * LLM 供应商页（§8 /admin/llm）：
+ * 供应商 CRUD（API Key 脱敏展示、留空不改）
  * + 成本报表（Token 支出分析、缓存节省统计、报错率告警，§7）。
+ * 调用日志审计已拆分至独立页 /admin/llm-logs（POLA-68-3）。
  */
-
-const PAGE_SIZE = 15;
 
 export default function AdminLlmPage() {
   const { t, i18n } = useTranslation();
   const [providers, setProviders] = useState<LlmProvider[] | null>(null);
-  const [logs, setLogs] = useState<{ items: LlmLogEntry[]; total: number } | null>(null);
   const [costReport, setCostReport] = useState<LlmCostReport | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -55,16 +50,6 @@ export default function AdminLlmPage() {
     apiFormat: LlmApiFormat;
   }>({ provider: '', modelName: '', apiKey: '', baseUrl: '', apiFormat: 'openai_compatible' });
 
-  // 日志过滤
-  const [agentKey, setAgentKey] = useState('');
-  const [cacheHit, setCacheHit] = useState<'' | 'true' | 'false'>('');
-  const [page, setPage] = useState(1);
-
-  const dateFormatter = useMemo(
-    () => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'medium' }),
-    [i18n.language],
-  );
-
   const reloadProviders = useCallback(async () => {
     try {
       const res = await fetchLlmProviders();
@@ -73,21 +58,6 @@ export default function AdminLlmPage() {
       setError(err);
     }
   }, []);
-
-  const reloadLogs = useCallback(async () => {
-    try {
-      const res = await fetchLlmLogs({
-        agentKey: agentKey || undefined,
-        cacheHit: cacheHit === '' ? undefined : cacheHit === 'true',
-        page,
-        limit: PAGE_SIZE,
-      });
-      setLogs(res);
-      setError(null);
-    } catch (err) {
-      setError(err);
-    }
-  }, [agentKey, cacheHit, page]);
 
   const reloadCostReport = useCallback(async () => {
     try {
@@ -100,10 +70,6 @@ export default function AdminLlmPage() {
   useEffect(() => {
     void reloadProviders();
   }, [reloadProviders]);
-
-  useEffect(() => {
-    void reloadLogs();
-  }, [reloadLogs]);
 
   useEffect(() => {
     void reloadCostReport();
@@ -141,8 +107,6 @@ export default function AdminLlmPage() {
       setBusy(false);
     }
   }
-
-  const totalPages = logs ? Math.max(1, Math.ceil(logs.total / PAGE_SIZE)) : 1;
 
   const percentFormatter = useMemo(
     () => new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1 }),
@@ -331,96 +295,6 @@ export default function AdminLlmPage() {
             <p className="mt-3 text-xs text-neutral-400">
               {t('admin.llm.costReportWindow', { days: costReport.days })}
             </p>
-          </>
-        )}
-      </Card>
-
-      <Card title={t('admin.llm.logsTitle')}>
-        <div className="mb-3 flex flex-wrap gap-2">
-          <input
-            className={`${inputClass} max-w-40`}
-            placeholder={t('admin.llm.filterAgentKey')}
-            value={agentKey}
-            onChange={(e) => {
-              setPage(1);
-              setAgentKey(e.target.value);
-            }}
-          />
-          <select
-            className={`${inputClass} max-w-40`}
-            value={cacheHit}
-            onChange={(e) => {
-              setPage(1);
-              setCacheHit(e.target.value as '' | 'true' | 'false');
-            }}
-          >
-            <option value="">{t('admin.llm.filterAll')}</option>
-            <option value="true">{t('admin.llm.filterCacheHit')}</option>
-            <option value="false">{t('admin.llm.filterRealCall')}</option>
-          </select>
-        </div>
-
-        {!logs ? (
-          <Skeleton rows={6} />
-        ) : logs.items.length === 0 ? (
-          <EmptyState>{t('admin.llm.noLogs')}</EmptyState>
-        ) : (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b border-neutral-100">
-                    <th className={thClass}>{t('admin.llm.colTime')}</th>
-                    <th className={thClass}>{t('admin.llm.colAgent')}</th>
-                    <th className={thClass}>{t('admin.llm.colCache')}</th>
-                    <th className={thClass}>{t('admin.llm.colLatency')}</th>
-                    <th className={thClass}>{t('admin.llm.colTokens')}</th>
-                    <th className={thClass}>{t('admin.llm.colStatus')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {logs.items.map((log) => (
-                    <tr key={log.id} className={trClass}>
-                      <td className={`${tdClass} text-xs text-neutral-500`}>{dateFormatter.format(new Date(log.createdAt))}</td>
-                      <td className={`${tdClass} font-medium text-neutral-700`}>{log.agentKey}</td>
-                      <td className={tdClass}>
-                        {log.cacheHit ? (
-                          <DotBadge tone="green">{t('admin.llm.cacheHit')}</DotBadge>
-                        ) : (
-                          <span className="text-xs text-neutral-400">{t('admin.llm.realCall')}</span>
-                        )}
-                      </td>
-                      <td className={`${tdClass} text-neutral-600`}>{log.latencyMs} ms</td>
-                      <td className={`${tdClass} text-xs text-neutral-500`}>
-                        {log.promptTokens} / {log.completionTokens}
-                      </td>
-                      <td className={tdClass}>
-                        <span className={`text-xs ${log.status === 'SUCCESS' ? 'text-green-600' : 'text-red-600'}`}>
-                          {log.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="mt-3 flex items-center justify-between text-[13px] text-neutral-500">
-              <span>{t('admin.llm.totalCalls', { count: logs.total })}</span>
-              <div className="flex items-center gap-2">
-                <button type="button" className={secondaryButtonSmClass} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                  {t('admin.common.prevPage')}
-                </button>
-                <span>{t('admin.common.pageIndicator', { page, total: totalPages })}</span>
-                <button
-                  type="button"
-                  className={secondaryButtonSmClass}
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => p + 1)}
-                >
-                  {t('admin.common.nextPage')}
-                </button>
-              </div>
-            </div>
           </>
         )}
       </Card>

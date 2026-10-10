@@ -29,6 +29,7 @@ const ADMIN_NAV: NavItem[] = [
   { path: '/admin/vocab', key: 'admin.nav.vocab', end: false },
   { path: '/admin/agent-settings', key: 'admin.nav.agentSettings', end: false },
   { path: '/admin/llm', key: 'admin.nav.llm', end: false },
+  { path: '/admin/llm-logs', key: 'admin.nav.llmLogs', end: false },
   { path: '/admin/students', key: 'admin.nav.students', end: false },
   { path: '/admin/analytics', key: 'admin.nav.analytics', end: false },
   { path: '/admin/error-tags', key: 'admin.nav.errorTags', end: false },

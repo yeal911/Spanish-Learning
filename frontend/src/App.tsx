@@ -10,6 +10,7 @@ import AdminCurriculumPage from './pages/admin/AdminCurriculumPage';
 import AdminVocabPage from './pages/admin/AdminVocabPage';
 import AdminAgentSettingsPage from './pages/admin/AdminAgentSettingsPage';
 import AdminLlmPage from './pages/admin/AdminLlmPage';
+import AdminLlmLogsPage from './pages/admin/AdminLlmLogsPage';
 import AdminStudentsPage from './pages/admin/AdminStudentsPage';
 import AdminAnalyticsPage from './pages/admin/AdminAnalyticsPage';
 import AdminErrorTagsPage from './pages/admin/AdminErrorTagsPage';
@@ -36,6 +37,7 @@ function AppRoutes() {
           <Route path="vocab" element={<AdminVocabPage />} />
           <Route path="agent-settings" element={<AdminAgentSettingsPage />} />
           <Route path="llm" element={<AdminLlmPage />} />
+          <Route path="llm-logs" element={<AdminLlmLogsPage />} />
           <Route path="students" element={<AdminStudentsPage />} />
           <Route path="analytics" element={<AdminAnalyticsPage />} />
           <Route path="error-tags" element={<AdminErrorTagsPage />} />

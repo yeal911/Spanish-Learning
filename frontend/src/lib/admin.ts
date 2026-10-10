@@ -233,6 +233,9 @@ export interface LlmLogEntry {
   id: number;
   agentKey: string;
   userId: number | null;
+  /** 调用用户（POLA-68-3；userId 为空 → null，如离线回退记录）。 */
+  username: string | null;
+  email: string | null;
   cacheHit: boolean;
   promptTokens: number;
   completionTokens: number;
@@ -244,8 +247,12 @@ export interface LlmLogEntry {
   createdAt: string;
 }
 
+/** 调用详情（POLA-68-3）：requestPrompt / responseBody 全量不截断。 */
+export interface LlmLogDetail extends LlmLogEntry {}
+
 export function fetchLlmLogs(params: {
   agentKey?: string;
+  username?: string;
   cacheHit?: boolean;
   status?: string;
   page?: number;
@@ -253,6 +260,7 @@ export function fetchLlmLogs(params: {
 }): Promise<{ items: LlmLogEntry[]; page: number; limit: number; total: number }> {
   const query = new URLSearchParams();
   if (params.agentKey) query.set('agentKey', params.agentKey);
+  if (params.username) query.set('username', params.username);
   if (params.cacheHit !== undefined) query.set('cacheHit', String(params.cacheHit));
   if (params.status) query.set('status', params.status);
   query.set('page', String(params.page ?? 1));
@@ -260,6 +268,10 @@ export function fetchLlmLogs(params: {
   return apiFetch<{ items: LlmLogEntry[]; page: number; limit: number; total: number }>(
     `/admin/llm-logs?${query.toString()}`,
   );
+}
+
+export function fetchLlmLogDetail(id: number): Promise<LlmLogDetail> {
+  return apiFetch<LlmLogDetail>(`/admin/llm-logs/${id}`);
 }
 
 // -------------------- 学习分析（/admin/analytics，§6.4） --------------------
