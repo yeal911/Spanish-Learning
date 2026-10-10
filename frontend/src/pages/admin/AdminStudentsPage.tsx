@@ -12,7 +12,20 @@ import {
   type AdminStudentDetail,
   type LearningReport,
 } from '../../lib/admin';
-import { Card, ErrorBanner, Loading, SuccessNotice, dangerButtonClass, inputClass, primaryButtonClass, secondaryButtonClass } from './ui';
+import {
+  Card,
+  DotBadge,
+  EmptyState,
+  ErrorBanner,
+  PageHeader,
+  Skeleton,
+  StatCard,
+  SuccessNotice,
+  dangerButtonSmClass,
+  inputClass,
+  primaryButtonClass,
+  secondaryButtonSmClass,
+} from './ui';
 
 /**
  * 学生管理页（§8 /admin/students）：
@@ -29,9 +42,9 @@ function RiskBadges({ flags }: { flags: string[] }) {
   return (
     <div className="mt-1 flex flex-wrap gap-1">
       {flags.map((flag) => (
-        <span key={flag} className="rounded-full bg-red-50 px-2 py-0.5 text-xs text-red-600">
+        <DotBadge key={flag} tone="red">
           {t(`admin.students.risk.${flag}`)}
-        </span>
+        </DotBadge>
       ))}
     </div>
   );
@@ -108,7 +121,8 @@ export default function AdminStudentsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // 新建表单
+  // 新建表单（默认收起，点顶部「新建账号」展开，减少常态滚动）
+  const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState({ email: '', username: '', password: '', currentLevel: 'A1' });
 
   // 详情面板
@@ -218,15 +232,22 @@ export default function AdminStudentsPage() {
 
   return (
     <>
-      <Card
+      <PageHeader
+        sticky
         title={t('admin.students.title')}
+        description={t('admin.students.description')}
         actions={
-          <button type="button" className={primaryButtonClass} onClick={() => setDetail(null)}>
+          <button type="button" className={primaryButtonClass} onClick={() => setCreateOpen((v) => !v)}>
             {t('admin.students.create')}
           </button>
         }
-      >
-        <div className="mb-4 flex flex-wrap gap-2">
+      />
+
+      {error !== null && <ErrorBanner error={error} />}
+      {notice && <div className="mb-3"><SuccessNotice message={notice} /></div>}
+
+      <Card>
+        <div className="mb-3 flex flex-wrap gap-2">
           <input
             className={`${inputClass} max-w-xs`}
             placeholder={t('admin.students.searchPlaceholder')}
@@ -247,25 +268,22 @@ export default function AdminStudentsPage() {
           </select>
         </div>
 
-        {error !== null && <ErrorBanner error={error} />}
-        {notice && <div className="mb-3"><SuccessNotice message={notice} /></div>}
-
         {!students ? (
-          <Loading />
+          <Skeleton rows={5} />
         ) : students.length === 0 ? (
-          <p className="text-sm text-neutral-400">{t('admin.students.empty')}</p>
+          <EmptyState>{t('admin.students.empty')}</EmptyState>
         ) : (
-          <ul className="divide-y divide-neutral-100">
+          <ul className="max-h-[60vh] divide-y divide-neutral-100 overflow-y-auto">
             {students.map((s) => (
-              <li key={s.id} className="flex items-start gap-3 py-3">
+              <li key={s.id} className="flex items-start gap-3 py-2 hover:bg-neutral-50">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-neutral-800">
+                  <p className="flex flex-wrap items-center gap-2 truncate text-sm font-medium text-neutral-800">
                     {s.username}
-                    <span className="ml-2 text-xs font-normal text-neutral-400">{s.email}</span>
+                    <span className="text-xs font-normal text-neutral-400">{s.email}</span>
                     {s.status !== 'ACTIVE' && (
-                      <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-400">
+                      <DotBadge tone={s.status === 'SUSPENDED' ? 'amber' : 'neutral'}>
                         {t(`admin.students.status${s.status}`)}
-                      </span>
+                      </DotBadge>
                     )}
                   </p>
                   <p className="text-xs text-neutral-400">
@@ -275,7 +293,7 @@ export default function AdminStudentsPage() {
                   </p>
                   <RiskBadges flags={s.riskFlags} />
                 </div>
-                <button type="button" className={secondaryButtonClass} onClick={() => openDetail(s.id)}>
+                <button type="button" className={secondaryButtonSmClass} onClick={() => openDetail(s.id)}>
                   {t('admin.students.detail')}
                 </button>
               </li>
@@ -284,74 +302,67 @@ export default function AdminStudentsPage() {
         )}
       </Card>
 
-      {/* 新建账号 */}
-      <Card title={t('admin.students.createTitle')}>
-        <div className="grid gap-2 sm:grid-cols-4">
-          <input
-            className={inputClass}
-            placeholder={t('login.email')}
-            value={createForm.email}
-            onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
-          />
-          <input
-            className={inputClass}
-            placeholder={t('admin.students.username')}
-            value={createForm.username}
-            onChange={(e) => setCreateForm({ ...createForm, username: e.target.value })}
-          />
-          <input
-            className={inputClass}
-            type="password"
-            placeholder={t('admin.students.password')}
-            value={createForm.password}
-            onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
-            minLength={8}
-          />
-          <div className="flex gap-2">
-            <select
+      {/* 新建账号：默认收起，从顶部主操作展开 */}
+      {createOpen && (
+        <Card title={t('admin.students.createTitle')}>
+          <div className="grid gap-3 md:grid-cols-2">
+            <input
               className={inputClass}
-              value={createForm.currentLevel}
-              onChange={(e) => setCreateForm({ ...createForm, currentLevel: e.target.value })}
-            >
-              {LEVELS.map((l) => (
-                <option key={l} value={l}>{l}</option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className={primaryButtonClass}
-              onClick={handleCreate}
-              disabled={busy || !createForm.email.trim() || !createForm.username.trim() || createForm.password.length < 8}
-            >
-              {t('admin.common.add')}
-            </button>
+              placeholder={t('login.email')}
+              value={createForm.email}
+              onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
+            />
+            <input
+              className={inputClass}
+              placeholder={t('admin.students.username')}
+              value={createForm.username}
+              onChange={(e) => setCreateForm({ ...createForm, username: e.target.value })}
+            />
+            <input
+              className={inputClass}
+              type="password"
+              placeholder={t('admin.students.password')}
+              value={createForm.password}
+              onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
+              minLength={8}
+            />
+            <div className="flex gap-2">
+              <select
+                className={`${inputClass} max-w-24`}
+                value={createForm.currentLevel}
+                onChange={(e) => setCreateForm({ ...createForm, currentLevel: e.target.value })}
+              >
+                {LEVELS.map((l) => (
+                  <option key={l} value={l}>{l}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className={primaryButtonClass}
+                onClick={handleCreate}
+                disabled={busy || !createForm.email.trim() || !createForm.username.trim() || createForm.password.length < 8}
+              >
+                {t('admin.common.add')}
+              </button>
+            </div>
           </div>
-        </div>
-      </Card>
+        </Card>
+      )}
 
       {/* 详情 + 学习诊断报告 */}
       {detail && (
         <Card
           title={t('admin.students.detailTitle', { name: detail.username })}
           actions={
-            <button type="button" className={secondaryButtonClass} onClick={() => setDetail(null)}>
+            <button type="button" className={secondaryButtonSmClass} onClick={() => setDetail(null)}>
               {t('common.cancel')}
             </button>
           }
         >
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-lg bg-neutral-50 p-3">
-              <p className="text-xs text-neutral-400">{t('admin.students.stats.vocab')}</p>
-              <p className="mt-1 text-xl font-bold text-neutral-800">{detail.stats.vocabCount}</p>
-            </div>
-            <div className="rounded-lg bg-neutral-50 p-3">
-              <p className="text-xs text-neutral-400">{t('admin.students.stats.due')}</p>
-              <p className="mt-1 text-xl font-bold text-neutral-800">{detail.stats.dueReviewCount}</p>
-            </div>
-            <div className="rounded-lg bg-neutral-50 p-3">
-              <p className="text-xs text-neutral-400">{t('admin.students.stats.completed')}</p>
-              <p className="mt-1 text-xl font-bold text-neutral-800">{detail.stats.completedTopics}</p>
-            </div>
+            <StatCard label={t('admin.students.stats.vocab')} value={detail.stats.vocabCount} />
+            <StatCard label={t('admin.students.stats.due')} value={detail.stats.dueReviewCount} />
+            <StatCard label={t('admin.students.stats.completed')} value={detail.stats.completedTopics} />
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -367,7 +378,7 @@ export default function AdminStudentsPage() {
             </select>
             <button
               type="button"
-              className={secondaryButtonClass}
+              className={secondaryButtonSmClass}
               onClick={() =>
                 handleUpdate(detail.id, { status: detail.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED' })
               }
@@ -377,16 +388,16 @@ export default function AdminStudentsPage() {
                 ? t('admin.students.unfreeze')
                 : t('admin.students.freeze')}
             </button>
-            <button type="button" className={secondaryButtonClass} onClick={() => handleResetPassword(detail.id)} disabled={busy}>
+            <button type="button" className={secondaryButtonSmClass} onClick={() => handleResetPassword(detail.id)} disabled={busy}>
               {t('admin.students.resetPassword')}
             </button>
-            <button type="button" className={dangerButtonClass} onClick={() => handleResetProgress(detail.id)} disabled={busy}>
+            <button type="button" className={dangerButtonSmClass} onClick={() => handleResetProgress(detail.id)} disabled={busy}>
               {t('admin.students.resetProgress')}
             </button>
           </div>
 
           {report && (
-            <div className="mt-6 border-t border-neutral-100 pt-4">
+            <div className="mt-4 border-t border-neutral-100 pt-3">
               <h3 className="mb-3 text-sm font-semibold text-neutral-600">{t('admin.students.report.title')}</h3>
               <ReportView report={report} />
             </div>

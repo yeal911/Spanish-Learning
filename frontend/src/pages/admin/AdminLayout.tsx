@@ -6,7 +6,7 @@ import { Outlet } from 'react-router-dom';
  */
 export default function AdminLayout() {
   return (
-    <div className="mt-6 space-y-6">
+    <div className="mt-4 space-y-4">
       <Outlet />
     </div>
   );

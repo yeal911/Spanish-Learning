@@ -1,7 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fetchAgents, updateAgent, type AgentConfig } from '../../lib/admin';
-import { Card, ErrorBanner, Loading, SuccessNotice, inputClass, primaryButtonClass, secondaryButtonClass } from './ui';
+import {
+  Card,
+  ErrorBanner,
+  PageHeader,
+  Skeleton,
+  SuccessNotice,
+  inputClass,
+  primaryButtonClass,
+  secondaryButtonSmClass,
+} from './ui';
 
 /**
  * Agent Prompt 热更新页（§8 /admin/agent-settings）：
@@ -56,18 +65,21 @@ export default function AdminAgentSettingsPage() {
 
   return (
     <>
-      <Card title={t('admin.agents.title')}>
-        {error !== null && <ErrorBanner error={error} />}
+      <PageHeader sticky title={t('admin.agents.title')} description={t('admin.agents.description')} />
+
+      {error !== null && <ErrorBanner error={error} />}
+
+      <Card>
         {!agents ? (
-          <Loading />
+          <Skeleton rows={4} />
         ) : (
           <ul className="divide-y divide-neutral-100">
             {agents.map((agent) => (
-              <li key={agent.agentKey} className="flex items-center gap-3 py-3">
+              <li key={agent.agentKey} className="flex items-center gap-3 py-2 hover:bg-neutral-50">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-neutral-800">
+                  <p className="truncate text-sm font-medium text-neutral-800">
                     {agent.agentName}
-                    <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-500">
+                    <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-xs text-neutral-500">
                       {agent.agentKey}
                     </span>
                   </p>
@@ -76,7 +88,7 @@ export default function AdminAgentSettingsPage() {
                     {t('admin.agents.temperature', { value: agent.temperature })}
                   </p>
                 </div>
-                <button type="button" className={secondaryButtonClass} onClick={() => select(agent)}>
+                <button type="button" className={secondaryButtonSmClass} onClick={() => select(agent)}>
                   {t('admin.common.edit')}
                 </button>
               </li>
@@ -91,32 +103,37 @@ export default function AdminAgentSettingsPage() {
           <label className="block space-y-1">
             <span className="text-xs text-neutral-500">{t('admin.agents.systemPrompt')}</span>
             <textarea
-              className={`${inputClass} min-h-48 font-mono text-xs`}
+              className={`${inputClass} min-h-40 font-mono text-xs leading-relaxed`}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
             />
           </label>
-          <label className="mt-3 block space-y-1">
-            <span className="text-xs text-neutral-500">{t('admin.agents.temperatureLabel')}</span>
-            <input
-              className={inputClass}
-              type="number"
-              min={0}
-              max={2}
-              step={0.1}
-              value={temperature}
-              onChange={(e) => setTemperature(Number(e.target.value))}
-            />
-          </label>
+          <div className="mt-3 flex flex-wrap items-end gap-3">
+            <label className="space-y-1">
+              <span className="text-xs text-neutral-500">{t('admin.agents.temperatureLabel')}</span>
+              <input
+                className={`${inputClass} w-28`}
+                type="number"
+                min={0}
+                max={2}
+                step={0.1}
+                value={temperature}
+                onChange={(e) => setTemperature(Number(e.target.value))}
+              />
+            </label>
+            <button
+              type="button"
+              className={primaryButtonClass}
+              onClick={handleSave}
+              disabled={busy || !prompt.trim()}
+            >
+              {busy ? t('common.loading') : t('admin.common.save')}
+            </button>
+            <button type="button" className={secondaryButtonSmClass} onClick={() => setSelectedKey(null)}>
+              {t('common.cancel')}
+            </button>
+          </div>
           <p className="mt-2 text-xs text-neutral-400">{t('admin.agents.hotUpdateNotice')}</p>
-          <button
-            type="button"
-            className={`${primaryButtonClass} mt-4`}
-            onClick={handleSave}
-            disabled={busy || !prompt.trim()}
-          >
-            {busy ? t('common.loading') : t('admin.common.save')}
-          </button>
         </Card>
       )}
     </>

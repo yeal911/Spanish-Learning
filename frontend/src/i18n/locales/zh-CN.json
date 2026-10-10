@@ -150,7 +150,8 @@
       "deleted": "Topic 已删除",
       "empty": "暂无 Topic，点击右上角新建。",
       "moveUp": "上移",
-      "moveDown": "下移"
+      "moveDown": "下移",
+      "description": "Topic 列表与排序、JSON 导入导出；新建/编辑表单在下方展开。"
     },
     "vocab": {
       "title": "词汇字典",
@@ -178,7 +179,8 @@
       "export": "导出 JSON",
       "import": "批量导入",
       "total": "共 {{count}} 个词条",
-      "inactive": "已停用"
+      "inactive": "已停用",
+      "description": "搜索、分页浏览词条，支持批量导入导出。"
     },
     "agents": {
       "title": "Agent 配置",
@@ -189,7 +191,8 @@
       "version": "Prompt v{{version}}",
       "saved": "已保存（Prompt v{{version}}，内容无变化）",
       "savedInvalidated": "已保存并失效内容缓存（Prompt v{{version}}）",
-      "hotUpdateNotice": "修改 System Prompt 保存后 promptVersion 自增，该 Agent 的内容缓存立即失效（§7）。"
+      "hotUpdateNotice": "修改 System Prompt 保存后 promptVersion 自增，该 Agent 的内容缓存立即失效（§7）。",
+      "description": "查看 4 大 Agent 配置，热更新 System Prompt 与 Temperature。"
     },
     "llm": {
       "providersTitle": "LLM 供应商",
@@ -231,7 +234,9 @@
       "costColCalls": "真实调用",
       "costColCacheHits": "缓存命中",
       "costColErrorRate": "报错率",
-      "costReportWindow": "统计窗口：近 {{days}} 天（cacheHit 口径，§7）"
+      "costReportWindow": "统计窗口：近 {{days}} 天（cacheHit 口径，§7）",
+      "description": "供应商配置、成本报表与调用日志审计。",
+      "noLogs": "暂无调用记录。"
     },
     "students": {
       "title": "学生管理",
@@ -276,7 +281,8 @@
         "riskCount": "风险标记数",
         "trendTitle": "近 14 天得分趋势",
         "weakTagsTitle": "弱点画像"
-      }
+      },
+      "description": "搜索、过滤学生，新建账号、查看学习档案与诊断报告。"
     },
     "analytics": {
       "groupTitle": "群体指标",
@@ -288,7 +294,6 @@
       "colActiveCount": "活跃人数",
       "countUnit": "{{count}} 人",
       "atRiskTitle": "at-risk 预警",
-      "studentCounts": "活跃学生 {{active}} / 共 {{total}}",
       "lastScanAt": "最近扫描：{{date}}",
       "neverScanned": "尚未执行扫描",
       "noRiskStudents": "暂无风险学生。",
@@ -305,7 +310,10 @@
       "jobNeverRun": "尚未执行",
       "jobRunNow": "立即执行",
       "jobRunDone": "任务 {{jobKey}} 已执行（涉及 {{count}} 名学生）",
-      "jobsNotice": "at-risk 扫描每日 06:00 UTC、掌握度汇总每日 06:30 UTC 自动执行；也可在此手动触发验证。"
+      "jobsNotice": "at-risk 扫描每日 06:00 UTC、掌握度汇总每日 06:30 UTC 自动执行；也可在此手动触发验证。",
+      "description": "群体指标、at-risk 预警与定时任务状态。",
+      "statActiveStudents": "活跃学生",
+      "statTotalStudents": "学生总数"
     },
     "errorTags": {
       "title": "错误标签维护",
@@ -327,7 +335,8 @@
         "zh-CN": "中文标签名",
         "en": "英文标签名",
         "es": "西语标签名"
-      }
+      },
+      "description": "启用/停用标签，维护多语标签名。"
     }
   },
   "errorTag": {

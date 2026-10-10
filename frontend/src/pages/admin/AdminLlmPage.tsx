@@ -10,7 +10,22 @@ import {
   type LlmLogEntry,
   type LlmProvider,
 } from '../../lib/admin';
-import { Card, ErrorBanner, Loading, SuccessNotice, inputClass, primaryButtonClass, secondaryButtonClass } from './ui';
+import {
+  Card,
+  DotBadge,
+  EmptyState,
+  ErrorBanner,
+  PageHeader,
+  Skeleton,
+  StatCard,
+  SuccessNotice,
+  inputClass,
+  primaryButtonClass,
+  secondaryButtonSmClass,
+  tdClass,
+  thClass,
+  trClass,
+} from './ui';
 
 /**
  * LLM 供应商与调用日志页（§8 /admin/llm）：
@@ -129,25 +144,24 @@ export default function AdminLlmPage() {
 
   return (
     <>
+      <PageHeader sticky title={t('admin.nav.llm')} description={t('admin.llm.description')} />
+
+      {error !== null && <ErrorBanner error={error} />}
+      {notice && <div className="mb-3"><SuccessNotice message={notice} /></div>}
+
       <Card title={t('admin.llm.providersTitle')}>
-        {error !== null && <ErrorBanner error={error} />}
-        {notice && <div className="mb-3"><SuccessNotice message={notice} /></div>}
         {!providers ? (
-          <Loading />
+          <Skeleton rows={3} />
         ) : providers.length === 0 ? (
-          <p className="text-sm text-neutral-400">{t('admin.llm.noProviders')}</p>
+          <EmptyState>{t('admin.llm.noProviders')}</EmptyState>
         ) : (
           <ul className="divide-y divide-neutral-100">
             {providers.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 py-3">
+              <li key={p.id} className="flex items-center gap-3 py-2 hover:bg-neutral-50">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-neutral-800">
+                  <p className="flex items-center gap-2 truncate text-sm font-medium text-neutral-800">
                     {p.provider} · {p.modelName}
-                    {!p.isActive && (
-                      <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-400">
-                        {t('admin.llm.inactive')}
-                      </span>
-                    )}
+                    {!p.isActive && <DotBadge>{t('admin.llm.inactive')}</DotBadge>}
                   </p>
                   <p className="truncate text-xs text-neutral-400">
                     {p.hasApiKey
@@ -155,7 +169,7 @@ export default function AdminLlmPage() {
                       : t('admin.llm.keyMissing')}
                   </p>
                 </div>
-                <button type="button" className={secondaryButtonClass} onClick={() => toggleActive(p)} disabled={busy}>
+                <button type="button" className={secondaryButtonSmClass} onClick={() => toggleActive(p)} disabled={busy}>
                   {p.isActive ? t('admin.llm.disable') : t('admin.llm.enable')}
                 </button>
               </li>
@@ -163,7 +177,7 @@ export default function AdminLlmPage() {
           </ul>
         )}
 
-        <div className="mt-4 grid gap-2 border-t border-neutral-100 pt-4 sm:grid-cols-4">
+        <div className="mt-3 grid gap-3 border-t border-neutral-100 pt-3 md:grid-cols-2">
           <input
             className={inputClass}
             placeholder={t('admin.llm.providerName')}
@@ -204,92 +218,78 @@ export default function AdminLlmPage() {
 
       <Card title={t('admin.llm.costReportTitle')}>
         {!costReport ? (
-          <Loading />
+          <Skeleton rows={4} />
         ) : (
           <>
             {costReport.totals.errorRateAlert && (
-              <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-600">
+              <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-600">
                 {t('admin.llm.errorRateAlert', {
                   rate: percentFormatter.format(costReport.totals.errorRate),
                 })}
               </p>
             )}
-            <div className="grid gap-3 sm:grid-cols-4">
-              <div className="rounded-xl bg-neutral-50 p-3">
-                <p className="text-xs text-neutral-400">{t('admin.llm.statTotalTokens')}</p>
-                <p className="mt-1 text-xl font-bold text-neutral-800">
-                  {numberFormatter.format(costReport.totals.totalTokens)}
-                </p>
-                <p className="text-xs text-neutral-400">
-                  {t('admin.llm.statTokenSplit', {
-                    prompt: numberFormatter.format(costReport.totals.promptTokens),
-                    completion: numberFormatter.format(costReport.totals.completionTokens),
-                  })}
-                </p>
-              </div>
-              <div className="rounded-xl bg-neutral-50 p-3">
-                <p className="text-xs text-neutral-400">{t('admin.llm.statCacheHitRate')}</p>
-                <p className="mt-1 text-xl font-bold text-green-700">
-                  {percentFormatter.format(costReport.totals.cacheHitRate)}
-                </p>
-                <p className="text-xs text-neutral-400">
-                  {t('admin.llm.statCacheCounts', {
-                    hits: numberFormatter.format(costReport.totals.cacheHits),
-                    real: numberFormatter.format(costReport.totals.realCalls),
-                  })}
-                </p>
-              </div>
-              <div className="rounded-xl bg-neutral-50 p-3">
-                <p className="text-xs text-neutral-400">{t('admin.llm.statSavedTokens')}</p>
-                <p className="mt-1 text-xl font-bold text-brand-600">
-                  {numberFormatter.format(costReport.totals.estimatedSavedTokens)}
-                </p>
-                <p className="text-xs text-neutral-400">{t('admin.llm.statSavedHint')}</p>
-              </div>
-              <div className="rounded-xl bg-neutral-50 p-3">
-                <p className="text-xs text-neutral-400">{t('admin.llm.statErrorRate')}</p>
-                <p
-                  className={`mt-1 text-xl font-bold ${
-                    costReport.totals.errorRateAlert ? 'text-red-600' : 'text-neutral-800'
-                  }`}
-                >
-                  {percentFormatter.format(costReport.totals.errorRate)}
-                </p>
-                <p className="text-xs text-neutral-400">
-                  {t('admin.llm.statErrorCounts', {
-                    errors: numberFormatter.format(costReport.totals.errors),
-                    real: numberFormatter.format(costReport.totals.realCalls),
-                  })}
-                </p>
-              </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <StatCard
+                label={t('admin.llm.statTotalTokens')}
+                value={numberFormatter.format(costReport.totals.totalTokens)}
+                hint={t('admin.llm.statTokenSplit', {
+                  prompt: numberFormatter.format(costReport.totals.promptTokens),
+                  completion: numberFormatter.format(costReport.totals.completionTokens),
+                })}
+              />
+              <StatCard
+                label={t('admin.llm.statCacheHitRate')}
+                value={<span className="text-green-700">{percentFormatter.format(costReport.totals.cacheHitRate)}</span>}
+                hint={t('admin.llm.statCacheCounts', {
+                  hits: numberFormatter.format(costReport.totals.cacheHits),
+                  real: numberFormatter.format(costReport.totals.realCalls),
+                })}
+              />
+              <StatCard
+                label={t('admin.llm.statSavedTokens')}
+                value={<span className="text-brand-600">{numberFormatter.format(costReport.totals.estimatedSavedTokens)}</span>}
+                hint={t('admin.llm.statSavedHint')}
+              />
+              <StatCard
+                label={t('admin.llm.statErrorRate')}
+                value={
+                  <span className={costReport.totals.errorRateAlert ? 'text-red-600' : ''}>
+                    {percentFormatter.format(costReport.totals.errorRate)}
+                  </span>
+                }
+                hint={t('admin.llm.statErrorCounts', {
+                  errors: numberFormatter.format(costReport.totals.errors),
+                  real: numberFormatter.format(costReport.totals.realCalls),
+                })}
+              />
             </div>
 
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full">
                 <thead>
-                  <tr className="border-b border-neutral-100 text-left text-xs text-neutral-400">
-                    <th className="py-2 pr-3">{t('admin.llm.colAgent')}</th>
-                    <th className="py-2 pr-3">{t('admin.llm.costColCalls')}</th>
-                    <th className="py-2 pr-3">{t('admin.llm.costColCacheHits')}</th>
-                    <th className="py-2 pr-3">{t('admin.llm.colTokens')}</th>
-                    <th className="py-2 pr-3">{t('admin.llm.costColErrorRate')}</th>
+                  <tr className="border-b border-neutral-100">
+                    <th className={thClass}>{t('admin.llm.colAgent')}</th>
+                    <th className={thClass}>{t('admin.llm.costColCalls')}</th>
+                    <th className={thClass}>{t('admin.llm.costColCacheHits')}</th>
+                    <th className={thClass}>{t('admin.llm.colTokens')}</th>
+                    <th className={thClass}>{t('admin.llm.costColErrorRate')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {costReport.byAgent.map((row) => (
-                    <tr key={row.agentKey} className="border-b border-neutral-50">
-                      <td className="py-2 pr-3 font-medium text-neutral-700">{row.agentKey}</td>
-                      <td className="py-2 pr-3 text-neutral-600">
+                    <tr key={row.agentKey} className={trClass}>
+                      <td className={`${tdClass} font-medium text-neutral-700`}>{row.agentKey}</td>
+                      <td className={`${tdClass} text-neutral-600`}>
                         {numberFormatter.format(row.realCalls)}
                       </td>
-                      <td className="py-2 pr-3 text-green-700">
+                      <td className={`${tdClass} text-green-700`}>
                         {numberFormatter.format(row.cacheHits)}
                       </td>
-                      <td className="py-2 pr-3 text-neutral-600">
+                      <td className={`${tdClass} text-neutral-600`}>
                         {numberFormatter.format(row.totalTokens)}
                       </td>
                       <td
-                        className={`py-2 pr-3 ${
+                        className={`${tdClass} ${
                           row.realCalls > 0 && row.errorRate > 0.05 ? 'text-red-600' : 'text-neutral-500'
                         }`}
                       >
@@ -308,7 +308,7 @@ export default function AdminLlmPage() {
       </Card>
 
       <Card title={t('admin.llm.logsTitle')}>
-        <div className="mb-4 flex flex-wrap gap-2">
+        <div className="mb-3 flex flex-wrap gap-2">
           <input
             className={`${inputClass} max-w-40`}
             placeholder={t('admin.llm.filterAgentKey')}
@@ -333,40 +333,40 @@ export default function AdminLlmPage() {
         </div>
 
         {!logs ? (
-          <Loading />
+          <Skeleton rows={6} />
+        ) : logs.items.length === 0 ? (
+          <EmptyState>{t('admin.llm.noLogs')}</EmptyState>
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full">
                 <thead>
-                  <tr className="border-b border-neutral-100 text-left text-xs text-neutral-400">
-                    <th className="py-2 pr-3">{t('admin.llm.colTime')}</th>
-                    <th className="py-2 pr-3">{t('admin.llm.colAgent')}</th>
-                    <th className="py-2 pr-3">{t('admin.llm.colCache')}</th>
-                    <th className="py-2 pr-3">{t('admin.llm.colLatency')}</th>
-                    <th className="py-2 pr-3">{t('admin.llm.colTokens')}</th>
-                    <th className="py-2 pr-3">{t('admin.llm.colStatus')}</th>
+                  <tr className="border-b border-neutral-100">
+                    <th className={thClass}>{t('admin.llm.colTime')}</th>
+                    <th className={thClass}>{t('admin.llm.colAgent')}</th>
+                    <th className={thClass}>{t('admin.llm.colCache')}</th>
+                    <th className={thClass}>{t('admin.llm.colLatency')}</th>
+                    <th className={thClass}>{t('admin.llm.colTokens')}</th>
+                    <th className={thClass}>{t('admin.llm.colStatus')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {logs.items.map((log) => (
-                    <tr key={log.id} className="border-b border-neutral-50">
-                      <td className="py-2 pr-3 text-xs text-neutral-500">{dateFormatter.format(new Date(log.createdAt))}</td>
-                      <td className="py-2 pr-3 font-medium text-neutral-700">{log.agentKey}</td>
-                      <td className="py-2 pr-3">
+                    <tr key={log.id} className={trClass}>
+                      <td className={`${tdClass} text-xs text-neutral-500`}>{dateFormatter.format(new Date(log.createdAt))}</td>
+                      <td className={`${tdClass} font-medium text-neutral-700`}>{log.agentKey}</td>
+                      <td className={tdClass}>
                         {log.cacheHit ? (
-                          <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs text-green-700">
-                            {t('admin.llm.cacheHit')}
-                          </span>
+                          <DotBadge tone="green">{t('admin.llm.cacheHit')}</DotBadge>
                         ) : (
                           <span className="text-xs text-neutral-400">{t('admin.llm.realCall')}</span>
                         )}
                       </td>
-                      <td className="py-2 pr-3 text-neutral-600">{log.latencyMs} ms</td>
-                      <td className="py-2 pr-3 text-xs text-neutral-500">
+                      <td className={`${tdClass} text-neutral-600`}>{log.latencyMs} ms</td>
+                      <td className={`${tdClass} text-xs text-neutral-500`}>
                         {log.promptTokens} / {log.completionTokens}
                       </td>
-                      <td className="py-2 pr-3">
+                      <td className={tdClass}>
                         <span className={`text-xs ${log.status === 'SUCCESS' ? 'text-green-600' : 'text-red-600'}`}>
                           {log.status}
                         </span>
@@ -376,16 +376,16 @@ export default function AdminLlmPage() {
                 </tbody>
               </table>
             </div>
-            <div className="mt-4 flex items-center justify-between text-sm text-neutral-500">
+            <div className="mt-3 flex items-center justify-between text-[13px] text-neutral-500">
               <span>{t('admin.llm.totalCalls', { count: logs.total })}</span>
-              <div className="flex gap-2">
-                <button type="button" className={secondaryButtonClass} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+              <div className="flex items-center gap-2">
+                <button type="button" className={secondaryButtonSmClass} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
                   {t('admin.common.prevPage')}
                 </button>
-                <span className="px-2 py-2">{t('admin.common.pageIndicator', { page, total: totalPages })}</span>
+                <span>{t('admin.common.pageIndicator', { page, total: totalPages })}</span>
                 <button
                   type="button"
-                  className={secondaryButtonClass}
+                  className={secondaryButtonSmClass}
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
                 >

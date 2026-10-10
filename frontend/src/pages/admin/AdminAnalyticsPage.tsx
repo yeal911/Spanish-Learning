@@ -9,7 +9,19 @@ import {
   type JobStatus,
   type RiskFlag,
 } from '../../lib/admin';
-import { Card, ErrorBanner, Loading, SuccessNotice, secondaryButtonClass } from './ui';
+import {
+  Card,
+  EmptyState,
+  ErrorBanner,
+  PageHeader,
+  Skeleton,
+  StatCard,
+  SuccessNotice,
+  secondaryButtonSmClass,
+  tdClass,
+  thClass,
+  trClass,
+} from './ui';
 
 /**
  * 学习分析页（§6.4 / §8 /admin/analytics）：
@@ -93,8 +105,11 @@ export default function AdminAnalyticsPage() {
   if (!overview || !jobs) {
     return (
       <>
+        <PageHeader sticky title={t('admin.nav.analytics')} description={t('admin.analytics.description')} />
         {error !== null && <ErrorBanner error={error} />}
-        <Loading />
+        <Card>
+          <Skeleton rows={6} />
+        </Card>
       </>
     );
   }
@@ -103,6 +118,8 @@ export default function AdminAnalyticsPage() {
 
   return (
     <>
+      <PageHeader sticky title={t('admin.nav.analytics')} description={t('admin.analytics.description')} />
+
       {error !== null && <ErrorBanner error={error} />}
       {notice && (
         <div className="mb-3">
@@ -110,8 +127,13 @@ export default function AdminAnalyticsPage() {
         </div>
       )}
 
+      <div className="grid gap-3 sm:grid-cols-2">
+        <StatCard label={t('admin.analytics.statActiveStudents')} value={overview.activeStudents} />
+        <StatCard label={t('admin.analytics.statTotalStudents')} value={overview.totalStudents} />
+      </div>
+
       <Card title={t('admin.analytics.groupTitle')}>
-        <div className="grid gap-6 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1">
             <p className="text-xs uppercase tracking-wide text-neutral-400">
               {t('admin.analytics.levelDistribution')}
@@ -142,17 +164,17 @@ export default function AdminAnalyticsPage() {
           </div>
         </div>
 
-        <div className="mt-6 space-y-1">
+        <div className="mt-4 space-y-1">
           <p className="text-xs uppercase tracking-wide text-neutral-400">
             {t('admin.analytics.scoreTrend')}
           </p>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full">
               <thead>
-                <tr className="border-b border-neutral-100 text-left text-xs text-neutral-400">
-                  <th className="py-2 pr-3">{t('admin.analytics.colDate')}</th>
-                  <th className="py-2 pr-3">{t('admin.analytics.colAvgScore')}</th>
-                  <th className="py-2 pr-3">{t('admin.analytics.colActiveCount')}</th>
+                <tr className="border-b border-neutral-100">
+                  <th className={thClass}>{t('admin.analytics.colDate')}</th>
+                  <th className={thClass}>{t('admin.analytics.colAvgScore')}</th>
+                  <th className={thClass}>{t('admin.analytics.colActiveCount')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -164,14 +186,14 @@ export default function AdminAnalyticsPage() {
                       (d) => d.date === point.date,
                     );
                     return (
-                      <tr key={point.date} className="border-b border-neutral-50">
-                        <td className="py-1.5 pr-3 text-neutral-500">
+                      <tr key={point.date} className={trClass}>
+                        <td className={`${tdClass} text-neutral-500`}>
                           {dateFormatter.format(new Date(point.date))}
                         </td>
-                        <td className="py-1.5 pr-3 font-medium text-neutral-700">
+                        <td className={`${tdClass} font-medium text-neutral-700`}>
                           {point.avgScore === null ? '—' : point.avgScore}
                         </td>
-                        <td className="py-1.5 pr-3 text-neutral-500">{activity?.activeCount ?? 0}</td>
+                        <td className={`${tdClass} text-neutral-500`}>{activity?.activeCount ?? 0}</td>
                       </tr>
                     );
                   })}
@@ -182,13 +204,7 @@ export default function AdminAnalyticsPage() {
       </Card>
 
       <Card title={t('admin.analytics.atRiskTitle')}>
-        <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-neutral-500">
-          <span>
-            {t('admin.analytics.studentCounts', {
-              active: overview.activeStudents,
-              total: overview.totalStudents,
-            })}
-          </span>
+        <div className="mb-3 flex flex-wrap items-center gap-3 text-[13px] text-neutral-500">
           <span>
             {overview.atRisk.lastScanAt
               ? t('admin.analytics.lastScanAt', {
@@ -198,7 +214,7 @@ export default function AdminAnalyticsPage() {
           </span>
         </div>
 
-        <div className="mb-4 flex flex-wrap gap-2">
+        <div className="mb-3 flex flex-wrap gap-2">
           {RISK_FLAGS.map((flag) => (
             <Link
               key={flag}
@@ -211,32 +227,32 @@ export default function AdminAnalyticsPage() {
         </div>
 
         {overview.atRisk.students.length === 0 ? (
-          <p className="text-sm text-neutral-400">{t('admin.analytics.noRiskStudents')}</p>
+          <EmptyState>{t('admin.analytics.noRiskStudents')}</EmptyState>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full">
               <thead>
-                <tr className="border-b border-neutral-100 text-left text-xs text-neutral-400">
-                  <th className="py-2 pr-3">{t('admin.analytics.colStudent')}</th>
-                  <th className="py-2 pr-3">{t('admin.analytics.colLevel')}</th>
-                  <th className="py-2 pr-3">{t('admin.analytics.colLastStudy')}</th>
-                  <th className="py-2 pr-3">{t('admin.analytics.colRiskFlags')}</th>
+                <tr className="border-b border-neutral-100">
+                  <th className={thClass}>{t('admin.analytics.colStudent')}</th>
+                  <th className={thClass}>{t('admin.analytics.colLevel')}</th>
+                  <th className={thClass}>{t('admin.analytics.colLastStudy')}</th>
+                  <th className={thClass}>{t('admin.analytics.colRiskFlags')}</th>
                 </tr>
               </thead>
               <tbody>
                 {overview.atRisk.students.map((s) => (
-                  <tr key={s.id} className="border-b border-neutral-50">
-                    <td className="py-2 pr-3">
+                  <tr key={s.id} className={trClass}>
+                    <td className={tdClass}>
                       <span className="font-medium text-neutral-700">{s.username}</span>
                       <span className="ml-2 text-xs text-neutral-400">{s.email}</span>
                     </td>
-                    <td className="py-2 pr-3 text-neutral-600">{s.currentLevel}</td>
-                    <td className="py-2 pr-3 text-xs text-neutral-500">
+                    <td className={`${tdClass} text-neutral-600`}>{s.currentLevel}</td>
+                    <td className={`${tdClass} text-xs text-neutral-500`}>
                       {s.lastStudyAt
                         ? dateTimeFormatter.format(new Date(s.lastStudyAt))
                         : t('admin.students.neverStudied')}
                     </td>
-                    <td className="py-2 pr-3">
+                    <td className={tdClass}>
                       <div className="flex flex-wrap gap-1.5">
                         {s.riskFlags.map((flag) => (
                           <span
@@ -259,7 +275,7 @@ export default function AdminAnalyticsPage() {
       <Card title={t('admin.analytics.jobsTitle')}>
         <ul className="divide-y divide-neutral-100">
           {jobs.map((job) => (
-            <li key={job.jobKey} className="flex items-center gap-3 py-3">
+            <li key={job.jobKey} className="flex items-center gap-3 py-2 hover:bg-neutral-50">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-neutral-800">
                   {t(`admin.analytics.job.${job.jobKey}`)}
@@ -277,7 +293,7 @@ export default function AdminAnalyticsPage() {
               </div>
               <button
                 type="button"
-                className={secondaryButtonClass}
+                className={secondaryButtonSmClass}
                 onClick={() => handleRunJob(job.jobKey)}
                 disabled={busyJob !== null}
               >

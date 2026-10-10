@@ -150,7 +150,8 @@
       "deleted": "Tema eliminado",
       "empty": "Aún no hay temas; crea uno con el botón de arriba.",
       "moveUp": "Subir",
-      "moveDown": "Bajar"
+      "moveDown": "Bajar",
+      "description": "Lista de temas con reordenación e importación/exportación JSON; el formulario se despliega abajo."
     },
     "vocab": {
       "title": "Vocabulario",
@@ -178,7 +179,8 @@
       "export": "Exportar JSON",
       "import": "Importación por lotes",
       "total": "{{count}} entradas en total",
-      "inactive": "inactiva"
+      "inactive": "inactiva",
+      "description": "Busca y consulta entradas con paginación; importación/exportación por lotes."
     },
     "agents": {
       "title": "Configuración de agentes",
@@ -189,7 +191,8 @@
       "version": "Prompt v{{version}}",
       "saved": "Guardado (Prompt v{{version}}, sin cambios)",
       "savedInvalidated": "Guardado y caché de contenido invalidada (Prompt v{{version}})",
-      "hotUpdateNotice": "Guardar un prompt modificado incrementa promptVersion e invalida de inmediato la caché de contenido del agente (§7)."
+      "hotUpdateNotice": "Guardar un prompt modificado incrementa promptVersion e invalida de inmediato la caché de contenido del agente (§7).",
+      "description": "Consulta los 4 agentes y actualiza el system prompt y la temperatura."
     },
     "llm": {
       "providersTitle": "Proveedores LLM",
@@ -231,7 +234,9 @@
       "costColCalls": "Llamadas reales",
       "costColCacheHits": "Aciertos de caché",
       "costColErrorRate": "Tasa de error",
-      "costReportWindow": "Ventana: últimos {{days}} días (criterio cacheHit, §7)"
+      "costReportWindow": "Ventana: últimos {{days}} días (criterio cacheHit, §7)",
+      "description": "Configuración de proveedores, informe de costes y auditoría de llamadas.",
+      "noLogs": "Aún no hay llamadas."
     },
     "students": {
       "title": "Estudiantes",
@@ -276,7 +281,8 @@
         "riskCount": "Marcas de riesgo",
         "trendTitle": "Tendencia de puntuación (14 días)",
         "weakTagsTitle": "Perfil de debilidades"
-      }
+      },
+      "description": "Busca y filtra estudiantes, crea cuentas y abre perfiles e informes de aprendizaje."
     },
     "analytics": {
       "groupTitle": "Métricas del grupo",
@@ -288,7 +294,6 @@
       "colActiveCount": "Estudiantes activos",
       "countUnit": "{{count}}",
       "atRiskTitle": "Alertas de riesgo",
-      "studentCounts": "{{active}} activos / {{total}} estudiantes",
       "lastScanAt": "Último análisis: {{date}}",
       "neverScanned": "Sin análisis",
       "noRiskStudents": "No hay estudiantes en riesgo.",
@@ -305,7 +310,10 @@
       "jobNeverRun": "Nunca ejecutada",
       "jobRunNow": "Ejecutar ahora",
       "jobRunDone": "Tarea {{jobKey}} terminada ({{count}} estudiantes)",
-      "jobsNotice": "El análisis de riesgo se ejecuta a las 06:00 UTC y el resumen de dominio a las 06:30 UTC cada día; también pueden ejecutarse manualmente aquí."
+      "jobsNotice": "El análisis de riesgo se ejecuta a las 06:00 UTC y el resumen de dominio a las 06:30 UTC cada día; también pueden ejecutarse manualmente aquí.",
+      "description": "Métricas del grupo, alertas de riesgo y estado de tareas programadas.",
+      "statActiveStudents": "Estudiantes activos",
+      "statTotalStudents": "Estudiantes totales"
     },
     "errorTags": {
       "title": "Mantenimiento de etiquetas de error",
@@ -327,7 +335,8 @@
         "zh-CN": "Etiqueta en chino",
         "en": "Etiqueta en inglés",
         "es": "Etiqueta en español"
-      }
+      },
+      "description": "Activa/desactiva etiquetas y mantén sus nombres localizados."
     }
   },
   "errorTag": {

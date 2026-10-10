@@ -11,7 +11,19 @@ import {
   type AdminTopic,
 } from '../../lib/admin';
 import { ApiError } from '../../lib/api';
-import { Card, ErrorBanner, Loading, SuccessNotice, dangerButtonClass, inputClass, primaryButtonClass, secondaryButtonClass } from './ui';
+import {
+  Card,
+  DotBadge,
+  EmptyState,
+  ErrorBanner,
+  PageHeader,
+  Skeleton,
+  SuccessNotice,
+  dangerButtonSmClass,
+  inputClass,
+  primaryButtonClass,
+  secondaryButtonSmClass,
+} from './ui';
 
 /**
  * 大纲配置页（§8 /admin/curriculum）：
@@ -54,6 +66,7 @@ export default function AdminCurriculumPage() {
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState<AdminTopic | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<TopicForm>(emptyForm);
   const [busy, setBusy] = useState(false);
 
@@ -74,10 +87,12 @@ export default function AdminCurriculumPage() {
   function startCreate() {
     setEditing(null);
     setForm({ ...emptyForm, sortOrder: (topics?.length ?? 0) + 1 });
+    setFormOpen(true);
   }
 
   function startEdit(topic: AdminTopic) {
     setEditing(topic);
+    setFormOpen(true);
     setForm({
       level: topic.level,
       sortOrder: topic.sortOrder,
@@ -102,6 +117,7 @@ export default function AdminCurriculumPage() {
       }
       setEditing(null);
       setForm(emptyForm);
+      setFormOpen(false);
       await reload();
     } catch (err) {
       setError(err);
@@ -177,14 +193,16 @@ export default function AdminCurriculumPage() {
 
   return (
     <>
-      <Card
+      <PageHeader
+        sticky
         title={t('admin.curriculum.title')}
+        description={t('admin.curriculum.description')}
         actions={
-          <div className="flex gap-2">
-            <button type="button" className={secondaryButtonClass} onClick={handleExport}>
+          <>
+            <button type="button" className={secondaryButtonSmClass} onClick={handleExport}>
               {t('admin.curriculum.export')}
             </button>
-            <label className={secondaryButtonClass}>
+            <label className={secondaryButtonSmClass}>
               {t('admin.curriculum.import')}
               <input
                 type="file"
@@ -200,24 +218,26 @@ export default function AdminCurriculumPage() {
             <button type="button" className={primaryButtonClass} onClick={startCreate}>
               {t('admin.curriculum.create')}
             </button>
-          </div>
+          </>
         }
-      >
-        {error !== null && <ErrorBanner error={error} />}
-        {notice && <div className="mb-3"><SuccessNotice message={notice} /></div>}
+      />
 
+      {error !== null && <ErrorBanner error={error} />}
+      {notice && <div className="mb-3"><SuccessNotice message={notice} /></div>}
+
+      <Card>
         {!topics ? (
-          <Loading />
+          <Skeleton rows={5} />
         ) : topics.length === 0 ? (
-          <p className="text-sm text-neutral-400">{t('admin.curriculum.empty')}</p>
+          <EmptyState>{t('admin.curriculum.empty')}</EmptyState>
         ) : (
-          <ul className="divide-y divide-neutral-100">
+          <ul className="max-h-[60vh] divide-y divide-neutral-100 overflow-y-auto">
             {topics.map((topic, i) => (
-              <li key={topic.id} className="flex items-center gap-3 py-3">
+              <li key={topic.id} className="flex items-center gap-3 py-2 hover:bg-neutral-50">
                 <div className="flex flex-col">
                   <button
                     type="button"
-                    className="px-1 text-xs text-neutral-400 hover:text-brand-600 disabled:opacity-30"
+                    className="px-1 text-xs leading-4 text-neutral-400 hover:text-brand-600 disabled:opacity-30"
                     onClick={() => handleMove(i, -1)}
                     disabled={busy || i === 0}
                     aria-label={t('admin.curriculum.moveUp')}
@@ -226,7 +246,7 @@ export default function AdminCurriculumPage() {
                   </button>
                   <button
                     type="button"
-                    className="px-1 text-xs text-neutral-400 hover:text-brand-600 disabled:opacity-30"
+                    className="px-1 text-xs leading-4 text-neutral-400 hover:text-brand-600 disabled:opacity-30"
                     onClick={() => handleMove(i, 1)}
                     disabled={busy || i === topics.length - 1}
                     aria-label={t('admin.curriculum.moveDown')}
@@ -235,8 +255,8 @@ export default function AdminCurriculumPage() {
                   </button>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-neutral-800">
-                    <span className="mr-2 rounded bg-brand-50 px-1.5 py-0.5 text-xs text-brand-700">{topic.level}</span>
+                  <p className="flex items-center gap-2 truncate text-sm font-medium text-neutral-800">
+                    <DotBadge tone="brand">{topic.level}</DotBadge>
                     {topic.title}
                   </p>
                   <p className="truncate text-xs text-neutral-400">
@@ -246,10 +266,10 @@ export default function AdminCurriculumPage() {
                       ` · ${t('admin.curriculum.vocabCount', { count: topic.vocabEntryIds.length })}`}
                   </p>
                 </div>
-                <button type="button" className={secondaryButtonClass} onClick={() => startEdit(topic)}>
+                <button type="button" className={secondaryButtonSmClass} onClick={() => startEdit(topic)}>
                   {t('admin.common.edit')}
                 </button>
-                <button type="button" className={dangerButtonClass} onClick={() => handleDelete(topic)} disabled={busy}>
+                <button type="button" className={dangerButtonSmClass} onClick={() => handleDelete(topic)} disabled={busy}>
                   {t('admin.common.delete')}
                 </button>
               </li>
@@ -258,9 +278,9 @@ export default function AdminCurriculumPage() {
         )}
       </Card>
 
-      {(editing || form.title !== '') && (
+      {formOpen && (
         <Card title={editing ? t('admin.curriculum.editTitle') : t('admin.curriculum.createTitle')}>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 md:grid-cols-2">
             <label className="space-y-1">
               <span className="text-xs text-neutral-500">{t('admin.curriculum.level')}</span>
               <select
@@ -283,7 +303,7 @@ export default function AdminCurriculumPage() {
                 onChange={(e) => setForm({ ...form, sortOrder: Number(e.target.value) })}
               />
             </label>
-            <label className="space-y-1 sm:col-span-2">
+            <label className="space-y-1 md:col-span-2">
               <span className="text-xs text-neutral-500">{t('admin.curriculum.topicTitle')}</span>
               <input
                 className={inputClass}
@@ -308,7 +328,7 @@ export default function AdminCurriculumPage() {
                 placeholder="VERB_CONJ, GENDER_AGREEMENT"
               />
             </label>
-            <label className="space-y-1 sm:col-span-2">
+            <label className="space-y-1 md:col-span-2">
               <span className="text-xs text-neutral-500">{t('admin.curriculum.vocabEntryIds')}</span>
               <input
                 className={inputClass}
@@ -324,10 +344,11 @@ export default function AdminCurriculumPage() {
             </button>
             <button
               type="button"
-              className={secondaryButtonClass}
+              className={secondaryButtonSmClass}
               onClick={() => {
                 setEditing(null);
                 setForm(emptyForm);
+                setFormOpen(false);
               }}
             >
               {t('common.cancel')}

@@ -150,7 +150,8 @@
       "deleted": "Topic deleted",
       "empty": "No topics yet — create one with the button above.",
       "moveUp": "Move up",
-      "moveDown": "Move down"
+      "moveDown": "Move down",
+      "description": "Topic list with reordering and JSON import/export; the create/edit form expands below."
     },
     "vocab": {
       "title": "Vocabulary",
@@ -178,7 +179,8 @@
       "export": "Export JSON",
       "import": "Batch import",
       "total": "{{count}} entries in total",
-      "inactive": "inactive"
+      "inactive": "inactive",
+      "description": "Search and browse entries with paging; batch import/export supported."
     },
     "agents": {
       "title": "Agent configuration",
@@ -189,7 +191,8 @@
       "version": "Prompt v{{version}}",
       "saved": "Saved (Prompt v{{version}}, no content change)",
       "savedInvalidated": "Saved and content cache invalidated (Prompt v{{version}})",
-      "hotUpdateNotice": "Saving a changed system prompt bumps promptVersion and immediately invalidates this agent's content cache (§7)."
+      "hotUpdateNotice": "Saving a changed system prompt bumps promptVersion and immediately invalidates this agent's content cache (§7).",
+      "description": "Inspect the 4 agents and hot-update system prompts and temperature."
     },
     "llm": {
       "providersTitle": "LLM providers",
@@ -231,7 +234,9 @@
       "costColCalls": "Real calls",
       "costColCacheHits": "Cache hits",
       "costColErrorRate": "Error rate",
-      "costReportWindow": "Window: last {{days}} days (cacheHit basis, §7)"
+      "costReportWindow": "Window: last {{days}} days (cacheHit basis, §7)",
+      "description": "Provider configuration, cost report and call log audit.",
+      "noLogs": "No calls yet."
     },
     "students": {
       "title": "Students",
@@ -276,7 +281,8 @@
         "riskCount": "Risk flags",
         "trendTitle": "Score trend (last 14 days)",
         "weakTagsTitle": "Weakness profile"
-      }
+      },
+      "description": "Search and filter students, create accounts, open learning profiles and reports."
     },
     "analytics": {
       "groupTitle": "Group metrics",
@@ -288,7 +294,6 @@
       "colActiveCount": "Active students",
       "countUnit": "{{count}}",
       "atRiskTitle": "At-risk alerts",
-      "studentCounts": "{{active}} active / {{total}} students",
       "lastScanAt": "Last scan: {{date}}",
       "neverScanned": "Never scanned",
       "noRiskStudents": "No at-risk students.",
@@ -305,7 +310,10 @@
       "jobNeverRun": "Never run",
       "jobRunNow": "Run now",
       "jobRunDone": "Job {{jobKey}} finished ({{count}} students)",
-      "jobsNotice": "at-risk scan runs daily at 06:00 UTC and mastery summary at 06:30 UTC; both can also be triggered manually here."
+      "jobsNotice": "at-risk scan runs daily at 06:00 UTC and mastery summary at 06:30 UTC; both can also be triggered manually here.",
+      "description": "Group metrics, at-risk alerts and scheduled job status.",
+      "statActiveStudents": "Active students",
+      "statTotalStudents": "Total students"
     },
     "errorTags": {
       "title": "Error tag maintenance",
@@ -327,7 +335,8 @@
         "zh-CN": "Chinese label",
         "en": "English label",
         "es": "Spanish label"
-      }
+      },
+      "description": "Enable/disable tags and maintain localized labels."
     }
   },
   "errorTag": {

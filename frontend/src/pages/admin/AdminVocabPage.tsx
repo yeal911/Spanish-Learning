@@ -11,7 +11,19 @@ import {
   type VocabEntryInput,
 } from '../../lib/admin';
 import { ApiError } from '../../lib/api';
-import { Card, ErrorBanner, Loading, SuccessNotice, dangerButtonClass, inputClass, primaryButtonClass, secondaryButtonClass } from './ui';
+import {
+  Card,
+  DotBadge,
+  EmptyState,
+  ErrorBanner,
+  PageHeader,
+  Skeleton,
+  SuccessNotice,
+  dangerButtonSmClass,
+  inputClass,
+  primaryButtonClass,
+  secondaryButtonSmClass,
+} from './ui';
 
 /**
  * 词汇字典页（§8 /admin/vocab）：
@@ -67,6 +79,7 @@ export default function AdminVocabPage() {
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [editing, setEditing] = useState<AdminVocabEntry | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<VocabForm>(emptyForm);
   const [busy, setBusy] = useState(false);
 
@@ -87,10 +100,12 @@ export default function AdminVocabPage() {
   function startCreate() {
     setEditing(null);
     setForm(emptyForm);
+    setFormOpen(true);
   }
 
   function startEdit(entry: AdminVocabEntry) {
     setEditing(entry);
+    setFormOpen(true);
     setForm({
       word: entry.word,
       wordType: entry.wordType,
@@ -116,6 +131,7 @@ export default function AdminVocabPage() {
       }
       setEditing(null);
       setForm(emptyForm);
+      setFormOpen(false);
       await reload();
     } catch (err) {
       setError(err);
@@ -175,14 +191,16 @@ export default function AdminVocabPage() {
 
   return (
     <>
-      <Card
+      <PageHeader
+        sticky
         title={t('admin.vocab.title')}
+        description={t('admin.vocab.description')}
         actions={
-          <div className="flex gap-2">
-            <button type="button" className={secondaryButtonClass} onClick={handleExport}>
+          <>
+            <button type="button" className={secondaryButtonSmClass} onClick={handleExport}>
               {t('admin.vocab.export')}
             </button>
-            <label className={secondaryButtonClass}>
+            <label className={secondaryButtonSmClass}>
               {t('admin.vocab.import')}
               <input
                 type="file"
@@ -198,10 +216,15 @@ export default function AdminVocabPage() {
             <button type="button" className={primaryButtonClass} onClick={startCreate}>
               {t('admin.vocab.create')}
             </button>
-          </div>
+          </>
         }
-      >
-        <div className="mb-4 flex flex-wrap gap-2">
+      />
+
+      {error !== null && <ErrorBanner error={error} />}
+      {notice && <div className="mb-3"><SuccessNotice message={notice} /></div>}
+
+      <Card>
+        <div className="mb-3 flex flex-wrap gap-2">
           <input
             className={`${inputClass} max-w-xs`}
             placeholder={t('admin.vocab.searchPlaceholder')}
@@ -226,55 +249,50 @@ export default function AdminVocabPage() {
           </select>
         </div>
 
-        {error !== null && <ErrorBanner error={error} />}
-        {notice && <div className="mb-3"><SuccessNotice message={notice} /></div>}
-
         {!result ? (
-          <Loading />
+          <Skeleton rows={6} />
+        ) : result.items.length === 0 ? (
+          <EmptyState>{t('common.empty')}</EmptyState>
         ) : (
           <>
             <ul className="divide-y divide-neutral-100">
               {result.items.map((entry) => (
-                <li key={entry.id} className="flex items-center gap-3 py-2.5">
+                <li key={entry.id} className="flex items-center gap-3 py-2 hover:bg-neutral-50">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-neutral-800">
+                    <p className="flex items-center gap-2 truncate text-sm font-medium text-neutral-800">
                       {entry.word}
-                      {!entry.isActive && (
-                        <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-400">
-                          {t('admin.vocab.inactive')}
-                        </span>
-                      )}
+                      {!entry.isActive && <DotBadge>{t('admin.vocab.inactive')}</DotBadge>}
                     </p>
                     <p className="truncate text-xs text-neutral-400">
                       {t(`admin.vocab.type${entry.wordType}`)} · {entry.translationZh} · {entry.translationEn}
                     </p>
                   </div>
-                  <button type="button" className={secondaryButtonClass} onClick={() => startEdit(entry)}>
+                  <button type="button" className={secondaryButtonSmClass} onClick={() => startEdit(entry)}>
                     {t('admin.common.edit')}
                   </button>
-                  <button type="button" className={dangerButtonClass} onClick={() => handleDelete(entry)} disabled={busy}>
+                  <button type="button" className={dangerButtonSmClass} onClick={() => handleDelete(entry)} disabled={busy}>
                     {t('admin.common.delete')}
                   </button>
                 </li>
               ))}
             </ul>
-            <div className="mt-4 flex items-center justify-between text-sm text-neutral-500">
+            <div className="mt-3 flex items-center justify-between text-[13px] text-neutral-500">
               <span>{t('admin.vocab.total', { count: result.total })}</span>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  className={secondaryButtonClass}
+                  className={secondaryButtonSmClass}
                   disabled={page <= 1}
                   onClick={() => setPage((p) => p - 1)}
                 >
                   {t('admin.common.prevPage')}
                 </button>
-                <span className="px-2 py-2">
+                <span>
                   {t('admin.common.pageIndicator', { page, total: totalPages })}
                 </span>
                 <button
                   type="button"
-                  className={secondaryButtonClass}
+                  className={secondaryButtonSmClass}
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
                 >
@@ -286,9 +304,9 @@ export default function AdminVocabPage() {
         )}
       </Card>
 
-      {(editing || form.word !== '') && (
+      {formOpen && (
         <Card title={editing ? t('admin.vocab.editTitle') : t('admin.vocab.createTitle')}>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 md:grid-cols-2">
             <label className="space-y-1">
               <span className="text-xs text-neutral-500">{t('admin.vocab.word')}</span>
               <input
@@ -345,7 +363,7 @@ export default function AdminVocabPage() {
                 onChange={(e) => setForm({ ...form, exampleSentence: e.target.value })}
               />
             </label>
-            <label className="space-y-1 sm:col-span-2">
+            <label className="space-y-1 md:col-span-2">
               <span className="text-xs text-neutral-500">{t('admin.vocab.conjugations')}</span>
               <textarea
                 className={`${inputClass} min-h-24 font-mono text-xs`}
@@ -366,10 +384,11 @@ export default function AdminVocabPage() {
             </button>
             <button
               type="button"
-              className={secondaryButtonClass}
+              className={secondaryButtonSmClass}
               onClick={() => {
                 setEditing(null);
                 setForm(emptyForm);
+                setFormOpen(false);
               }}
             >
               {t('common.cancel')}
