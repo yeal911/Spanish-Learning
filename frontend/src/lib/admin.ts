@@ -175,11 +175,15 @@ export function updateAgent(
 
 // -------------------- LLM 供应商与日志（/admin/llm-*） --------------------
 
+/** 接口协议格式（POLA-69 双格式适配，与后端 LlmProviderConfig.apiFormat 同口径）。 */
+export type LlmApiFormat = 'openai_compatible' | 'anthropic';
+
 export interface LlmProvider {
   id: number;
   provider: string;
   modelName: string;
   baseUrl: string | null;
+  apiFormat: LlmApiFormat;
   isActive: boolean;
   hasApiKey: boolean;
   maskedApiKey: string | null;
@@ -194,6 +198,7 @@ export function createLlmProvider(input: {
   modelName: string;
   apiKey?: string;
   baseUrl?: string;
+  apiFormat?: LlmApiFormat;
   isActive?: boolean;
 }): Promise<LlmProvider> {
   return apiFetch<LlmProvider>('/admin/llm-providers', { method: 'POST', json: input });
@@ -201,7 +206,14 @@ export function createLlmProvider(input: {
 
 export function updateLlmProvider(
   id: number,
-  input: Partial<{ provider: string; modelName: string; apiKey: string; baseUrl: string; isActive: boolean }>,
+  input: Partial<{
+    provider: string;
+    modelName: string;
+    apiKey: string;
+    baseUrl: string;
+    apiFormat: LlmApiFormat;
+    isActive: boolean;
+  }>,
 ): Promise<LlmProvider> {
   return apiFetch<LlmProvider>(`/admin/llm-providers/${id}`, { method: 'PUT', json: input });
 }

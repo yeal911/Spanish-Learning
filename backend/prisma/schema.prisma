@@ -243,6 +243,9 @@ model LlmProviderConfig {
   modelName String // "gpt-4o", "claude-3-5-sonnet", "deepseek-chat"
   apiKey    String? // API Key (后台加密)
   baseUrl   String? // Base URL
+  // 接口协议格式（POLA-69）：显式列而非从 provider 展示名推导（provider 是自由文本，
+  // 且第三方 Anthropic 兼容网关无法靠名称识别）。存量行默认 openai_compatible。
+  apiFormat String        @default("openai_compatible") // "openai_compatible" | "anthropic"
   isActive  Boolean       @default(true)
   agents    AgentConfig[]
 }

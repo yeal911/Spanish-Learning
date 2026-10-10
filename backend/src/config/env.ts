@@ -30,9 +30,16 @@ export const env = {
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean),
-  // LLM 统一封装（OpenAI 兼容 Chat Completions，JSON Mode 结构化输出）
-  llmApiKey: process.env.LLM_API_KEY ?? process.env.OPENAI_API_KEY ?? '',
-  llmBaseUrl: process.env.LLM_BASE_URL ?? 'https://api.openai.com/v1',
+  // LLM 统一封装（POLA-69 双格式：OpenAI 兼容 Chat Completions / Anthropic Messages API）
+  llmApiKey: process.env.LLM_API_KEY ?? process.env.OPENAI_API_KEY ?? process.env.ANTHROPIC_API_KEY ?? '',
+  // 接口协议格式：openai_compatible（默认）| anthropic（Messages API，适配层拼接 /v1/messages）
+  llmApiFormat: (process.env.LLM_API_FORMAT === 'anthropic' ? 'anthropic' : 'openai_compatible') as
+    | 'anthropic'
+    | 'openai_compatible',
+  // anthropic 格式下未显式设置 LLM_BASE_URL 时默认官方端点（不含 /v1，由适配层拼接）
+  llmBaseUrl:
+    process.env.LLM_BASE_URL ??
+    (process.env.LLM_API_FORMAT === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1'),
   llmModel: process.env.LLM_MODEL ?? 'gpt-4o-mini',
   llmTimeoutMs: Number(process.env.LLM_TIMEOUT_MS ?? 30_000),
   // 无任何可用供应商时是否启用离线确定性回退（开发/测试环境走通闭环用）

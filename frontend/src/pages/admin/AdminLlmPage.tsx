@@ -6,6 +6,7 @@ import {
   fetchLlmLogs,
   fetchLlmProviders,
   updateLlmProvider,
+  type LlmApiFormat,
   type LlmCostReport,
   type LlmLogEntry,
   type LlmProvider,
@@ -45,8 +46,14 @@ export default function AdminLlmPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // 供应商新建表单
-  const [form, setForm] = useState({ provider: '', modelName: '', apiKey: '', baseUrl: '' });
+  // 供应商新建表单（apiFormat：POLA-69 双格式，缺省 OpenAI 兼容）
+  const [form, setForm] = useState<{
+    provider: string;
+    modelName: string;
+    apiKey: string;
+    baseUrl: string;
+    apiFormat: LlmApiFormat;
+  }>({ provider: '', modelName: '', apiKey: '', baseUrl: '', apiFormat: 'openai_compatible' });
 
   // 日志过滤
   const [agentKey, setAgentKey] = useState('');
@@ -111,9 +118,10 @@ export default function AdminLlmPage() {
         modelName: form.modelName.trim(),
         apiKey: form.apiKey || undefined,
         baseUrl: form.baseUrl || undefined,
+        apiFormat: form.apiFormat,
       });
       setNotice(t('admin.llm.providerCreated'));
-      setForm({ provider: '', modelName: '', apiKey: '', baseUrl: '' });
+      setForm({ provider: '', modelName: '', apiKey: '', baseUrl: '', apiFormat: 'openai_compatible' });
       await reloadProviders();
     } catch (err) {
       setError(err);
@@ -161,6 +169,13 @@ export default function AdminLlmPage() {
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 truncate text-sm font-medium text-neutral-800">
                     {p.provider} · {p.modelName}
+                    <DotBadge>
+                      {t(
+                        p.apiFormat === 'anthropic'
+                          ? 'admin.llm.apiFormatAnthropic'
+                          : 'admin.llm.apiFormatOpenai',
+                      )}
+                    </DotBadge>
                     {!p.isActive && <DotBadge>{t('admin.llm.inactive')}</DotBadge>}
                   </p>
                   <p className="truncate text-xs text-neutral-400">
@@ -197,10 +212,23 @@ export default function AdminLlmPage() {
             value={form.apiKey}
             onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
           />
+          <select
+            className={inputClass}
+            aria-label={t('admin.llm.apiFormat')}
+            value={form.apiFormat}
+            onChange={(e) => setForm({ ...form, apiFormat: e.target.value as LlmApiFormat })}
+          >
+            <option value="openai_compatible">{t('admin.llm.apiFormatOpenai')}</option>
+            <option value="anthropic">{t('admin.llm.apiFormatAnthropic')}</option>
+          </select>
           <div className="flex gap-2">
             <input
               className={inputClass}
-              placeholder={t('admin.llm.baseUrl')}
+              placeholder={
+                form.apiFormat === 'anthropic'
+                  ? t('admin.llm.baseUrlPlaceholderAnthropic')
+                  : t('admin.llm.baseUrl')
+              }
               value={form.baseUrl}
               onChange={(e) => setForm({ ...form, baseUrl: e.target.value })}
             />

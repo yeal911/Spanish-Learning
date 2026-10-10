@@ -345,6 +345,53 @@ test('llm-providers：供应商 CRUD，API Key 脱敏返回', async () => {
   assert.equal(notFound.statusCode, 400);
 });
 
+test('llm-providers：apiFormat 双格式（POLA-69）——校验、透传与缺省不覆盖', async () => {
+  // 非法 apiFormat → VALIDATION_INVALID_PARAM（400）
+  const bad = await inject('POST', '/api/v1/admin/llm-providers', {
+    provider: 'Weird',
+    modelName: 'm',
+    apiFormat: 'grpc',
+  });
+  assert.equal(bad.statusCode, 400);
+  assert.equal(bad.json().error.code, 'VALIDATION_INVALID_PARAM');
+
+  // 创建 anthropic 格式供应商 → providerView 返回 apiFormat
+  const created = await inject('POST', '/api/v1/admin/llm-providers', {
+    provider: 'Anthropic',
+    modelName: 'claude-3-5-sonnet',
+    apiKey: 'sk-ant-test-1234567890',
+    apiFormat: 'anthropic',
+  });
+  assert.equal(created.statusCode, 200);
+  assert.equal(created.json().apiFormat, 'anthropic');
+
+  // 不传 apiFormat 创建 → 缺省 openai_compatible（与 DB 列默认一致）
+  const openaiCreated = await inject('POST', '/api/v1/admin/llm-providers', {
+    provider: 'OpenAI',
+    modelName: 'gpt-4o-mini',
+  });
+  assert.equal(openaiCreated.statusCode, 200);
+  assert.equal(openaiCreated.json().apiFormat, 'openai_compatible');
+
+  // PUT 缺省不覆盖既有 apiFormat；显式传值则更新
+  const kept = await inject('PUT', `/api/v1/admin/llm-providers/${created.json().id}`, {
+    modelName: 'claude-3-7-sonnet',
+  });
+  assert.equal(kept.statusCode, 200);
+  assert.equal(kept.json().apiFormat, 'anthropic');
+  assert.equal(kept.json().modelName, 'claude-3-7-sonnet');
+
+  const switched = await inject('PUT', `/api/v1/admin/llm-providers/${openaiCreated.json().id}`, {
+    apiFormat: 'anthropic',
+  });
+  assert.equal(switched.statusCode, 200);
+  assert.equal(switched.json().apiFormat, 'anthropic');
+
+  // 收尾停用，避免遗留"可用供应商"影响后续用例的离线回退口径
+  await inject('PUT', `/api/v1/admin/llm-providers/${created.json().id}`, { isActive: false });
+  await inject('PUT', `/api/v1/admin/llm-providers/${openaiCreated.json().id}`, { isActive: false });
+});
+
 test('llm-logs：分页 + agentKey / cacheHit 过滤（审计含 cacheHit 口径）', async () => {
   // 造三条日志：真实调用 × 2 + 缓存命中 × 1
   await prisma.llmCallLog.createMany({

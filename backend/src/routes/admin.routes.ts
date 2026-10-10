@@ -79,6 +79,8 @@ const llmProviderSchema = z.object({
   modelName: z.string().min(1),
   apiKey: z.string().optional(),
   baseUrl: z.string().optional(),
+  // 接口协议格式（POLA-69 双格式适配）：缺省 openai_compatible（与 DB 列默认一致）
+  apiFormat: z.enum(['openai_compatible', 'anthropic']).optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -215,6 +217,7 @@ function providerView(p: {
   modelName: string;
   apiKey: string | null;
   baseUrl: string | null;
+  apiFormat: string;
   isActive: boolean;
 }) {
   return {
@@ -222,6 +225,7 @@ function providerView(p: {
     provider: p.provider,
     modelName: p.modelName,
     baseUrl: p.baseUrl,
+    apiFormat: p.apiFormat,
     isActive: p.isActive,
     hasApiKey: Boolean(p.apiKey),
     maskedApiKey: p.apiKey ? `${p.apiKey.slice(0, 4)}****${p.apiKey.slice(-4)}` : null,
@@ -737,6 +741,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         modelName: input.modelName,
         apiKey: input.apiKey ?? null,
         baseUrl: input.baseUrl ?? null,
+        apiFormat: input.apiFormat ?? 'openai_compatible',
         isActive: input.isActive ?? true,
       },
     });
@@ -761,6 +766,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           // apiKey 缺省/空串时不覆盖既有 Key（避免误清空）
           ...(input.apiKey ? { apiKey: input.apiKey } : {}),
           ...(input.baseUrl !== undefined ? { baseUrl: input.baseUrl ?? null } : {}),
+          // apiFormat 缺省不覆盖（与 baseUrl 同模式）
+          ...(input.apiFormat !== undefined ? { apiFormat: input.apiFormat } : {}),
           ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
         },
       });
