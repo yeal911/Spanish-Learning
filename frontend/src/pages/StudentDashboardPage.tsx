@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../lib/api';
+import { EmptyState, Skeleton, StatCard } from '../components/ui';
 import {
   fetchDashboard,
   fetchReviewForecast,
@@ -14,22 +15,13 @@ import {
 } from '../lib/student';
 
 /**
- * 学生端 Dashboard v2（§6.3 / §9.3）：
+ * 学生端 Dashboard v2（§6.3 / §9.3，POLA-60-5 视觉升级）：
  * streak、近 14 天趋势、Top 弱点标签、复习预报、级别里程碑进度条。
- * 文案全部走 i18n 键；日期/百分比格式化用 Intl API。
+ * 指标用 StatCard 横排；空态 / 加载态用 EmptyState / 行内 skeleton；文案全部走 i18n 键。
  */
 
 const primaryButtonClass =
-  'rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700';
-
-function StatCard({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="rounded-xl border border-neutral-200 bg-white p-4">
-      <p className="text-xs text-neutral-400">{label}</p>
-      <p className="mt-1 text-2xl font-bold text-neutral-800">{value}</p>
-    </div>
-  );
-}
+  'inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-soft transition-all duration-200 ease-out-fast hover:bg-brand-700 hover:shadow-glow';
 
 /** 近 14 天趋势：每日得分柱状图（未学习日灰色矮柱）。 */
 function TrendChart({ series }: { series: TrendPoint[] }) {
@@ -40,7 +32,7 @@ function TrendChart({ series }: { series: TrendPoint[] }) {
   );
 
   return (
-    <div className="rounded-xl border border-neutral-200 bg-white p-4">
+    <div className="rounded-2xl bg-white p-4 shadow-soft">
       <h3 className="text-sm font-semibold text-neutral-600">{t('student.dashboard.trendTitle')}</h3>
       <div className="mt-3 flex h-32 items-end gap-1">
         {series.map((point) => {
@@ -48,7 +40,7 @@ function TrendChart({ series }: { series: TrendPoint[] }) {
           return (
             <div key={point.date} className="flex flex-1 flex-col items-center gap-1" title={dateFormatter.format(new Date(point.date))}>
               <div
-                className={`w-full rounded-t ${point.studied ? 'bg-brand-500' : 'bg-neutral-100'}`}
+                className={`w-full rounded-t transition-colors duration-200 ${point.studied ? 'bg-brand-500' : 'bg-neutral-100'}`}
                 style={{ height: `${height}%` }}
               />
             </div>
@@ -69,7 +61,7 @@ function MilestoneBar({ dashboard }: { dashboard: Dashboard }) {
   const total = Math.max(dashboard.totalTopics, 1);
   const percent = Math.round((dashboard.completedTopics / total) * 100);
   return (
-    <div className="rounded-xl border border-neutral-200 bg-white p-4">
+    <div className="rounded-2xl bg-white p-4 shadow-soft">
       <div className="flex items-baseline justify-between">
         <h3 className="text-sm font-semibold text-neutral-600">{t('student.dashboard.milestoneTitle')}</h3>
         <p className="text-xs text-neutral-400">
@@ -79,7 +71,10 @@ function MilestoneBar({ dashboard }: { dashboard: Dashboard }) {
         </p>
       </div>
       <div className="mt-3 h-3 overflow-hidden rounded-full bg-neutral-100">
-        <div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: `${percent}%` }} />
+        <div
+          className="h-full rounded-full bg-gradient-to-r from-brand-400 to-brand-500 transition-all duration-300 ease-out-fast"
+          style={{ width: `${percent}%` }}
+        />
       </div>
       <p className="mt-2 text-xs text-neutral-500">
         {t('student.dashboard.milestoneProgress', {
@@ -100,10 +95,12 @@ function WeakTagsCard({ weakTags }: { weakTags: WeakPointTag[] }) {
   );
 
   return (
-    <div className="rounded-xl border border-neutral-200 bg-white p-4">
+    <div className="rounded-2xl bg-white p-4 shadow-soft">
       <h3 className="text-sm font-semibold text-neutral-600">{t('student.dashboard.weakTagsTitle')}</h3>
       {weakTags.length === 0 ? (
-        <p className="mt-2 text-sm text-neutral-400">{t('student.dashboard.noWeakTags')}</p>
+        <div className="mt-3">
+          <EmptyState>{t('student.dashboard.noWeakTags')}</EmptyState>
+        </div>
       ) : (
         <ul className="mt-3 space-y-3">
           {weakTags.map((tag) => (
@@ -139,7 +136,7 @@ function ForecastCard({ forecast }: { forecast: ReviewForecastDay[] }) {
   const max = Math.max(...forecast.map((d) => d.dueCount), 1);
 
   return (
-    <div className="rounded-xl border border-neutral-200 bg-white p-4">
+    <div className="rounded-2xl bg-white p-4 shadow-soft">
       <h3 className="text-sm font-semibold text-neutral-600">{t('student.dashboard.forecastTitle')}</h3>
       <ul className="mt-3 space-y-1.5">
         {forecast.map((day, i) => (
@@ -149,7 +146,7 @@ function ForecastCard({ forecast }: { forecast: ReviewForecastDay[] }) {
             </span>
             <div className="h-2 flex-1 overflow-hidden rounded-full bg-neutral-100">
               <div
-                className={`h-full rounded-full ${i === 0 ? 'bg-amber-500' : 'bg-brand-400'}`}
+                className={`h-full rounded-full transition-all duration-300 ease-out-fast ${i === 0 ? 'bg-amber-500' : 'bg-brand-400'}`}
                 style={{ width: `${Math.round((day.dueCount / max) * 100)}%` }}
               />
             </div>
@@ -187,8 +184,8 @@ export default function StudentDashboardPage() {
 
   if (errorKey) {
     return (
-      <div className="mt-12 rounded-2xl bg-white p-8 shadow-sm">
-        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+      <div className="mt-8">
+        <p className="animate-scale-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
           {t(`error.${errorKey}`, { defaultValue: t('error.UNKNOWN') })}
         </p>
       </div>
@@ -197,38 +194,53 @@ export default function StudentDashboardPage() {
 
   if (!dashboard) {
     return (
-      <div className="mt-12 rounded-2xl bg-white p-8 text-center text-sm text-neutral-400 shadow-sm">
-        {t('common.loading')}
+      <div className="mt-8 space-y-5">
+        <div className="flex items-center justify-between">
+          <div className="h-7 w-40 animate-pulse rounded-lg bg-neutral-200/70" />
+          <div className="h-10 w-32 animate-pulse rounded-lg bg-neutral-200/70" />
+        </div>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="h-[76px] animate-pulse rounded-2xl bg-neutral-100" />
+          ))}
+        </div>
+        <div className="rounded-2xl bg-white p-4 shadow-soft">
+          <Skeleton rows={4} />
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="mt-8 space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="mt-8 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-lg font-bold text-neutral-800">{t('student.dashboard.title')}</h1>
         <Link to="/daily" className={primaryButtonClass}>
           {t('student.home.startDaily')}
         </Link>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid animate-fade-in-up grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard label={t('student.dashboard.streak')} value={t('student.dashboard.streakDays', { days: dashboard.streakDays })} />
         <StatCard label={t('student.dashboard.dueReview')} value={dashboard.dueReviewCount} />
         <StatCard label={t('student.dashboard.vocabCount')} value={dashboard.vocabCount} />
         <StatCard label={t('student.dashboard.currentLevel')} value={dashboard.currentLevel} />
       </div>
 
-      <MilestoneBar dashboard={dashboard} />
+      <div className="animate-fade-in-up [animation-delay:75ms]">
+        <MilestoneBar dashboard={dashboard} />
+      </div>
 
-      {trend.length > 0 && <TrendChart series={trend} />}
+      <div className="animate-fade-in-up [animation-delay:150ms]">
+        {trend.length > 0 ? <TrendChart series={trend} /> : <EmptyState />}
+      </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="animate-fade-in-up grid gap-4 sm:grid-cols-2 [animation-delay:225ms]">
         <WeakTagsCard weakTags={weakTags} />
         {forecast.length > 0 && <ForecastCard forecast={forecast} />}
       </div>
 
-      <div className="rounded-xl border border-neutral-200 bg-white p-4">
+      <div className="animate-fade-in-up rounded-2xl bg-white p-4 shadow-soft [animation-delay:300ms]">
         <h3 className="text-sm font-semibold text-neutral-600">{t('student.dailyTask.skillTitle')}</h3>
         <ul className="mt-3 space-y-1.5">
           {dashboard.skillMastery.map((s) => (

@@ -30,9 +30,12 @@
     "welcome": "你好，{{name}}",
     "roleAdmin": "管理员",
     "roleStudent": "学生",
-    "level": "当前级别：{{level}}",
+    "levelBadge": "Lv.{{level}}",
     "tokenCheck": "鉴权状态：Token 有效",
-    "adminOverview": "平台概览：{{students}} 名学生 · {{topics}} 个 Topic · {{vocabEntries}} 个词条 · {{errorTags}} 个错误标签"
+    "overviewStudents": "学生",
+    "overviewTopics": "Topic",
+    "overviewVocab": "词条",
+    "overviewErrorTags": "错误标签"
   },
   "nav": {
     "home": "首页",
@@ -43,7 +46,9 @@
   "student": {
     "home": {
       "startDaily": "开始今日学习",
-      "openDashboard": "学习数据面板"
+      "startDailyDesc": "四阶段学习流：输入、温故、情景输出与 AI 批改",
+      "openDashboard": "学习数据面板",
+      "openDashboardDesc": "连续学习天数、得分趋势、弱点画像与复习预报"
     },
     "dailyTask": {
       "title": "今日学习",
@@ -357,7 +362,9 @@
     "oldPassword": "当前密码",
     "newPassword": "新密码（至少 8 位）",
     "submit": "确认修改",
-    "success": "密码修改成功"
+    "success": "密码修改成功",
+    "expand": "展开",
+    "collapse": "收起"
   },
   "error": {
     "AUTH_INVALID_TOKEN": "登录状态无效或已过期，请重新登录",

@@ -2,7 +2,12 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../lib/api';
 
-/** 管理端共享 UI 原语（样式与错误渲染口径统一）。 */
+/**
+ * 管理端共享 UI 原语（样式与错误渲染口径统一）。
+ * 通用原语（Loading / Skeleton / StatCard / EmptyState）已上移到 components/ui，
+ * 这里 re-export 保持管理端页面 import 路径不变。
+ */
+export { Loading, Skeleton, StatCard, EmptyState } from '../../components/ui';
 
 export const inputClass =
   'h-9 w-full rounded-lg border border-neutral-200 px-3 py-1.5 text-sm outline-none transition-colors ease-out-fast focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
@@ -49,27 +54,6 @@ export function Button({
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize }) {
   return <button type={type} className={`${buttonClass(variant, size)} ${className ?? ''}`} {...rest} />;
-}
-
-export function Loading() {
-  const { t } = useTranslation();
-  return (
-    <div className="animate-fade-in-up rounded-2xl bg-white p-8 text-center text-sm text-neutral-400 shadow-soft">
-      {t('common.loading')}
-    </div>
-  );
-}
-
-/** 行内加载骨架：替代整页大卡片，加载时布局不跳动。 */
-export function Skeleton({ rows = 3, className }: { rows?: number; className?: string }) {
-  const widths = ['w-full', 'w-11/12', 'w-4/5', 'w-2/3'];
-  return (
-    <div className={`space-y-2.5 ${className ?? ''}`} aria-busy="true">
-      {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className={`h-9 animate-pulse rounded-lg bg-neutral-100 ${widths[i % widths.length]}`} />
-      ))}
-    </div>
-  );
 }
 
 type BadgeTone = 'neutral' | 'brand' | 'green' | 'red' | 'amber';
@@ -153,28 +137,6 @@ export function PageHeader({
         {description && <p className="mt-0.5 text-sm text-neutral-500">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
-    </div>
-  );
-}
-
-/** 紧凑数据卡：label / value / hint。 */
-export function StatCard({ label, value, hint }: { label: ReactNode; value: ReactNode; hint?: ReactNode }) {
-  return (
-    <div className="rounded-2xl bg-white p-4 shadow-soft">
-      <p className="text-xs font-medium text-neutral-500">{label}</p>
-      <p className="mt-1 text-xl font-bold text-neutral-800">{value}</p>
-      {hint && <p className="mt-0.5 text-xs text-neutral-400">{hint}</p>}
-    </div>
-  );
-}
-
-/** 空态：图标槽 + 文案（缺省走 i18n common.empty）。 */
-export function EmptyState({ icon, children }: { icon?: ReactNode; children?: ReactNode }) {
-  const { t } = useTranslation();
-  return (
-    <div className="animate-fade-in-up flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-neutral-200 bg-white/60 px-6 py-10 text-center">
-      {icon && <div className="text-neutral-300">{icon}</div>}
-      <p className="text-sm text-neutral-400">{children ?? t('common.empty')}</p>
     </div>
   );
 }

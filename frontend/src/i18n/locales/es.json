@@ -30,9 +30,12 @@
     "welcome": "Hola, {{name}}",
     "roleAdmin": "Administrador",
     "roleStudent": "Estudiante",
-    "level": "Nivel actual: {{level}}",
+    "levelBadge": "Nivel {{level}}",
     "tokenCheck": "Estado de autenticación: token válido",
-    "adminOverview": "Resumen de la plataforma: {{students}} estudiantes · {{topics}} temas · {{vocabEntries}} entradas de vocabulario · {{errorTags}} etiquetas de error"
+    "overviewStudents": "Estudiantes",
+    "overviewTopics": "Temas",
+    "overviewVocab": "Entradas",
+    "overviewErrorTags": "Etiquetas de error"
   },
   "nav": {
     "home": "Inicio",
@@ -43,7 +46,9 @@
   "student": {
     "home": {
       "startDaily": "Empezar el estudio de hoy",
-      "openDashboard": "Panel de aprendizaje"
+      "startDailyDesc": "Flujo de cuatro etapas: input, repaso, escenario y corrección con IA",
+      "openDashboard": "Panel de aprendizaje",
+      "openDashboardDesc": "Racha, tendencias, puntos débiles y previsión de repasos"
     },
     "dailyTask": {
       "title": "Estudio de hoy",
@@ -357,7 +362,9 @@
     "oldPassword": "Contraseña actual",
     "newPassword": "Nueva contraseña (mín. 8 caracteres)",
     "submit": "Actualizar contraseña",
-    "success": "Contraseña actualizada"
+    "success": "Contraseña actualizada",
+    "expand": "Expandir",
+    "collapse": "Plegar"
   },
   "error": {
     "AUTH_INVALID_TOKEN": "Tu sesión no es válida o ha caducado. Inicia sesión de nuevo.",

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../lib/api';
+import { Skeleton } from '../components/ui';
 import {
   fetchDailyTask,
   submitPractice,
@@ -12,39 +13,90 @@ import {
 } from '../lib/student';
 
 /**
- * 每日任务四阶段流程页（§4）：
+ * 每日任务四阶段流程页（§4，POLA-60-5 视觉升级）：
  * 定向输入 → 温故微练 → 情景输出 → 批改反馈。
- * 文案全部走 i18n 键；日期/数字格式化用 Intl API。
+ * 顶部步骤指示条（当前步高亮、完成步打勾）；文案全部走 i18n 键；日期/数字格式化用 Intl API。
  */
 
 type Stage = 1 | 2 | 3 | 4;
 
 const SRS_GRADES: SrsGrade[] = ['AGAIN', 'HARD', 'GOOD', 'EASY'];
 
+/** 自评四档的选中态配色（分段按钮选中时文字色）。 */
+const GRADE_COLORS: Record<SrsGrade, string> = {
+  AGAIN: 'text-red-600',
+  HARD: 'text-amber-600',
+  GOOD: 'text-brand-600',
+  EASY: 'text-green-600',
+};
+
 const inputClass =
-  'w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm outline-none transition-colors focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
+  'w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm outline-none transition-colors ease-out-fast focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
 
 const primaryButtonClass =
-  'rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700 disabled:opacity-50';
+  'inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-soft transition-all duration-200 ease-out-fast hover:bg-brand-700 hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none';
 
+/** 提交/批改中的行内 spinner。 */
+function Spinner() {
+  return (
+    <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+    </svg>
+  );
+}
+
+/** 顶部步骤指示条：当前步高亮（brand 底白字），完成步打勾，未达步弱化；窄屏只显示序号。 */
 function StageIndicator({ stage }: { stage: Stage }) {
   const { t } = useTranslation();
-  const labels = [1, 2, 3, 4].map((s) => t(`student.dailyTask.stage${s}`));
   return (
-    <ol className="flex items-center gap-2 text-xs">
-      {labels.map((label, i) => {
-        const value = (i + 1) as Stage;
+    <ol className="flex items-center gap-1 sm:gap-1.5">
+      {[1, 2, 3, 4].map((s, i) => {
+        const value = s as Stage;
         const active = value === stage;
         const done = value < stage;
         return (
-          <li
-            key={label}
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 ${
-              active ? 'bg-brand-600 text-white' : done ? 'bg-brand-50 text-brand-700' : 'bg-neutral-100 text-neutral-400'
-            }`}
-          >
-            <span className="font-semibold">{value}</span>
-            <span>{label}</span>
+          <li key={s} className="flex items-center gap-1 sm:gap-1.5">
+            {i > 0 && (
+              <span
+                aria-hidden="true"
+                className={`h-0.5 w-3 rounded-full transition-colors duration-200 sm:w-5 ${
+                  value <= stage ? 'bg-brand-400' : 'bg-neutral-200'
+                }`}
+              />
+            )}
+            <span
+              className={`flex items-center gap-1.5 rounded-full px-2 py-1 text-xs transition-colors duration-200 ease-out-fast sm:px-2.5 ${
+                active
+                  ? 'bg-brand-600 font-semibold text-white shadow-glow'
+                  : done
+                    ? 'bg-brand-50 text-brand-700'
+                    : 'bg-neutral-100 text-neutral-400'
+              }`}
+            >
+              <span
+                className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold ${
+                  active
+                    ? 'bg-white/20 text-white'
+                    : done
+                      ? 'bg-brand-600 text-white'
+                      : 'bg-neutral-200 text-neutral-500'
+                }`}
+              >
+                {done ? (
+                  <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-3 w-3">
+                    <path
+                      fillRule="evenodd"
+                      d="M16.7 5.3a.75.75 0 010 1.06l-7.5 7.5a.75.75 0 01-1.06 0l-3.5-3.5a.75.75 0 111.06-1.06l2.97 2.97 6.97-6.97a.75.75 0 011.06 0z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                ) : (
+                  value
+                )}
+              </span>
+              <span className="hidden sm:inline">{t(`student.dailyTask.stage${s}`)}</span>
+            </span>
           </li>
         );
       })}
@@ -59,7 +111,7 @@ function InputStage({ task, onContinue }: { task: DailyTask; onContinue: () => v
 
   if (task.catchUpMode) {
     return (
-      <section className="space-y-6">
+      <section className="space-y-5">
         <div className="rounded-xl bg-amber-50 p-4">
           <h2 className="text-base font-bold text-amber-800">{t('student.dailyTask.catchUpTitle')}</h2>
           <p className="mt-1 text-sm text-amber-700">{t('student.dailyTask.catchUpNotice')}</p>
@@ -72,7 +124,7 @@ function InputStage({ task, onContinue }: { task: DailyTask; onContinue: () => v
   }
 
   return (
-    <section className="space-y-6">
+    <section className="space-y-5">
       <div>
         <h2 className="text-xl font-bold text-neutral-800">{task.topicTitle}</h2>
         {task.grammarFocus && (
@@ -84,17 +136,20 @@ function InputStage({ task, onContinue }: { task: DailyTask; onContinue: () => v
 
       <div>
         <h3 className="text-sm font-semibold text-neutral-600">{t('student.dailyTask.vocabTitle')}</h3>
-        <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+        <ul className="mt-2 divide-y divide-neutral-50 overflow-hidden rounded-xl border border-neutral-200 bg-white">
           {task.inputCard.vocab.map((v) => (
-            <li key={v.vocabEntryId} className="rounded-xl border border-neutral-200 bg-white p-3">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="font-semibold text-neutral-800">{v.word}</span>
-                <span className="text-xs text-neutral-400">
-                  {v.type}
-                  {v.gender ? ` · ${t(v.gender === 'M' ? 'student.dailyTask.genderM' : 'student.dailyTask.genderF')}` : ''}
-                </span>
-              </div>
-              <p className="mt-1 text-sm text-neutral-500">{useZh ? v.translationZh : v.translationEn}</p>
+            <li
+              key={v.vocabEntryId}
+              className="flex items-baseline gap-3 px-3.5 py-2 transition-colors duration-150 hover:bg-brand-50/60 sm:px-4"
+            >
+              <span className="shrink-0 font-medium text-neutral-800">{v.word}</span>
+              <span className="min-w-0 flex-1 truncate text-sm text-neutral-500">
+                {useZh ? v.translationZh : v.translationEn}
+              </span>
+              <span className="shrink-0 text-xs text-neutral-400">
+                {v.type}
+                {v.gender ? ` · ${t(v.gender === 'M' ? 'student.dailyTask.genderM' : 'student.dailyTask.genderF')}` : ''}
+              </span>
             </li>
           ))}
         </ul>
@@ -106,12 +161,12 @@ function InputStage({ task, onContinue }: { task: DailyTask; onContinue: () => v
             {t('student.dailyTask.conjugationTitle', { tense: task.inputCard.conjugation.tense })}
           </h3>
           <div className="mt-2 overflow-x-auto rounded-xl border border-neutral-200 bg-white">
-            <table className="w-full text-sm">
+            <table className="w-full text-[13px]">
               <tbody>
                 {Object.entries(task.inputCard.conjugation.forms).map(([person, form]) => (
-                  <tr key={person} className="border-b border-neutral-100 last:border-b-0">
-                    <td className="px-4 py-2 text-neutral-500">{person}</td>
-                    <td className="px-4 py-2 font-medium text-neutral-800">{form}</td>
+                  <tr key={person} className="border-b border-neutral-50 transition-colors duration-150 last:border-b-0 hover:bg-brand-50/60">
+                    <td className="px-4 py-1.5 text-neutral-500">{person}</td>
+                    <td className="px-4 py-1.5 font-medium text-neutral-800">{form}</td>
                   </tr>
                 ))}
               </tbody>
@@ -120,7 +175,7 @@ function InputStage({ task, onContinue }: { task: DailyTask; onContinue: () => v
         </div>
       )}
 
-      <div className="rounded-xl bg-brand-50 p-4">
+      <div className="rounded-xl bg-brand-50 p-3.5">
         <h3 className="text-sm font-semibold text-brand-700">{t('student.dailyTask.goldenPhraseTitle')}</h3>
         <p className="mt-1 text-lg font-medium text-neutral-800">{task.inputCard.goldenPhrase}</p>
       </div>
@@ -166,10 +221,12 @@ function ReviewStage({
     { vocabId: number; exerciseType: string; userAnswer: string; selfGrade: SrsGrade }[]
   >([]);
   const [ttsAvailable, setTtsAvailable] = useState(true);
+  /** 分段按钮的瞬时选中态：点亮后短暂停留再进入下一题（纯展示，评分数据不变）。 */
+  const [pendingGrade, setPendingGrade] = useState<SrsGrade | null>(null);
 
   if (exercises.length === 0) {
     return (
-      <section className="space-y-6">
+      <section className="space-y-5">
         <p className="rounded-xl bg-neutral-50 p-4 text-sm text-neutral-500">
           {t('student.dailyTask.noDueReviews')}
         </p>
@@ -189,22 +246,37 @@ function ReviewStage({
   }
 
   function grade(selfGrade: SrsGrade) {
-    const next = [...answers, { vocabId: exercise.vocabId, exerciseType: exercise.exerciseType, userAnswer: answer, selfGrade }];
-    setAnswers(next);
-    setAnswer('');
-    if (index + 1 >= exercises.length) {
-      onDone(next);
-    } else {
-      setIndex(index + 1);
-    }
+    if (pendingGrade) return;
+    setPendingGrade(selfGrade);
+    // 选中态高亮 ~160ms 后推进，让用户看到自己的选择
+    window.setTimeout(() => {
+      const next = [
+        ...answers,
+        { vocabId: exercise.vocabId, exerciseType: exercise.exerciseType, userAnswer: answer, selfGrade },
+      ];
+      setAnswers(next);
+      setAnswer('');
+      setPendingGrade(null);
+      if (index + 1 >= exercises.length) {
+        onDone(next);
+      } else {
+        setIndex(index + 1);
+      }
+    }, 160);
   }
 
   return (
     <section className="space-y-5">
-      <p className="text-xs text-neutral-400">
-        {t('student.dailyTask.reviewProgress', { current: index + 1, total: exercises.length })}
-      </p>
-      <div className="rounded-xl border border-neutral-200 bg-white p-4">
+      <div className="flex items-center justify-between text-xs text-neutral-400">
+        <span>{t('student.dailyTask.reviewProgress', { current: index + 1, total: exercises.length })}</span>
+        <span className="h-1 w-24 overflow-hidden rounded-full bg-neutral-100">
+          <span
+            className="block h-full rounded-full bg-brand-400 transition-all duration-200 ease-out-fast"
+            style={{ width: `${((index + 1) / exercises.length) * 100}%` }}
+          />
+        </span>
+      </div>
+      <div key={exercise.vocabId + exercise.exerciseType} className="animate-fade-in-up rounded-xl border border-neutral-200 bg-white p-4">
         <p className="text-xs uppercase tracking-wide text-brand-600">{exercise.exerciseType}</p>
         <p className="mt-2 text-lg font-medium text-neutral-800">{exercise.prompt}</p>
 
@@ -213,7 +285,7 @@ function ReviewStage({
             <button
               type="button"
               onClick={playAudio}
-              className="rounded-lg bg-brand-50 px-4 py-2.5 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-100"
+              className="rounded-lg bg-brand-50 px-4 py-2.5 text-sm font-semibold text-brand-700 transition-colors ease-out-fast hover:bg-brand-100"
             >
               🔊 {t('student.dailyTask.playAudio')}
             </button>
@@ -226,9 +298,9 @@ function ReviewStage({
                   key={option}
                   type="button"
                   onClick={() => setAnswer(option)}
-                  className={`rounded-lg border px-3 py-2 text-left text-sm transition-colors ${
+                  className={`rounded-lg border px-3 py-2 text-left text-sm transition-all duration-150 ease-out-fast ${
                     answer === option
-                      ? 'border-brand-500 bg-brand-50 text-brand-700'
+                      ? 'border-brand-500 bg-brand-50 text-brand-700 shadow-soft'
                       : 'border-neutral-200 text-neutral-700 hover:border-brand-400'
                   }`}
                 >
@@ -258,18 +330,29 @@ function ReviewStage({
 
       <div>
         <p className="text-sm text-neutral-500">{t('student.dailyTask.selfGradeTitle')}</p>
-        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {SRS_GRADES.map((g) => (
-            <button
-              key={g}
-              type="button"
-              onClick={() => grade(g)}
-              disabled={!answer.trim()}
-              className="rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-700 transition-colors hover:border-brand-500 hover:text-brand-700 disabled:opacity-40"
-            >
-              {t(`student.dailyTask.grade${g}`)}
-            </button>
-          ))}
+        <div
+          role="group"
+          aria-label={t('student.dailyTask.selfGradeTitle')}
+          className={`mt-2 flex rounded-xl bg-neutral-100/80 p-1 transition-opacity ${answer.trim() ? '' : 'opacity-40'}`}
+        >
+          {SRS_GRADES.map((g) => {
+            const selected = pendingGrade === g;
+            return (
+              <button
+                key={g}
+                type="button"
+                onClick={() => grade(g)}
+                disabled={!answer.trim()}
+                className={`flex-1 rounded-lg px-2 py-2 text-sm font-medium transition-all duration-150 ease-out-fast ${
+                  selected
+                    ? `animate-scale-in bg-white font-semibold shadow-soft ${GRADE_COLORS[g]}`
+                    : 'text-neutral-500 hover:bg-white/60 hover:text-neutral-700'
+                }`}
+              >
+                {t(`student.dailyTask.grade${g}`)}
+              </button>
+            );
+          })}
         </div>
       </div>
     </section>
@@ -298,6 +381,7 @@ function ScenarioStage({
           <p className="mt-1 text-sm text-neutral-500">{t('student.dailyTask.reviewOnlyNotice')}</p>
         </div>
         <button type="button" onClick={() => onSubmit('')} disabled={busy} className={primaryButtonClass}>
+          {busy && <Spinner />}
           {busy ? t('student.dailyTask.submitting') : t('student.dailyTask.submit')}
         </button>
       </section>
@@ -322,6 +406,7 @@ function ScenarioStage({
         disabled={busy || !answer.trim()}
         className={primaryButtonClass}
       >
+        {busy && <Spinner />}
         {busy ? t('student.dailyTask.submitting') : t('student.dailyTask.submit')}
       </button>
     </section>
@@ -344,16 +429,16 @@ function FeedbackStage({ result }: { result: SubmitPracticeResult }) {
   const skills: ('VOCAB' | 'GRAMMAR' | 'LISTENING' | 'OUTPUT')[] = ['VOCAB', 'GRAMMAR', 'LISTENING', 'OUTPUT'];
 
   return (
-    <section className="space-y-6">
-      <div className="rounded-2xl bg-brand-600 p-6 text-center text-white">
-        <p className="text-sm opacity-80">{t('student.dailyTask.scoreTitle')}</p>
+    <section className="space-y-5">
+      <div className="animate-scale-in rounded-2xl bg-gradient-to-br from-brand-500 to-brand-600 p-6 text-center text-white shadow-soft">
+        <p className="text-sm text-white/80">{t('student.dailyTask.scoreTitle')}</p>
         <p className="mt-1 text-5xl font-bold">{result.score}</p>
       </div>
 
       <div>
         <h3 className="text-sm font-semibold text-neutral-600">{t('student.dailyTask.correctionsTitle')}</h3>
         {result.corrections.length === 0 ? (
-          <p className="mt-2 rounded-xl bg-green-50 p-4 text-sm text-green-700">
+          <p className="mt-2 animate-scale-in rounded-xl bg-green-50 p-4 text-sm text-green-700">
             {t('student.dailyTask.noCorrections')}
           </p>
         ) : (
@@ -384,9 +469,9 @@ function FeedbackStage({ result }: { result: SubmitPracticeResult }) {
       {result.srsUpdates.length > 0 && (
         <div>
           <h3 className="text-sm font-semibold text-neutral-600">{t('student.dailyTask.srsUpdatesTitle')}</h3>
-          <ul className="mt-2 space-y-1.5">
+          <ul className="mt-2 divide-y divide-neutral-50 overflow-hidden rounded-xl border border-neutral-200 bg-white">
             {result.srsUpdates.map((u) => (
-              <li key={u.vocabId} className="rounded-lg bg-neutral-50 px-3 py-2 text-sm text-neutral-600">
+              <li key={u.vocabId} className="px-3.5 py-2 text-sm text-neutral-600">
                 <span className="font-medium text-neutral-800">#{u.vocabId}</span> ·{' '}
                 {t(`student.dailyTask.grade${u.grade}`)} ·{' '}
                 {t('student.dailyTask.srsNextReview', {
@@ -422,7 +507,7 @@ function FeedbackStage({ result }: { result: SubmitPracticeResult }) {
         </div>
       </div>
 
-      <Link to="/" className={`${primaryButtonClass} inline-block`}>
+      <Link to="/" className={primaryButtonClass}>
         {t('student.dailyTask.backHome')}
       </Link>
     </section>
@@ -470,8 +555,8 @@ export default function DailyTaskPage() {
 
   if (errorKey) {
     return (
-      <div className="mt-12 rounded-2xl bg-white p-8 shadow-sm">
-        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+      <div className="mt-8">
+        <p className="animate-scale-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
           {t(`error.${errorKey}`, { defaultValue: t('error.UNKNOWN') })}
         </p>
       </div>
@@ -480,15 +565,18 @@ export default function DailyTaskPage() {
 
   if (!task) {
     return (
-      <div className="mt-12 rounded-2xl bg-white p-8 text-center text-sm text-neutral-400 shadow-sm">
-        {t('common.loading')}
+      <div className="mt-8 space-y-5">
+        <div className="h-8 w-44 animate-pulse rounded-lg bg-neutral-200/70" />
+        <div className="rounded-2xl bg-white p-4 shadow-soft md:p-6">
+          <Skeleton rows={5} />
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="mt-8 space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="mt-8 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <h1 className="text-lg font-bold text-neutral-800">{t('student.dailyTask.title')}</h1>
           {task.catchUpMode && (
@@ -500,7 +588,8 @@ export default function DailyTaskPage() {
         <StageIndicator stage={stage} />
       </div>
 
-      <div className="rounded-2xl bg-white p-6 shadow-sm">
+      {/* key=stage：切换阶段时整卡重新入场（fade-in-up 只播一次） */}
+      <div key={stage} className="animate-fade-in-up rounded-2xl bg-white p-4 shadow-soft md:p-6">
         {stage === 1 && <InputStage task={task} onContinue={() => setStage(2)} />}
         {stage === 2 && (
           <ReviewStage
