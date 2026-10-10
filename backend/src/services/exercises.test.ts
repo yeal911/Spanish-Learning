@@ -50,6 +50,8 @@ function verbEntry(): VocabEntry {
     }),
     exampleSentence: null,
     isActive: true,
+    isUserCreated: false,
+    createdByUserId: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

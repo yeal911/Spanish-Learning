@@ -9,6 +9,10 @@
  * - GET  /api/v1/student/progress/weak-points 弱点画像 + 建议Topic
  * - GET  /api/v1/student/review-forecast     未来 N 天复习预报
  * - GET  /api/v1/student/llm-logs            本人 LLM 调用日志（POLA-72-3，隐私裁剪）
+ * - GET  /api/v1/student/vocab-book/lookup   生词本词条解析（精确 / 变位反查）
+ * - POST /api/v1/student/vocab-book          加入生词本（幂等；词典外生词手动补录）
+ * - GET  /api/v1/student/vocab-book          本人生词本列表（分页 / 来源 Topic 过滤）
+ * - DEL  /api/v1/student/vocab-book/:vocabId 删除本人生词
  */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -21,6 +25,12 @@ import { buildDailyTask } from '../services/daily-task';
 import { getDashboard, getReviewForecast, getTrend, getWeakPoints } from '../services/dashboard';
 import { applySrsGrade, isSrsGrade } from '../services/srs';
 import { submitPractice } from '../services/submit-practice';
+import {
+  addVocabToBook,
+  deleteVocabBookEntry,
+  listVocabBook,
+  lookupVocabWord,
+} from '../services/vocab-book';
 import { utcNow } from '../utils/datetime';
 
 const submitPracticeSchema = z.object({
@@ -43,6 +53,15 @@ const submitPracticeSchema = z.object({
 
 const reviewGradeSchema = z.object({
   grade: z.string(),
+});
+
+/** POLA-76：加入生词本。word 的空/超长校验在服务层（VOCAB_WORD_INVALID，422）。 */
+const vocabBookAddSchema = z.object({
+  word: z.string(),
+  topicId: z.number().int().positive().optional(),
+  translationZh: z.string().optional(),
+  translationEn: z.string().optional(),
+  wordType: z.enum(['NOUN', 'VERB', 'ADJ', 'PHRASE']).optional(),
 });
 
 /** zod 校验失败 → VALIDATION_INVALID_PARAM（与 auth.routes 同口径）。 */
@@ -276,6 +295,62 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
         limit,
         total,
       };
+    },
+  );
+
+  // -------------------- 生词本（POLA-72-4 / POLA-76） --------------------
+
+  // 词条解析链：精确匹配 → 动词变位反查 → found=false（前端弹手动补录表单）
+  app.get<{ Querystring: Record<string, string | undefined> }>(
+    '/api/v1/student/vocab-book/lookup',
+    { preHandler: studentAuth },
+    async (req) => {
+      const principal = req.user as Principal;
+      const user = await requireActiveStudent(principal.id);
+      return lookupVocabWord(user.id, req.query.word ?? '');
+    },
+  );
+
+  // 加入生词本：解析命中幂等入本；词典外生词须补中英释义（私有词条）
+  app.post('/api/v1/student/vocab-book', { preHandler: studentAuth }, async (req) => {
+    const principal = req.user as Principal;
+    const user = await requireActiveStudent(principal.id);
+    const input = parseBody(vocabBookAddSchema, req.body);
+    return addVocabToBook(user, input);
+  });
+
+  // 本人生词本列表：按 createdAt 倒序，可按来源 Topic 过滤
+  app.get<{ Querystring: Record<string, string | undefined> }>(
+    '/api/v1/student/vocab-book',
+    { preHandler: studentAuth },
+    async (req) => {
+      const principal = req.user as Principal;
+      const user = await requireActiveStudent(principal.id);
+      const { page, limit } = parsePagination(req.query);
+
+      let topicId: number | undefined;
+      if (req.query.topicId !== undefined) {
+        topicId = Number(req.query.topicId);
+        if (!Number.isInteger(topicId) || topicId <= 0) {
+          throw new AppError('VALIDATION_INVALID_PARAM', { field: 'topicId' });
+        }
+      }
+      return listVocabBook(user, page, limit, topicId);
+    },
+  );
+
+  // 删除本人生词：不存在/非本人统一 SRS_VOCAB_NOT_FOUND（不泄露他人数据）
+  app.delete<{ Params: { vocabId: string } }>(
+    '/api/v1/student/vocab-book/:vocabId',
+    { preHandler: studentAuth },
+    async (req) => {
+      const principal = req.user as Principal;
+      const user = await requireActiveStudent(principal.id);
+      const vocabId = Number(req.params.vocabId);
+      if (!Number.isInteger(vocabId) || vocabId <= 0) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { field: 'vocabId' });
+      }
+      return deleteVocabBookEntry(user, vocabId);
     },
   );
 }

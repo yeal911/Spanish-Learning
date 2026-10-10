@@ -6,6 +6,7 @@ import HomePage from './pages/HomePage';
 import DailyTaskPage from './pages/DailyTaskPage';
 import StudentDashboardPage from './pages/StudentDashboardPage';
 import StudentLlmLogsPage from './pages/StudentLlmLogsPage';
+import VocabBookPage from './pages/VocabBookPage';
 import AdminLayout from './pages/admin/AdminLayout';
 import AdminCurriculumPage from './pages/admin/AdminCurriculumPage';
 import AdminVocabPage from './pages/admin/AdminVocabPage';
@@ -30,6 +31,7 @@ function AppRoutes() {
         <Route path="/daily" element={<DailyTaskPage />} />
         <Route path="/dashboard" element={<StudentDashboardPage />} />
         <Route path="/llm-logs" element={<StudentLlmLogsPage />} />
+        <Route path="/vocab-book" element={<VocabBookPage />} />
         <Route
           path="/admin"
           element={isAdmin ? <AdminLayout /> : <Navigate to="/" replace />}

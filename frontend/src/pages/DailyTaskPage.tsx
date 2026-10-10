@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../lib/api';
 import { Skeleton } from '../components/ui';
+import WordSelectionAssistant from '../components/WordSelectionAssistant';
 import {
   fetchDailyTask,
   submitPractice,
@@ -588,23 +589,26 @@ export default function DailyTaskPage() {
         <StageIndicator stage={stage} />
       </div>
 
-      {/* key=stage：切换阶段时整卡重新入场（fade-in-up 只播一次） */}
-      <div key={stage} className="animate-fade-in-up rounded-2xl bg-white p-4 shadow-soft md:p-6">
-        {stage === 1 && <InputStage task={task} onContinue={() => setStage(2)} />}
-        {stage === 2 && (
-          <ReviewStage
-            exercises={task.srsReview}
-            onDone={(answers) => {
-              setSrsAnswers(answers);
-              setStage(3);
-            }}
-          />
-        )}
-        {stage === 3 && (
-          <ScenarioStage question={task.scenarioQuestion} onSubmit={handleSubmitScenario} busy={busy} />
-        )}
-        {stage === 4 && result && <FeedbackStage result={result} />}
-      </div>
+      {/* 划词添加生词：包裹四阶段学习内容（POLA-72-4） */}
+      <WordSelectionAssistant topicId={task.topicId}>
+        {/* key=stage：切换阶段时整卡重新入场（fade-in-up 只播一次） */}
+        <div key={stage} className="animate-fade-in-up rounded-2xl bg-white p-4 shadow-soft md:p-6">
+          {stage === 1 && <InputStage task={task} onContinue={() => setStage(2)} />}
+          {stage === 2 && (
+            <ReviewStage
+              exercises={task.srsReview}
+              onDone={(answers) => {
+                setSrsAnswers(answers);
+                setStage(3);
+              }}
+            />
+          )}
+          {stage === 3 && (
+            <ScenarioStage question={task.scenarioQuestion} onSubmit={handleSubmitScenario} busy={busy} />
+          )}
+          {stage === 4 && result && <FeedbackStage result={result} />}
+        </div>
+      </WordSelectionAssistant>
     </div>
   );
 }

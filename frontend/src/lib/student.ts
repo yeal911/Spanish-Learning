@@ -174,3 +174,84 @@ export function fetchStudentLlmLogs(params: {
     `/student/llm-logs?${query.toString()}`,
   );
 }
+
+// -------------------- 生词本（POLA-72-4） --------------------
+
+export type VocabBookWordType = 'NOUN' | 'VERB' | 'ADJ' | 'PHRASE';
+
+export interface VocabBookEntry {
+  vocabEntryId: number;
+  word: string;
+  translationZh: string;
+  translationEn: string;
+  wordType: string;
+  gender: string | null;
+}
+
+export interface VocabBookLookup {
+  found: boolean;
+  alreadyInBook: boolean;
+  entry: VocabBookEntry | null;
+}
+
+export interface VocabBookAddResult {
+  vocabId: number;
+  added: boolean;
+  entry: VocabBookEntry;
+}
+
+export interface VocabBookItem {
+  vocabId: number;
+  word: string;
+  translationZh: string;
+  translationEn: string;
+  wordType: string;
+  gender: string | null;
+  topicId: number | null;
+  topicTitle: string | null;
+  masteryLevel: number;
+  nextReviewAt: string;
+  createdAt: string;
+}
+
+/** 词条解析链：精确匹配 → 动词变位反查 → found=false（手动补录）。 */
+export function lookupVocabBookWord(word: string): Promise<VocabBookLookup> {
+  const query = new URLSearchParams({ word });
+  return apiFetch<VocabBookLookup>(`/student/vocab-book/lookup?${query.toString()}`);
+}
+
+/** 加入生词本（幂等；词典外生词需同时提供中英释义）。 */
+export function addVocabBookEntry(input: {
+  word: string;
+  topicId?: number;
+  translationZh?: string;
+  translationEn?: string;
+  wordType?: VocabBookWordType;
+}): Promise<VocabBookAddResult> {
+  return apiFetch<VocabBookAddResult>('/student/vocab-book', {
+    method: 'POST',
+    json: input,
+  });
+}
+
+/** 本人生词本列表（按加入时间倒序，可按来源 Topic 过滤）。 */
+export function fetchVocabBook(params: {
+  page?: number;
+  limit?: number;
+  topicId?: number;
+}): Promise<{ items: VocabBookItem[]; page: number; limit: number; total: number }> {
+  const query = new URLSearchParams();
+  query.set('page', String(params.page ?? 1));
+  query.set('limit', String(params.limit ?? 20));
+  if (params.topicId !== undefined) query.set('topicId', String(params.topicId));
+  return apiFetch<{ items: VocabBookItem[]; page: number; limit: number; total: number }>(
+    `/student/vocab-book?${query.toString()}`,
+  );
+}
+
+/** 删除本人生词（不存在/非本人 → SRS_VOCAB_NOT_FOUND）。 */
+export function deleteVocabBookEntry(vocabId: number): Promise<{ vocabId: number }> {
+  return apiFetch<{ vocabId: number }>(`/student/vocab-book/${vocabId}`, {
+    method: 'DELETE',
+  });
+}

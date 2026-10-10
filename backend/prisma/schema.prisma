@@ -92,6 +92,9 @@ model VocabEntry {
   conjugations    String? // JSON: 动词变位表（wordType=VERB 时必填），结构见 §3.1
   exampleSentence String? // 西语例句
   isActive        Boolean   @default(true)
+  // POLA-76 词典外生词：学生手动补录的私有词条（对其他学生不可见）
+  isUserCreated   Boolean   @default(false)
+  createdByUserId Int? // 创建者学生 ID（不加 FK 关系，避免动 User 模型）
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

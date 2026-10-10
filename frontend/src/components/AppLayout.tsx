@@ -21,6 +21,7 @@ const STUDENT_NAV: NavItem[] = [
   { path: '/', key: 'nav.home', end: true },
   { path: '/daily', key: 'nav.dailyTask', end: false },
   { path: '/dashboard', key: 'nav.dashboard', end: false },
+  { path: '/vocab-book', key: 'nav.vocabBook', end: false },
   { path: '/llm-logs', key: 'nav.llmLogs', end: false },
 ];
 
