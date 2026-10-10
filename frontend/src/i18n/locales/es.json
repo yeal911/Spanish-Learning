@@ -237,7 +237,13 @@
       "nextPage": "Siguiente",
       "pageIndicator": "Página {{page}} / {{total}}",
       "queryMeaningShort": "Significado",
-      "queryConjugationShort": "Conjugación"
+      "queryConjugationShort": "Conjugación",
+      "filterMasteredLabel": "Dominio",
+      "filterMastered": "Dominadas",
+      "filterUnmastered": "Sin dominar",
+      "markMastered": "Marcar dominada",
+      "markUnmastered": "Marcar sin dominar",
+      "masteredBadge": "Dominada"
     }
   },
   "admin": {

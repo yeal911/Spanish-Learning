@@ -251,6 +251,7 @@ export interface VocabBookItem {
   topicId: number | null;
   topicTitle: string | null;
   masteryLevel: number;
+  isMastered: boolean;
   nextReviewAt: string;
   createdAt: string;
 }
@@ -291,19 +292,32 @@ export function addVocabBookEntry(input: {
   });
 }
 
-/** 本人生词本列表（按加入时间倒序，可按来源 Topic 过滤）。 */
+/** 本人生词本列表（按加入时间倒序，可按来源 Topic / 是否掌握过滤）。 */
 export function fetchVocabBook(params: {
   page?: number;
   limit?: number;
   topicId?: number;
+  mastered?: boolean;
 }): Promise<{ items: VocabBookItem[]; page: number; limit: number; total: number }> {
   const query = new URLSearchParams();
   query.set('page', String(params.page ?? 1));
   query.set('limit', String(params.limit ?? 20));
   if (params.topicId !== undefined) query.set('topicId', String(params.topicId));
+  if (params.mastered !== undefined) query.set('mastered', String(params.mastered));
   return apiFetch<{ items: VocabBookItem[]; page: number; limit: number; total: number }>(
     `/student/vocab-book?${query.toString()}`,
   );
+}
+
+/** 切换掌握标记（幂等；非本人记录 → SRS_VOCAB_NOT_FOUND）。返回更新后的条目视图。 */
+export function setVocabBookMastered(
+  vocabId: number,
+  isMastered: boolean,
+): Promise<VocabBookItem> {
+  return apiFetch<VocabBookItem>(`/student/vocab-book/${vocabId}/mastered`, {
+    method: 'PATCH',
+    json: { isMastered },
+  });
 }
 
 /** 删除本人生词（不存在/非本人 → SRS_VOCAB_NOT_FOUND）。 */

@@ -14,8 +14,9 @@
  * - GET  /api/v1/student/vocab-book/lookup   生词本词条解析（精确 / 变位反查）
  * - POST /api/v1/student/vocab-book/gloss    LLM 释义解析（词典外生词；动词取原型）
  * - POST /api/v1/student/vocab-book          加入生词本（幂等；词典外生词 LLM 释义）
- * - GET  /api/v1/student/vocab-book          本人生词本列表（分页 / 来源 Topic 过滤）
+ * - GET  /api/v1/student/vocab-book          本人生词本列表（分页 / 来源 Topic / 掌握过滤）
  * - DEL  /api/v1/student/vocab-book/:vocabId 删除本人生词
+ * - PATCH /api/v1/student/vocab-book/:vocabId/mastered  切换掌握标记（POLA-84-3）
  * - POST /api/v1/student/article-practice          获取或生成今日文章练习（幂等，POLA-79）
  * - POST /api/v1/student/article-practice/:id/submit  提交作答，LLM 批改 + 沉淀
  * - GET  /api/v1/student/article-practice          练习记录列表（分页）
@@ -44,6 +45,7 @@ import {
   glossVocabWord,
   listVocabBook,
   lookupVocabWord,
+  setVocabBookMastered,
 } from '../services/vocab-book';
 import { utcNow } from '../utils/datetime';
 
@@ -81,6 +83,11 @@ const vocabBookAddSchema = z.object({
 /** POLA-76：LLM 释义解析（两段式入本第一阶段，只解析不入本）。 */
 const vocabBookGlossSchema = z.object({
   word: z.string(),
+});
+
+/** POLA-84-3：切换掌握标记。isMastered 必填 boolean。 */
+const vocabBookMasteredSchema = z.object({
+  isMastered: z.boolean(),
 });
 
 /** POLA-79：文章练习作答提交（须恰覆盖 15 题，覆盖校验在服务层）。 */
@@ -399,7 +406,7 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
     return addVocabToBook(user, input);
   });
 
-  // 本人生词本列表：按 createdAt 倒序，可按来源 Topic 过滤
+  // 本人生词本列表：按 createdAt 倒序，可按来源 Topic / 是否掌握过滤
   app.get<{ Querystring: Record<string, string | undefined> }>(
     '/api/v1/student/vocab-book',
     { preHandler: studentAuth },
@@ -415,7 +422,15 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
           throw new AppError('VALIDATION_INVALID_PARAM', { field: 'topicId' });
         }
       }
-      return listVocabBook(user, page, limit, topicId);
+
+      // mastered=true|false（缺省 = 不过滤；其余取值非法）
+      let mastered: boolean | undefined;
+      if (req.query.mastered !== undefined) {
+        if (req.query.mastered === 'true') mastered = true;
+        else if (req.query.mastered === 'false') mastered = false;
+        else throw new AppError('VALIDATION_INVALID_PARAM', { field: 'mastered' });
+      }
+      return listVocabBook(user, page, limit, topicId, mastered);
     },
   );
 
@@ -431,6 +446,22 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
         throw new AppError('VALIDATION_INVALID_PARAM', { field: 'vocabId' });
       }
       return deleteVocabBookEntry(user, vocabId);
+    },
+  );
+
+  // 切换掌握标记（POLA-84-3）：非本人记录统一 SRS_VOCAB_NOT_FOUND；幂等
+  app.patch<{ Params: { vocabId: string } }>(
+    '/api/v1/student/vocab-book/:vocabId/mastered',
+    { preHandler: studentAuth },
+    async (req) => {
+      const principal = req.user as Principal;
+      const user = await requireActiveStudent(principal.id);
+      const vocabId = Number(req.params.vocabId);
+      if (!Number.isInteger(vocabId) || vocabId <= 0) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { field: 'vocabId' });
+      }
+      const { isMastered } = parseBody(vocabBookMasteredSchema, req.body);
+      return setVocabBookMastered(user, vocabId, isMastered);
     },
   );
 
