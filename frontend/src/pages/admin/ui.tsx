@@ -38,6 +38,11 @@ export const dangerButtonClass = buttonClass('danger');
 export const primaryButtonSmClass = buttonClass('primary', 'sm');
 export const secondaryButtonSmClass = buttonClass('secondary', 'sm');
 export const dangerButtonSmClass = buttonClass('danger', 'sm');
+/**
+ * label 版紧凑次级按钮：包隐藏 file input 的 `<label>` 用（label 是 inline 元素，
+ * 无 button 的原生居中，需 flex 才能与相邻按钮同高且文字垂直居中）。
+ */
+export const labelButtonSmClass = `${buttonClass('secondary', 'sm')} inline-flex cursor-pointer items-center justify-center`;
 
 /** 紧凑表格口径（POLA-60-4）：行高 py-1.5、正文 13px、表头小写间距大写。 */
 export const thClass = 'py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-neutral-400';

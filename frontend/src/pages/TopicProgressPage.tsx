@@ -34,6 +34,12 @@ const STATUS_KEY: Record<TopicStatus, string> = {
   COMPLETED: 'student.topics.statusCompleted',
 };
 
+/** 级别过滤 chip：与原 select 同高（h-8 / 13px），选中态沿用站内 brand 选中口径（参照 ChoiceQuestion）。 */
+const LEVEL_CHIP_BASE =
+  'h-8 rounded-lg border px-3 text-[13px] font-medium outline-none transition-colors ease-out-fast focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
+const LEVEL_CHIP_ACTIVE_CLASS = 'border-brand-500 bg-brand-50 text-brand-700';
+const LEVEL_CHIP_IDLE_CLASS = 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50';
+
 /** 用户偏好减少动效：rAF count-up 等 JS 动画据此直接呈现终态。 */
 function useReducedMotion(): boolean {
   const [reduced, setReduced] = useState(
@@ -260,25 +266,34 @@ export default function TopicProgressPage() {
         <p className="mt-0.5 text-sm text-neutral-500">{t('student.topics.description')}</p>
       </div>
 
-      {/* 级别过滤：仅控制下方 section 渲染 */}
-      <div className="flex items-center gap-2">
-        <label htmlFor="topic-level-filter" className="text-xs font-medium text-neutral-500">
-          {t('student.topics.filterLevel')}
-        </label>
-        <select
-          id="topic-level-filter"
-          className="h-8 rounded-lg border border-neutral-200 bg-white px-2 text-[13px] text-neutral-600 outline-none transition-colors ease-out-fast focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
-          value={levelFilter}
-          onChange={(e) => setLevelFilter(e.target.value)}
-          aria-label={t('student.topics.filterLevel')}
+      {/* 级别过滤：级别平铺 chip，单选互斥；再点一次取消恢复全部。仅控制下方 section 渲染 */}
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('student.topics.filterLevel')}>
+        <span className="text-xs font-medium text-neutral-500">{t('student.topics.filterLevel')}</span>
+        <button
+          type="button"
+          className={`${LEVEL_CHIP_BASE} ${
+            levelFilter === '' ? LEVEL_CHIP_ACTIVE_CLASS : LEVEL_CHIP_IDLE_CLASS
+          }`}
+          aria-pressed={levelFilter === ''}
+          onClick={() => setLevelFilter('')}
         >
-          <option value="">{t('student.topics.allLevels')}</option>
-          {progress.levels.map((level) => (
-            <option key={level.level} value={level.level}>
+          {t('student.topics.allLevels')}
+        </button>
+        {progress.levels.map((level) => {
+          const selected = levelFilter === level.level;
+          return (
+            <button
+              key={level.level}
+              type="button"
+              className={`${LEVEL_CHIP_BASE} ${selected ? LEVEL_CHIP_ACTIVE_CLASS : LEVEL_CHIP_IDLE_CLASS}`}
+              aria-pressed={selected}
+              aria-label={`${t('student.topics.filterLevel')} ${level.level}`}
+              onClick={() => setLevelFilter(selected ? '' : level.level)}
+            >
               {level.level}
-            </option>
-          ))}
-        </select>
+            </button>
+          );
+        })}
       </div>
 
       {/* 汇总区：currentLevel + 三个 count-up 数字 */}
