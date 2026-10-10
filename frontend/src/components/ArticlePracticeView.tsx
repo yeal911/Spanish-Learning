@@ -10,7 +10,8 @@ import type {
 
 /**
  * 文章练习只读视图（POLA-79-2）：文章 + 15 题 + 学生作答 + 逐题批改 + 得分 + 总评。
- * 「每日文章」结果态与「练习记录」详情页（POLA-79-3）共用；仅渲染 GRADED 数据。
+ * 「每日文章」结果态与「练习记录」详情页（POLA-79-3）共用；GRADED 全量渲染，
+ * GENERATED（未作答）渲染文章与题目、无批改徽标/得分/总评。
  * 时间展示走 Intl（ISO-8601 UTC 入参）。
  */
 
@@ -48,13 +49,17 @@ function GradedQuestion({
   return (
     <li className="rounded-xl border border-neutral-200 bg-white p-4">
       <div className="flex items-start gap-2.5">
-        <CorrectBadge correct={grading?.correct ?? false} />
+        {grading && <CorrectBadge correct={grading.correct} />}
         <div className="min-w-0 flex-1">
           <p className="font-medium leading-relaxed text-neutral-800">{question.prompt}</p>
           <dl className="mt-2.5 space-y-1.5 text-sm">
             <div className="flex gap-2">
               <dt className="shrink-0 text-neutral-400">{t('student.articlePractice.yourAnswer')}</dt>
-              <dd className={`min-w-0 flex-1 ${grading?.correct ? 'text-green-700' : 'text-red-600'}`}>
+              <dd
+                className={`min-w-0 flex-1 ${
+                  grading ? (grading.correct ? 'text-green-700' : 'text-red-600') : 'text-neutral-600'
+                }`}
+              >
                 {answer || '—'}
               </dd>
             </div>

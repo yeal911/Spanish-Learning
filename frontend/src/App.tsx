@@ -10,6 +10,7 @@ import StudentLlmLogsPage from './pages/StudentLlmLogsPage';
 import VocabBookPage from './pages/VocabBookPage';
 import ArticlePracticePage from './pages/ArticlePracticePage';
 import PracticeHistoryPage from './pages/PracticeHistoryPage';
+import PracticeHistoryDetailPage from './pages/PracticeHistoryDetailPage';
 import AdminLayout from './pages/admin/AdminLayout';
 import AdminCurriculumPage from './pages/admin/AdminCurriculumPage';
 import AdminVocabPage from './pages/admin/AdminVocabPage';
@@ -38,6 +39,7 @@ function AppRoutes() {
         <Route path="/vocab-book" element={<VocabBookPage />} />
         <Route path="/article-practice" element={<ArticlePracticePage />} />
         <Route path="/practice-history" element={<PracticeHistoryPage />} />
+        <Route path="/practice-history/:id" element={<PracticeHistoryDetailPage />} />
         <Route
           path="/admin"
           element={isAdmin ? <AdminLayout /> : <Navigate to="/" replace />}

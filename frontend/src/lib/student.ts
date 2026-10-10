@@ -377,3 +377,34 @@ export function submitArticlePractice(
     json: { answers },
   });
 }
+
+/** 练习记录列表项（不含正文与题目，POLA-79-1）。 */
+export interface ArticlePracticeHistoryItem {
+  id: number;
+  topicTitle: string;
+  level: string;
+  title: string;
+  status: 'GENERATED' | 'GRADED';
+  score: number | null;
+  practiceDate: string;
+  createdAt: string;
+  submittedAt: string | null;
+}
+
+/** 本人练习记录列表（createdAt 倒序，分页）。 */
+export function fetchArticlePracticeHistory(params: {
+  page?: number;
+  limit?: number;
+}): Promise<{ items: ArticlePracticeHistoryItem[]; page: number; limit: number; total: number }> {
+  const query = new URLSearchParams();
+  query.set('page', String(params.page ?? 1));
+  query.set('limit', String(params.limit ?? 20));
+  return apiFetch<{ items: ArticlePracticeHistoryItem[]; page: number; limit: number; total: number }>(
+    `/student/article-practice?${query.toString()}`,
+  );
+}
+
+/** 本人练习详情（他人/不存在 → ARTICLE_PRACTICE_NOT_FOUND）。 */
+export function fetchArticlePracticeDetail(id: number): Promise<ArticlePractice> {
+  return apiFetch<ArticlePractice>(`/student/article-practice/${id}`);
+}
