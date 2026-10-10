@@ -154,7 +154,14 @@
       "totalCalls": "{{count}} records",
       "prevPage": "Previous",
       "nextPage": "Next",
-      "pageIndicator": "Page {{page}} / {{total}}"
+      "pageIndicator": "Page {{page}} / {{total}}",
+      "viewDetail": "Detail",
+      "detailTitle": "Call detail",
+      "close": "Close",
+      "requestPrompt": "Input (Prompt)",
+      "responseBody": "Output (Response)",
+      "colErrorMessage": "Error message",
+      "tokenSplit": "Input {{prompt}} / Output {{completion}}"
     },
     "vocabBook": {
       "title": "Vocab book",

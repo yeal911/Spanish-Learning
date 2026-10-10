@@ -1,5 +1,6 @@
 /**
  * POLA-72-3 验收测试：学生端 LLM 调用日志（GET /student/llm-logs）。
+ * POLA-72-6 追加：调用详情（GET /student/llm-logs/:id，全量不截断）。
  *
  * 用两个学生账号对独立临时 SQLite 库验证：
  * 1. 数据隔离：学生 A 只能看到自己的日志，查不到学生 B 的（越权隔离）；
@@ -7,6 +8,8 @@
  * 3. agentKey / status 筛选与分页（limit 上限 50）；
  * 4. RBAC：管理端 Token 访问 → AUTH_FORBIDDEN；未登录 → 401；
  *    非法 status → VALIDATION_INVALID_PARAM。
+ * 5. 详情（POLA-72-6）：本人日志全量返回 Prompt / 响应正文；
+ *    他人日志 / 无主日志 / 不存在 → NOT_FOUND（不泄露存在性）。
  */
 import { execSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -286,6 +289,158 @@ test('RBAC：管理端 Token → AUTH_FORBIDDEN；未登录 → 401', async () =
   assert.equal(asAdmin.json().error.code, 'AUTH_FORBIDDEN');
 
   const noAuth = await app.inject({ method: 'GET', url: '/api/v1/student/llm-logs' });
+  assert.equal(noAuth.statusCode, 401);
+  assert.equal(noAuth.json().error.code, 'AUTH_INVALID_TOKEN');
+});
+
+// -------------------- 详情（POLA-72-6：全量不截断 + 越权 NOT_FOUND） --------------------
+
+test('详情：本人日志全量返回 Prompt / 响应正文与全部元数据', async () => {
+  const list = await app.inject({
+    method: 'GET',
+    url: '/api/v1/student/llm-logs',
+    headers: authHeaders(tokenA),
+  });
+  const success = list.json().items.find(
+    (i: { cacheHit: boolean; status: string }) => !i.cacheHit && i.status === 'SUCCESS',
+  );
+  const error = list.json().items.find((i: { status: string }) => i.status === 'ERROR');
+  const fallback = list.json().items.find((i: { status: string }) => i.status === 'FALLBACK');
+  const cacheHit = list.json().items.find((i: { cacheHit: boolean }) => i.cacheHit);
+
+  const res = await app.inject({
+    method: 'GET',
+    url: `/api/v1/student/llm-logs/${success.id}`,
+    headers: authHeaders(tokenA),
+  });
+  assert.equal(res.statusCode, 200);
+  const detail = res.json();
+  // 全量不截断：列表裁剪的 requestPrompt / responseBody 在详情完整返回
+  assert.equal(detail.requestPrompt, 'prompt-a-secret');
+  assert.equal(detail.responseBody, 'response-a-secret');
+  assert.equal(detail.agentKey, 'TUTOR');
+  assert.equal(detail.status, 'SUCCESS');
+  assert.equal(detail.cacheHit, false);
+  assert.equal(detail.providerName, 'DeepSeek');
+  assert.equal(detail.modelName, 'deepseek-chat');
+  assert.equal(detail.promptTokens, 120);
+  assert.equal(detail.completionTokens, 80);
+  assert.equal(detail.latencyMs, 2300);
+  assert.equal(detail.errorMessage, null);
+  assert.ok(typeof detail.createdAt === 'string' && detail.createdAt.endsWith('Z'));
+
+  // ERROR 记录：errorMessage 全量可见
+  const errDetail = await app.inject({
+    method: 'GET',
+    url: `/api/v1/student/llm-logs/${error.id}`,
+    headers: authHeaders(tokenA),
+  });
+  assert.equal(errDetail.statusCode, 200);
+  assert.equal(errDetail.json().requestPrompt, 'prompt-a-err');
+  assert.equal(errDetail.json().responseBody, '');
+  assert.equal(errDetail.json().errorMessage, 'LLM_PROVIDER_UNAVAILABLE');
+
+  // FALLBACK 记录：供应商 / 模型为 null
+  const fbDetail = await app.inject({
+    method: 'GET',
+    url: `/api/v1/student/llm-logs/${fallback.id}`,
+    headers: authHeaders(tokenA),
+  });
+  assert.equal(fbDetail.statusCode, 200);
+  assert.equal(fbDetail.json().status, 'FALLBACK');
+  assert.equal(fbDetail.json().providerName, null);
+  assert.equal(fbDetail.json().modelName, null);
+
+  // cacheHit 记录：全文返回
+  const cacheDetail = await app.inject({
+    method: 'GET',
+    url: `/api/v1/student/llm-logs/${cacheHit.id}`,
+    headers: authHeaders(tokenA),
+  });
+  assert.equal(cacheDetail.statusCode, 200);
+  assert.equal(cacheDetail.json().cacheHit, true);
+  assert.equal(cacheDetail.json().requestPrompt, 'cacheKey=1');
+});
+
+test('详情越权：学生 A 打不开学生 B 的日志（NOT_FOUND）', async () => {
+  const bLog = await prisma.llmCallLog.findFirstOrThrow({
+    where: { userId: studentB.id },
+    orderBy: { id: 'asc' },
+  });
+
+  const res = await app.inject({
+    method: 'GET',
+    url: `/api/v1/student/llm-logs/${bLog.id}`,
+    headers: authHeaders(tokenA),
+  });
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.json().error.code, 'VALIDATION_INVALID_PARAM');
+  assert.equal(res.json().error.details.entity, 'LLM_LOG');
+  assert.equal(res.json().error.details.reason, 'NOT_FOUND');
+  // 不泄露他人 Prompt / 响应正文
+  assert.equal('requestPrompt' in res.json(), false);
+  assert.equal('responseBody' in res.json(), false);
+
+  // 反向同样：学生 B 打不开学生 A 的日志
+  const aLog = await prisma.llmCallLog.findFirstOrThrow({
+    where: { userId: studentA.id },
+    orderBy: { id: 'asc' },
+  });
+  const reverse = await app.inject({
+    method: 'GET',
+    url: `/api/v1/student/llm-logs/${aLog.id}`,
+    headers: authHeaders(tokenB),
+  });
+  assert.equal(reverse.statusCode, 400);
+  assert.equal(reverse.json().error.details.reason, 'NOT_FOUND');
+
+  // 无主日志（离线回退口径）对学生同样 NOT_FOUND
+  const anonLog = await prisma.llmCallLog.findFirstOrThrow({
+    where: { userId: null },
+    orderBy: { id: 'asc' },
+  });
+  const anon = await app.inject({
+    method: 'GET',
+    url: `/api/v1/student/llm-logs/${anonLog.id}`,
+    headers: authHeaders(tokenA),
+  });
+  assert.equal(anon.statusCode, 400);
+  assert.equal(anon.json().error.details.reason, 'NOT_FOUND');
+
+  // 不存在的 id → NOT_FOUND；非法 id → 字段级校验错误
+  const missing = await app.inject({
+    method: 'GET',
+    url: '/api/v1/student/llm-logs/999999',
+    headers: authHeaders(tokenA),
+  });
+  assert.equal(missing.statusCode, 400);
+  assert.equal(missing.json().error.details.reason, 'NOT_FOUND');
+
+  const badId = await app.inject({
+    method: 'GET',
+    url: '/api/v1/student/llm-logs/abc',
+    headers: authHeaders(tokenA),
+  });
+  assert.equal(badId.statusCode, 400);
+  assert.equal(badId.json().error.code, 'VALIDATION_INVALID_PARAM');
+  assert.equal(badId.json().error.details.field, 'id');
+});
+
+test('详情 RBAC：管理端 Token → AUTH_FORBIDDEN；未登录 → 401', async () => {
+  const aLog = await prisma.llmCallLog.findFirstOrThrow({
+    where: { userId: studentA.id },
+    orderBy: { id: 'asc' },
+  });
+
+  const asAdmin = await app.inject({
+    method: 'GET',
+    url: `/api/v1/student/llm-logs/${aLog.id}`,
+    headers: authHeaders(adminToken),
+  });
+  assert.equal(asAdmin.statusCode, 403);
+  assert.equal(asAdmin.json().error.code, 'AUTH_FORBIDDEN');
+
+  const noAuth = await app.inject({ method: 'GET', url: `/api/v1/student/llm-logs/${aLog.id}` });
   assert.equal(noAuth.statusCode, 401);
   assert.equal(noAuth.json().error.code, 'AUTH_INVALID_TOKEN');
 });

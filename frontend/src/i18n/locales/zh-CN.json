@@ -154,7 +154,14 @@
       "totalCalls": "共 {{count}} 条",
       "prevPage": "上一页",
       "nextPage": "下一页",
-      "pageIndicator": "{{page}} / {{total}} 页"
+      "pageIndicator": "{{page}} / {{total}} 页",
+      "viewDetail": "详情",
+      "detailTitle": "调用详情",
+      "close": "关闭",
+      "requestPrompt": "输入（Prompt）",
+      "responseBody": "输出（Response）",
+      "colErrorMessage": "错误信息",
+      "tokenSplit": "输入 {{prompt}} / 输出 {{completion}}"
     },
     "vocabBook": {
       "title": "生词本",

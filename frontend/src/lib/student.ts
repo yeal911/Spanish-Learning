@@ -206,6 +206,16 @@ export function fetchStudentLlmLogs(params: {
   );
 }
 
+/** 本人调用详情（POLA-72-6）：requestPrompt / responseBody 全量不截断。 */
+export interface StudentLlmLogDetail extends StudentLlmLogEntry {
+  requestPrompt: string;
+  responseBody: string;
+}
+
+export function fetchStudentLlmLogDetail(id: number): Promise<StudentLlmLogDetail> {
+  return apiFetch<StudentLlmLogDetail>(`/student/llm-logs/${id}`);
+}
+
 // -------------------- 生词本（POLA-72-4） --------------------
 
 export type VocabBookWordType = 'NOUN' | 'VERB' | 'ADJ' | 'PHRASE';

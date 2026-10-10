@@ -10,6 +10,7 @@
  * - GET  /api/v1/student/progress/topics   学习地图：全级别 Topic 进展（POLA-72-5）
  * - GET  /api/v1/student/review-forecast     未来 N 天复习预报
  * - GET  /api/v1/student/llm-logs            本人 LLM 调用日志（POLA-72-3，隐私裁剪）
+ * - GET  /api/v1/student/llm-logs/:id        本人调用详情（全量不截断，POLA-72-6）
  * - GET  /api/v1/student/vocab-book/lookup   生词本词条解析（精确 / 变位反查）
  * - POST /api/v1/student/vocab-book/gloss    LLM 释义解析（词典外生词；动词取原型）
  * - POST /api/v1/student/vocab-book          加入生词本（幂等；词典外生词 LLM 释义）
@@ -331,6 +332,40 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
         page,
         limit,
         total,
+      };
+    },
+  );
+
+  // 调用详情：全量不截断（学生查看自己学习数据的全文无隐私问题，列表裁剪口径不变）；
+  // 归属校验放进查询条件 —— 他人 / 无主日志一律 NOT_FOUND，不泄露存在性
+  app.get<{ Params: { id: string } }>(
+    '/api/v1/student/llm-logs/:id',
+    { preHandler: studentAuth },
+    async (req) => {
+      const principal = req.user as Principal;
+      const user = await requireActiveStudent(principal.id);
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { field: 'id' });
+      }
+      const log = await prisma.llmCallLog.findFirst({ where: { id, userId: user.id } });
+      if (!log) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'LLM_LOG', id, reason: 'NOT_FOUND' });
+      }
+      return {
+        id: log.id,
+        agentKey: log.agentKey,
+        status: log.status,
+        cacheHit: log.cacheHit,
+        providerName: log.providerName,
+        modelName: log.modelName,
+        promptTokens: log.promptTokens,
+        completionTokens: log.completionTokens,
+        latencyMs: log.latencyMs,
+        requestPrompt: log.requestPrompt,
+        responseBody: log.responseBody,
+        errorMessage: log.errorMessage,
+        createdAt: log.createdAt,
       };
     },
   );

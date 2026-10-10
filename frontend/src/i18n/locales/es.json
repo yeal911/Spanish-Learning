@@ -154,7 +154,14 @@
       "totalCalls": "{{count}} registros",
       "prevPage": "Anterior",
       "nextPage": "Siguiente",
-      "pageIndicator": "Página {{page}} / {{total}}"
+      "pageIndicator": "Página {{page}} / {{total}}",
+      "viewDetail": "Detalle",
+      "detailTitle": "Detalle de la llamada",
+      "close": "Cerrar",
+      "requestPrompt": "Entrada (Prompt)",
+      "responseBody": "Salida (Response)",
+      "colErrorMessage": "Mensaje de error",
+      "tokenSplit": "Entrada {{prompt}} / Salida {{completion}}"
     },
     "vocabBook": {
       "title": "Cuaderno de palabras",

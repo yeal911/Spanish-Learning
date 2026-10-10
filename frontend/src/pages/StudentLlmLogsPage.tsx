@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { fetchStudentLlmLogs, type LlmLogStatus, type StudentLlmLogEntry } from '../lib/student';
+import {
+  fetchStudentLlmLogDetail,
+  fetchStudentLlmLogs,
+  type LlmLogStatus,
+  type StudentLlmLogDetail,
+  type StudentLlmLogEntry,
+} from '../lib/student';
 import {
   Card,
   DotBadge,
@@ -19,7 +25,8 @@ import {
  * 学生端 LLM 调用日志页（POLA-72-3，/llm-logs）：
  * 复用管理端 AdminLlmLogsPage 的表格/筛选模式 —— agentKey 与状态筛选、分页、
  * 状态徽标三色（SUCCESS 绿 / ERROR 红 / FALLBACK 琥珀）、cacheHit 标记。
- * 数据为本人日志的隐私裁剪版（无 requestPrompt / responseBody，故无详情 Dialog）；
+ * 列表为本人日志的隐私裁剪版（无 requestPrompt / responseBody）；
+ * POLA-72-6：每行可点开详情 Dialog（Prompt / 响应全文，按需全量拉取）。
  * errorMessage 以悬停提示展示（排障需要）。
  */
 
@@ -38,6 +45,15 @@ function statusLabelKey(status: LlmLogStatus): string {
   return 'student.llmLogs.statusFallback';
 }
 
+/** JSON 可解析则格式化缩进展示，否则原样文本返回。 */
+function prettyJson(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}
+
 export default function StudentLlmLogsPage() {
   const { t, i18n } = useTranslation();
   const [logs, setLogs] = useState<{ items: StudentLlmLogEntry[]; total: number } | null>(null);
@@ -47,6 +63,10 @@ export default function StudentLlmLogsPage() {
   const [agentKey, setAgentKey] = useState('');
   const [status, setStatus] = useState<'' | LlmLogStatus>('');
   const [page, setPage] = useState(1);
+
+  // 详情 Dialog（POLA-72-6：按需全量拉取，列表保持裁剪口径）
+  const [detail, setDetail] = useState<StudentLlmLogDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
 
   const dateFormatter = useMemo(
     () => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'medium' }),
@@ -71,6 +91,22 @@ export default function StudentLlmLogsPage() {
   useEffect(() => {
     void reloadLogs();
   }, [reloadLogs]);
+
+  async function openDetail(id: number) {
+    setDetailLoading(true);
+    try {
+      setDetail(await fetchStudentLlmLogDetail(id));
+      setError(null);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  function closeDetail() {
+    if (!detailLoading) setDetail(null);
+  }
 
   const totalPages = logs ? Math.max(1, Math.ceil(logs.total / PAGE_SIZE)) : 1;
 
@@ -123,6 +159,7 @@ export default function StudentLlmLogsPage() {
                     <th className={thClass}>{t('student.llmLogs.colTokens')}</th>
                     <th className={thClass}>{t('student.llmLogs.colLatency')}</th>
                     <th className={thClass}>{t('student.llmLogs.colStatus')}</th>
+                    <th className={thClass} />
                   </tr>
                 </thead>
                 <tbody>
@@ -154,6 +191,15 @@ export default function StudentLlmLogsPage() {
                           </span>
                         </div>
                       </td>
+                      <td className={`${tdClass} text-right`}>
+                        <button
+                          type="button"
+                          className={secondaryButtonSmClass}
+                          onClick={() => void openDetail(log.id)}
+                        >
+                          {t('student.llmLogs.viewDetail')}
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -184,6 +230,87 @@ export default function StudentLlmLogsPage() {
           </>
         )}
       </Card>
+
+      {/* 详情 Dialog：元数据 + Prompt / 响应全文（JSON 自动格式化，等宽可滚动） */}
+      {detail !== null && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('student.llmLogs.detailTitle')}
+          onClick={closeDetail}
+        >
+          <div
+            className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-soft"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-neutral-100 px-5 py-3">
+              <h2 className="text-base font-bold text-neutral-800">{t('student.llmLogs.detailTitle')}</h2>
+              <button type="button" className={secondaryButtonSmClass} onClick={closeDetail}>
+                {t('student.llmLogs.close')}
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+              <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('student.llmLogs.colAgent')}</dt>
+                  <dd className="text-sm font-medium text-neutral-700">{detail.agentKey}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('student.llmLogs.colTime')}</dt>
+                  <dd className="text-sm text-neutral-700">{dateFormatter.format(new Date(detail.createdAt))}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('student.llmLogs.colProvider')}</dt>
+                  <dd className="text-sm text-neutral-700">{detail.providerName ?? '—'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('student.llmLogs.colModel')}</dt>
+                  <dd className="text-sm text-neutral-700">{detail.modelName ?? '—'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('student.llmLogs.colTokens')}</dt>
+                  <dd className="text-sm text-neutral-700">
+                    {t('student.llmLogs.tokenSplit', {
+                      prompt: detail.promptTokens,
+                      completion: detail.completionTokens,
+                    })}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('student.llmLogs.colLatency')}</dt>
+                  <dd className="text-sm text-neutral-700">{detail.latencyMs} ms</dd>
+                </div>
+                <div>
+                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('student.llmLogs.colStatus')}</dt>
+                  <dd className={`text-sm ${statusColorClass(detail.status)}`}>
+                    {t(statusLabelKey(detail.status))}
+                    {detail.cacheHit ? ` · ${t('student.llmLogs.cacheHit')}` : ''}
+                  </dd>
+                </div>
+                {detail.errorMessage && (
+                  <div className="sm:col-span-2">
+                    <dt className="text-xs uppercase tracking-wide text-neutral-400">
+                      {t('student.llmLogs.colErrorMessage')}
+                    </dt>
+                    <dd className="text-sm text-red-600">{detail.errorMessage}</dd>
+                  </div>
+                )}
+              </dl>
+
+              <h3 className="mt-4 text-sm font-bold text-neutral-800">{t('student.llmLogs.requestPrompt')}</h3>
+              <pre className="mt-1 max-h-60 overflow-auto rounded-lg bg-neutral-50 p-3 font-mono text-xs leading-relaxed text-neutral-700">
+                {prettyJson(detail.requestPrompt)}
+              </pre>
+
+              <h3 className="mt-4 text-sm font-bold text-neutral-800">{t('student.llmLogs.responseBody')}</h3>
+              <pre className="mt-1 max-h-60 overflow-auto rounded-lg bg-neutral-50 p-3 font-mono text-xs leading-relaxed text-neutral-700">
+                {prettyJson(detail.responseBody)}
+              </pre>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
