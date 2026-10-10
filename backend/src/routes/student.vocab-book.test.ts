@@ -4,7 +4,8 @@
  * 用两个学生账号对独立临时 SQLite 库验证：
  * 1. 解析链：字典精确匹配 + 动词变位反查（hablo → hablar）；
  * 2. 幂等：重复添加 added=false，删除后可重新入本；topicId 回填来源 Topic；
- * 3. 词典外生词：手动补录创建私有词条，其他学生 lookup / list 均不可见；
+ * 3. 词典外生词：显式双释义（API 兼容）或 LEXICOGRAPHER LLM 生成释义创建
+ *    私有词条，其他学生 lookup / list 均不可见；
  * 4. 越权：学生 B 无法删除学生 A 的生词（SRS_VOCAB_NOT_FOUND）；
  * 5. 参数校验：VOCAB_WORD_INVALID / VOCAB_TRANSLATION_REQUIRED / RBAC。
  */
@@ -303,6 +304,60 @@ test('词典外生词：私有词条创建 + topicId 回填 + 其他学生不可
   assert.equal(deleteByA.statusCode, 200);
 });
 
+test('词典外生词（LLM 路径）：无人工释义 → LEXICOGRAPHER 生成释义入本 + 日志落库', async () => {
+  // 不传释义：后台走 LEXICOGRAPHER Agent（测试环境无供应商 → 离线确定性回退）
+  const add = await app.inject({
+    method: 'POST',
+    url: '/api/v1/student/vocab-book',
+    headers: authHeaders(tokenA),
+    payload: { word: 'chiquito', topicId },
+  });
+  assert.equal(add.statusCode, 200);
+  assert.equal(add.json().added, true);
+  assert.equal(add.json().entry.word, 'chiquito');
+  // 离线回退释义为非空占位（真实环境为 LLM 生成的中英释义）
+  assert.ok(add.json().entry.translationZh.length > 0);
+  assert.ok(add.json().entry.translationEn.length > 0);
+  const llmVocabId = add.json().vocabId as number;
+
+  // 私有词条口径与手动补录一致
+  const row = await prisma.userVocabulary.findUniqueOrThrow({
+    where: { id: llmVocabId },
+    include: { vocabEntry: true },
+  });
+  assert.equal(row.vocabEntry.isUserCreated, true);
+  assert.equal(row.vocabEntry.createdByUserId, studentA.id);
+  assert.equal(row.topicId, topicId);
+
+  // 调用日志落库：LEXICOGRAPHER + 离线回退 status='FALLBACK'（POLA-74 口径）
+  const log = await prisma.llmCallLog.findFirst({
+    where: { agentKey: 'LEXICOGRAPHER', userId: studentA.id },
+    orderBy: { id: 'desc' },
+  });
+  assert.ok(log);
+  assert.equal(log.status, 'FALLBACK');
+  assert.ok(log.requestPrompt.includes('chiquito'));
+
+  // 学生 B 不可见 A 的 LLM 生成私有词条
+  const lookupByB = await app.inject({
+    method: 'GET',
+    url: '/api/v1/student/vocab-book/lookup?word=chiquito',
+    headers: authHeaders(tokenB),
+  });
+  assert.equal(lookupByB.json().found, false);
+
+  // 幂等：重放（仍无释义）→ added=false，不触发第二次 LLM 调用之外的副作用
+  const again = await app.inject({
+    method: 'POST',
+    url: '/api/v1/student/vocab-book',
+    headers: authHeaders(tokenA),
+    payload: { word: 'chiquito' },
+  });
+  assert.equal(again.statusCode, 200);
+  assert.equal(again.json().added, false);
+  assert.equal(again.json().vocabId, llmVocabId);
+});
+
 test('参数与 RBAC：VOCAB_WORD_INVALID / VOCAB_TRANSLATION_REQUIRED / 管理端禁入', async () => {
   const emptyWord = await app.inject({
     method: 'POST',
@@ -326,7 +381,7 @@ test('参数与 RBAC：VOCAB_WORD_INVALID / VOCAB_TRANSLATION_REQUIRED / 管理�
     method: 'POST',
     url: '/api/v1/student/vocab-book',
     headers: authHeaders(tokenA),
-    payload: { word: 'chiquito', translationZh: '小的' },
+    payload: { word: 'palabrita', translationZh: '小的' },
   });
   assert.equal(missingTranslations.statusCode, 422);
   assert.equal(missingTranslations.json().error.code, 'VOCAB_TRANSLATION_REQUIRED');

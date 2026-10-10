@@ -5,13 +5,15 @@
  * - `VocabEntry` = 词条本体（词 + 中英释义 + 词性/阴阳性 + 变位表）；
  * - `UserVocabulary` = 学生生词本行（SRS 状态 + 来源 Topic）。
  *
- * 词条解析链：选中词 → 归一化 → 精确匹配 → 动词变位反查 → 未命中交由
- * 前端手动补录（POST 时创建私有词条）。私有词条仅创建者可见。
+ * 词条解析链：选中词 → 归一化 → 精确匹配 → 动词变位反查 → 未命中由
+ * LEXICOGRAPHER Agent 生成中英释义后创建私有词条（调用方显式传入释义时
+ * 优先采用，保持 API 兼容）。私有词条仅创建者可见。
  */
 import type { User, VocabEntry } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { AppError } from '../lib/errors';
 import { utcNow } from '../utils/datetime';
+import { runLexicographer } from '../agents/lexicographer';
 
 /** 词条客户端视角（生词本 lookup / add 响应共用）。 */
 export interface VocabBookEntryView {
@@ -167,8 +169,10 @@ async function assertTopicExists(topicId: number): Promise<void> {
  *
  * - 解析命中 → upsert `UserVocabulary`（幂等；已在生词本返回 added=false，
  *   topicId 传入且原行为空时回填来源 Topic）。
- * - 未命中且中/英释义齐全 → 创建私有 `VocabEntry` 后入本；
- *   释义缺失 → VOCAB_TRANSLATION_REQUIRED。
+ * - 未命中 → 中/英释义由 LEXICOGRAPHER Agent（LLM 结构化）生成后创建私有
+ *   `VocabEntry` 入本；调用方显式传入双释义时优先采用（API 兼容），
+ *   只传其一 → VOCAB_TRANSLATION_REQUIRED。LLM 失败原样上抛
+ *   （LLM_PROVIDER_UNAVAILABLE / LLM_TIMEOUT / CONTENT_GENERATION_FAILED）。
  */
 export async function addVocabToBook(user: User, input: AddVocabToBookInput): Promise<AddVocabToBookResult> {
   const word = assertVocabWord(input.word);
@@ -210,10 +214,25 @@ export async function addVocabToBook(user: User, input: AddVocabToBookInput): Pr
     return { vocabId: created.id, added: true, entry: toEntryView(entry) };
   }
 
-  // ---- 词典外生词：手动补录释义后创建私有词条 ----
-  const translationZh = (input.translationZh ?? '').trim();
-  const translationEn = (input.translationEn ?? '').trim();
-  if (!translationZh || !translationEn) {
+  // ---- 词典外生词：释义来源 = 调用方显式传入（双释义齐全）或 LEXICOGRAPHER LLM 生成 ----
+  let translationZh = (input.translationZh ?? '').trim();
+  let translationEn = (input.translationEn ?? '').trim();
+  let wordType = input.wordType;
+  if (!translationZh && !translationEn) {
+    // 无人工释义 → 后台 LLM 结构化生成（无供应商时离线回退，见 lexicographer.ts）
+    const gloss = await runLexicographer(user, word);
+    translationZh = gloss.translationZh.trim();
+    translationEn = gloss.translationEn.trim();
+    wordType = wordType ?? gloss.wordType;
+    if (!translationZh || !translationEn) {
+      // Schema 已约束非空，此处兜底 trim 后为空白的异常输出
+      throw new AppError('CONTENT_GENERATION_FAILED', {
+        agentKey: 'LEXICOGRAPHER',
+        reason: 'EMPTY_GLOSS',
+      });
+    }
+  } else if (!translationZh || !translationEn) {
+    // 只传其一：视为不完整的手动补录（API 兼容口径）
     throw new AppError('VOCAB_TRANSLATION_REQUIRED', {
       fields: ['translationZh', 'translationEn'],
     });
@@ -229,7 +248,7 @@ export async function addVocabToBook(user: User, input: AddVocabToBookInput): Pr
   const entry = await prisma.vocabEntry.create({
     data: {
       word,
-      wordType: input.wordType ?? 'PHRASE',
+      wordType: wordType ?? 'PHRASE',
       translationZh,
       translationEn,
       isUserCreated: true,

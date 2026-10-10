@@ -251,7 +251,7 @@ export function lookupVocabBookWord(word: string): Promise<VocabBookLookup> {
   return apiFetch<VocabBookLookup>(`/student/vocab-book/lookup?${query.toString()}`);
 }
 
-/** 加入生词本（幂等；词典外生词需同时提供中英释义）。 */
+/** 加入生词本（幂等；词典外生词由后台 LLM 生成中英释义，translation* 仅 API 兼容保留）。 */
 export function addVocabBookEntry(input: {
   word: string;
   topicId?: number;

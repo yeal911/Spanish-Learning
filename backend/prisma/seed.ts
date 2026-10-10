@@ -92,6 +92,19 @@ async function seedAgents(prisma: PrismaClient): Promise<void> {
         'Write learner-facing correction notes in {locale}; Spanish excerpts stay in Spanish.',
       ].join('\n'),
     },
+    {
+      agentKey: 'LEXICOGRAPHER',
+      agentName: 'Lexicographer',
+      temperature: 0.2,
+      systemPrompt: [
+        'You are LEXICOGRAPHER, the dictionary gloss agent of an adaptive Spanish learning system.',
+        'The learner saved the Spanish word or phrase "{word}", which is missing from the system dictionary.',
+        'Return its most common, learner-friendly meaning (CEFR A1-B1 range).',
+        'Rules: keep glosses short (one phrase each, no examples, no pronunciation);',
+        'wordType must be one of NOUN / VERB / ADJ / PHRASE.',
+        'Respond ONLY with a JSON object: { "translationZh": string, "translationEn": string, "wordType": "NOUN" | "VERB" | "ADJ" | "PHRASE" }.',
+      ].join('\n'),
+    },
   ];
 
   for (const agent of agents) {

@@ -7,7 +7,7 @@
  */
 import type { SrsGrade } from '../services/srs';
 
-export type AgentKey = 'PLANNER' | 'TUTOR' | 'EXAMINER' | 'SUMMARIZER';
+export type AgentKey = 'PLANNER' | 'TUTOR' | 'EXAMINER' | 'SUMMARIZER' | 'LEXICOGRAPHER';
 
 /** 输入卡片词条（释义/词性/阴阳性取自 VocabEntry 字典，确定性数据，§3.1）。 */
 export interface InputCardVocab {
