@@ -21,6 +21,7 @@ const STUDENT_NAV: NavItem[] = [
   { path: '/', key: 'nav.home', end: true },
   { path: '/daily', key: 'nav.dailyTask', end: false },
   { path: '/dashboard', key: 'nav.dashboard', end: false },
+  { path: '/topics', key: 'nav.topics', end: false },
   { path: '/vocab-book', key: 'nav.vocabBook', end: false },
   { path: '/llm-logs', key: 'nav.llmLogs', end: false },
 ];
@@ -104,8 +105,8 @@ export default function AppLayout() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  // 管理端为多栏布局，内容区比学生端更宽（原 MainWidth 逻辑）。
-  const wide = pathname.startsWith('/admin');
+  // 管理端与学习地图为多栏布局，内容区比其余学生端页面更宽（原 MainWidth 逻辑）。
+  const wide = pathname.startsWith('/admin') || pathname.startsWith('/topics');
 
   // 路由切换后收起移动端抽屉
   useEffect(() => {

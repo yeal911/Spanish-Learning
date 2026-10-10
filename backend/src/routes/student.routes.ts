@@ -7,6 +7,7 @@
  * - GET  /api/v1/student/dashboard           Dashboard v2 汇总指标
  * - GET  /api/v1/student/progress/trend      近 14 天趋势（timezone 日界分桶）
  * - GET  /api/v1/student/progress/weak-points 弱点画像 + 建议Topic
+ * - GET  /api/v1/student/progress/topics   学习地图：全级别 Topic 进展（POLA-72-5）
  * - GET  /api/v1/student/review-forecast     未来 N 天复习预报
  * - GET  /api/v1/student/llm-logs            本人 LLM 调用日志（POLA-72-3，隐私裁剪）
  * - GET  /api/v1/student/vocab-book/lookup   生词本词条解析（精确 / 变位反查）
@@ -22,7 +23,7 @@ import { Principal } from '../lib/jwt';
 import { authenticate, requireRole } from '../middleware/auth';
 import { parsePagination } from '../lib/validate';
 import { buildDailyTask } from '../services/daily-task';
-import { getDashboard, getReviewForecast, getTrend, getWeakPoints } from '../services/dashboard';
+import { getDashboard, getReviewForecast, getTopicProgressMap, getTrend, getWeakPoints } from '../services/dashboard';
 import { applySrsGrade, isSrsGrade } from '../services/srs';
 import { submitPractice } from '../services/submit-practice';
 import {
@@ -221,6 +222,13 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
     const principal = req.user as Principal;
     const user = await requireActiveStudent(principal.id);
     return getWeakPoints(user);
+  });
+
+  // 学习地图（POLA-72-5）：全部级别 Topic 进展，无进度记录按 TODO / 0 / null 返回
+  app.get('/api/v1/student/progress/topics', { preHandler: studentAuth }, async (req) => {
+    const principal = req.user as Principal;
+    const user = await requireActiveStudent(principal.id);
+    return getTopicProgressMap(user);
   });
 
   // 复习预报（?days=1-30，默认 7；首日含已到期词）

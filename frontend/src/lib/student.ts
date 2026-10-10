@@ -101,6 +101,32 @@ export interface ReviewForecastDay {
   dueCount: number;
 }
 
+// -------------------- 学习地图（POLA-72-5） --------------------
+
+export type TopicStatus = 'TODO' | 'IN_PROGRESS' | 'COMPLETED';
+
+export interface TopicProgressItem {
+  topicId: number;
+  title: string;
+  /** 多语标题（{"zh-CN": "...", "en": "..."}），缺省回退 title。 */
+  titleLocal: Record<string, string> | null;
+  grammarFocus: string | null;
+  status: TopicStatus;
+  masteryScore: number;
+  lastStudied: string | null;
+}
+
+export interface TopicProgressLevel {
+  level: string;
+  topics: TopicProgressItem[];
+}
+
+export interface TopicProgress {
+  currentLevel: string;
+  summary: { completed: number; inProgress: number; total: number };
+  levels: TopicProgressLevel[];
+}
+
 export function fetchDailyTask(): Promise<DailyTask> {
   return apiFetch<DailyTask>('/student/daily-task');
 }
@@ -123,6 +149,11 @@ export function fetchWeakPoints(): Promise<{ weakTags: WeakPointTag[] }> {
 
 export function fetchReviewForecast(days = 7): Promise<{ forecast: ReviewForecastDay[] }> {
   return apiFetch<{ forecast: ReviewForecastDay[] }>(`/student/review-forecast?days=${days}`);
+}
+
+/** 学习地图：全部级别 Topic 进展（无进度记录按 TODO / 0 / null 返回）。 */
+export function fetchTopicProgress(): Promise<TopicProgress> {
+  return apiFetch<TopicProgress>('/student/progress/topics');
 }
 
 export function submitPractice(input: {

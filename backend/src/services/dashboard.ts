@@ -44,6 +44,88 @@ export interface ReviewForecastDay {
   dueCount: number;
 }
 
+// -------------------- 学习地图（POLA-72-5） --------------------
+
+export type TopicStatus = 'TODO' | 'IN_PROGRESS' | 'COMPLETED';
+
+export interface TopicProgressItem {
+  topicId: number;
+  title: string;
+  /** 多语标题 JSON（{"zh-CN": "...", "en": "..."}），解析失败 / 未配置为 null。 */
+  titleLocal: Record<string, string> | null;
+  grammarFocus: string | null;
+  status: TopicStatus;
+  masteryScore: number;
+  lastStudied: string | null;
+}
+
+export interface TopicProgressLevel {
+  level: string;
+  topics: TopicProgressItem[];
+}
+
+export interface TopicProgressResponse {
+  currentLevel: string;
+  summary: { completed: number; inProgress: number; total: number };
+  levels: TopicProgressLevel[];
+}
+
+/** titleLocal JSON 容错解析：坏数据不炸接口，回退 null（前端再回退 title）。 */
+function parseTitleLocal(raw: string | null): Record<string, string> | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * GET /student/progress/topics（POLA-72-5 学习地图）：
+ * 返回全部 CEFR 级别（A1→C2）的 Topic 进展，无进度记录按 TODO / 0 / null 返回，
+ * 形成完整学习地图供前端按级别分节动画展示。
+ */
+export async function getTopicProgressMap(user: User): Promise<TopicProgressResponse> {
+  const [topics, progresses] = await Promise.all([
+    prisma.topic.findMany({
+      orderBy: [{ level: 'asc' }, { sortOrder: 'asc' }],
+      select: { id: true, level: true, sortOrder: true, title: true, titleLocal: true, grammarFocus: true },
+    }),
+    prisma.userTopicProgress.findMany({ where: { userId: user.id } }),
+  ]);
+  const progressByTopicId = new Map(progresses.map((p) => [p.topicId, p]));
+
+  // 按 CEFR 顺序分节（level 字符串排序恰好同序，这里显式按大纲顺序兜底）
+  const levels: TopicProgressLevel[] = CEFR_LEVELS.map((level) => ({
+    level,
+    topics: topics
+      .filter((t) => t.level === level)
+      .map((t) => {
+        const p = progressByTopicId.get(t.id);
+        return {
+          topicId: t.id,
+          title: t.title,
+          titleLocal: parseTitleLocal(t.titleLocal),
+          grammarFocus: t.grammarFocus,
+          status: (p?.status as TopicStatus) ?? 'TODO',
+          masteryScore: p?.masteryScore ?? 0,
+          lastStudied: p?.lastStudied ? p.lastStudied.toISOString() : null,
+        };
+      }),
+  }));
+
+  return {
+    currentLevel: user.currentLevel,
+    summary: {
+      completed: progresses.filter((p) => p.status === 'COMPLETED').length,
+      inProgress: progresses.filter((p) => p.status === 'IN_PROGRESS').length,
+      total: topics.length,
+    },
+    levels,
+  };
+}
+
 /** streak（§6.3）：按 timezone 日界聚合学习日（以 DailyLog 为准），从今天或昨天向前连续计数。 */
 export function computeStreakDays(dayKeys: Set<string>, todayKey: string): number {
   const keyToDate = (key: string) => {

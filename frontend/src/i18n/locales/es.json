@@ -43,6 +43,7 @@
     "home": "Inicio",
     "dailyTask": "Tarea diaria",
     "dashboard": "Panel de aprendizaje",
+    "topics": "Mapa de aprendizaje",
     "vocabBook": "Cuaderno de palabras",
     "llmLogs": "Registro de llamadas",
     "openMenu": "Abrir el menú de navegación"
@@ -117,6 +118,19 @@
       "suggestedTopics": "Temas sugeridos: {{topics}}",
       "forecastTitle": "Previsión de repasos (7 días)",
       "forecastToday": "Hoy"
+    },
+    "topics": {
+      "title": "Mapa de aprendizaje",
+      "description": "Explora el estado y el dominio de todos los temas, agrupados por nivel CEFR.",
+      "statusTodo": "Sin empezar",
+      "statusInProgress": "En curso",
+      "statusCompleted": "Completado",
+      "mastery": "Dominio",
+      "summaryCompleted": "Completados",
+      "summaryInProgress": "En curso",
+      "summaryTotal": "Total de temas",
+      "currentLevel": "Nivel actual",
+      "empty": "Aún no hay temas en este nivel."
     },
     "llmLogs": {
       "title": "Registro de llamadas",

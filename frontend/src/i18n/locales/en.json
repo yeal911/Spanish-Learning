@@ -43,6 +43,7 @@
     "home": "Home",
     "dailyTask": "Daily task",
     "dashboard": "Dashboard",
+    "topics": "Learning map",
     "vocabBook": "Vocab book",
     "llmLogs": "Call logs",
     "openMenu": "Open navigation menu"
@@ -117,6 +118,19 @@
       "suggestedTopics": "Suggested topics: {{topics}}",
       "forecastTitle": "Review forecast (next 7 days)",
       "forecastToday": "Today"
+    },
+    "topics": {
+      "title": "Learning map",
+      "description": "Browse the status and mastery of all topics, grouped by CEFR level.",
+      "statusTodo": "Not started",
+      "statusInProgress": "In progress",
+      "statusCompleted": "Completed",
+      "mastery": "Mastery",
+      "summaryCompleted": "Completed",
+      "summaryInProgress": "In progress",
+      "summaryTotal": "Total topics",
+      "currentLevel": "Current level",
+      "empty": "No topics in this level yet."
     },
     "llmLogs": {
       "title": "Call logs",

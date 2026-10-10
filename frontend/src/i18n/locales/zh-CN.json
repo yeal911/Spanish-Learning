@@ -43,6 +43,7 @@
     "home": "首页",
     "dailyTask": "每日任务",
     "dashboard": "学习面板",
+    "topics": "学习地图",
     "vocabBook": "生词本",
     "llmLogs": "调用日志",
     "openMenu": "打开导航菜单"
@@ -117,6 +118,19 @@
       "suggestedTopics": "建议 Topic：{{topics}}",
       "forecastTitle": "未来 7 天复习预报",
       "forecastToday": "今天"
+    },
+    "topics": {
+      "title": "学习地图",
+      "description": "按 CEFR 级别浏览全部 Topic 的学习状态与掌握度进展。",
+      "statusTodo": "未开始",
+      "statusInProgress": "学习中",
+      "statusCompleted": "已完成",
+      "mastery": "掌握度",
+      "summaryCompleted": "已完成",
+      "summaryInProgress": "学习中",
+      "summaryTotal": "Topic 总数",
+      "currentLevel": "当前级别",
+      "empty": "该级别暂无 Topic。"
     },
     "llmLogs": {
       "title": "调用日志",
