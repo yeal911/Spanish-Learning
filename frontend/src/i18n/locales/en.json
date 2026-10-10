@@ -43,6 +43,7 @@
     "home": "Home",
     "dailyTask": "Daily task",
     "dashboard": "Dashboard",
+    "llmLogs": "Call logs",
     "openMenu": "Open navigation menu"
   },
   "student": {
@@ -115,6 +116,28 @@
       "suggestedTopics": "Suggested topics: {{topics}}",
       "forecastTitle": "Review forecast (next 7 days)",
       "forecastToday": "Today"
+    },
+    "llmLogs": {
+      "title": "Call logs",
+      "description": "Records of your AI learning assistant's calls: status, provider, token usage and latency.",
+      "colAgent": "Agent",
+      "colStatus": "Status",
+      "colProvider": "Provider",
+      "colModel": "Model",
+      "colTokens": "Tokens",
+      "colLatency": "Latency",
+      "colTime": "Time",
+      "statusSuccess": "Success",
+      "statusError": "Error",
+      "statusFallback": "Offline fallback",
+      "cacheHit": "Cache hit",
+      "filterAgentKey": "Filter by agent",
+      "filterAllStatus": "All statuses",
+      "empty": "No call records yet.",
+      "totalCalls": "{{count}} records",
+      "prevPage": "Previous",
+      "nextPage": "Next",
+      "pageIndicator": "Page {{page}} / {{total}}"
     }
   },
   "admin": {

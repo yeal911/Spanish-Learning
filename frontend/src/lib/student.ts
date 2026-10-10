@@ -137,3 +137,40 @@ export function submitPractice(input: {
     json: input,
   });
 }
+
+// -------------------- LLM 调用日志（POLA-72-3） --------------------
+
+export type LlmLogStatus = 'SUCCESS' | 'ERROR' | 'FALLBACK';
+
+export interface StudentLlmLogEntry {
+  id: number;
+  agentKey: string;
+  /** SUCCESS / ERROR / FALLBACK（POLA-74 三分口径）。 */
+  status: LlmLogStatus;
+  cacheHit: boolean;
+  /** 实际调用的供应商标识（离线回退 / cacheHit 为 null）。 */
+  providerName: string | null;
+  modelName: string | null;
+  promptTokens: number;
+  completionTokens: number;
+  latencyMs: number;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+/** 本人调用日志（隐私裁剪：不含 requestPrompt / responseBody）。 */
+export function fetchStudentLlmLogs(params: {
+  agentKey?: string;
+  status?: LlmLogStatus;
+  page?: number;
+  limit?: number;
+}): Promise<{ items: StudentLlmLogEntry[]; page: number; limit: number; total: number }> {
+  const query = new URLSearchParams();
+  if (params.agentKey) query.set('agentKey', params.agentKey);
+  if (params.status) query.set('status', params.status);
+  query.set('page', String(params.page ?? 1));
+  query.set('limit', String(params.limit ?? 20));
+  return apiFetch<{ items: StudentLlmLogEntry[]; page: number; limit: number; total: number }>(
+    `/student/llm-logs?${query.toString()}`,
+  );
+}

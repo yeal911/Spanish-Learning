@@ -8,6 +8,7 @@
  * - GET  /api/v1/student/progress/trend      近 14 天趋势（timezone 日界分桶）
  * - GET  /api/v1/student/progress/weak-points 弱点画像 + 建议Topic
  * - GET  /api/v1/student/review-forecast     未来 N 天复习预报
+ * - GET  /api/v1/student/llm-logs            本人 LLM 调用日志（POLA-72-3，隐私裁剪）
  */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -15,6 +16,7 @@ import { AppError } from '../lib/errors';
 import prisma from '../lib/prisma';
 import { Principal } from '../lib/jwt';
 import { authenticate, requireRole } from '../middleware/auth';
+import { parsePagination } from '../lib/validate';
 import { buildDailyTask } from '../services/daily-task';
 import { getDashboard, getReviewForecast, getTrend, getWeakPoints } from '../services/dashboard';
 import { applySrsGrade, isSrsGrade } from '../services/srs';
@@ -216,4 +218,64 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
     }
     return getReviewForecast(user, days);
   });
+
+  // -------------------- LLM 调用日志（POLA-72-3：学生本人视角） --------------------
+
+  // 本人调用日志：强制 userId = 当前学生（绝不接受客户端传入 userId）；
+  // 隐私裁剪 —— 不返回 requestPrompt / responseBody（全量正文仅管理端审计可见），
+  // errorMessage 保留（排障需要）。状态口径三分与管理端一致（POLA-74）。
+  app.get<{ Querystring: Record<string, string | undefined> }>(
+    '/api/v1/student/llm-logs',
+    { preHandler: studentAuth },
+    async (req) => {
+      const principal = req.user as Principal;
+      const user = await requireActiveStudent(principal.id);
+
+      const { page, limit } = parsePagination(req.query);
+      // 学生端单页上限比管理端紧（50 vs 200），防止一次性拉全量
+      if (limit > 50) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { field: 'limit', allowedRange: [1, 50] });
+      }
+      const { agentKey, status } = req.query;
+      if (status !== undefined && !['SUCCESS', 'ERROR', 'FALLBACK'].includes(status)) {
+        throw new AppError('VALIDATION_INVALID_PARAM', {
+          field: 'status',
+          allowed: ['SUCCESS', 'ERROR', 'FALLBACK'],
+        });
+      }
+
+      const where = {
+        userId: user.id,
+        ...(agentKey ? { agentKey } : {}),
+        ...(status ? { status } : {}),
+      };
+      const [total, logs] = await Promise.all([
+        prisma.llmCallLog.count({ where }),
+        prisma.llmCallLog.findMany({
+          where,
+          orderBy: { id: 'desc' },
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+      ]);
+      return {
+        items: logs.map((l) => ({
+          id: l.id,
+          agentKey: l.agentKey,
+          status: l.status,
+          cacheHit: l.cacheHit,
+          providerName: l.providerName,
+          modelName: l.modelName,
+          promptTokens: l.promptTokens,
+          completionTokens: l.completionTokens,
+          latencyMs: l.latencyMs,
+          errorMessage: l.errorMessage,
+          createdAt: l.createdAt,
+        })),
+        page,
+        limit,
+        total,
+      };
+    },
+  );
 }

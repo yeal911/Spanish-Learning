@@ -43,6 +43,7 @@
     "home": "Inicio",
     "dailyTask": "Tarea diaria",
     "dashboard": "Panel de aprendizaje",
+    "llmLogs": "Registro de llamadas",
     "openMenu": "Abrir el menú de navegación"
   },
   "student": {
@@ -115,6 +116,28 @@
       "suggestedTopics": "Temas sugeridos: {{topics}}",
       "forecastTitle": "Previsión de repasos (7 días)",
       "forecastToday": "Hoy"
+    },
+    "llmLogs": {
+      "title": "Registro de llamadas",
+      "description": "Registros de las llamadas de tu asistente de IA de aprendizaje: estado, proveedor, tokens y duración.",
+      "colAgent": "Agente",
+      "colStatus": "Estado",
+      "colProvider": "Proveedor",
+      "colModel": "Modelo",
+      "colTokens": "Tokens",
+      "colLatency": "Duración",
+      "colTime": "Hora",
+      "statusSuccess": "Éxito",
+      "statusError": "Error",
+      "statusFallback": "Respaldo sin conexión",
+      "cacheHit": "Caché",
+      "filterAgentKey": "Filtrar por agente",
+      "filterAllStatus": "Todos los estados",
+      "empty": "Aún no hay registros de llamadas.",
+      "totalCalls": "{{count}} registros",
+      "prevPage": "Anterior",
+      "nextPage": "Siguiente",
+      "pageIndicator": "Página {{page}} / {{total}}"
     }
   },
   "admin": {

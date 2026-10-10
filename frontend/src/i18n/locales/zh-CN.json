@@ -43,6 +43,7 @@
     "home": "首页",
     "dailyTask": "每日任务",
     "dashboard": "学习面板",
+    "llmLogs": "调用日志",
     "openMenu": "打开导航菜单"
   },
   "student": {
@@ -115,6 +116,28 @@
       "suggestedTopics": "建议 Topic：{{topics}}",
       "forecastTitle": "未来 7 天复习预报",
       "forecastToday": "今天"
+    },
+    "llmLogs": {
+      "title": "调用日志",
+      "description": "你的 AI 学习助手调用记录：状态、供应商、Token 消耗与耗时。",
+      "colAgent": "Agent",
+      "colStatus": "状态",
+      "colProvider": "供应商",
+      "colModel": "模型",
+      "colTokens": "Tokens",
+      "colLatency": "耗时",
+      "colTime": "时间",
+      "statusSuccess": "成功",
+      "statusError": "失败",
+      "statusFallback": "离线回退",
+      "cacheHit": "命中",
+      "filterAgentKey": "按 Agent 过滤",
+      "filterAllStatus": "全部状态",
+      "empty": "暂无调用记录。",
+      "totalCalls": "共 {{count}} 条",
+      "prevPage": "上一页",
+      "nextPage": "下一页",
+      "pageIndicator": "{{page}} / {{total}} 页"
     }
   },
   "admin": {
