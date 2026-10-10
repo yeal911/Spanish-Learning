@@ -50,6 +50,16 @@ export default function AdminLlmPage() {
     apiFormat: LlmApiFormat;
   }>({ provider: '', modelName: '', apiKey: '', baseUrl: '', apiFormat: 'openai_compatible' });
 
+  // 行内编辑态（POLA-73）：editingId 为当前编辑的供应商 id；apiKey 留空 → 不传 → 后端不覆盖
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editForm, setEditForm] = useState<{
+    provider: string;
+    modelName: string;
+    apiKey: string;
+    baseUrl: string;
+    apiFormat: LlmApiFormat;
+  }>({ provider: '', modelName: '', apiKey: '', baseUrl: '', apiFormat: 'openai_compatible' });
+
   const reloadProviders = useCallback(async () => {
     try {
       const res = await fetchLlmProviders();
@@ -108,6 +118,39 @@ export default function AdminLlmPage() {
     }
   }
 
+  function startEdit(p: LlmProvider) {
+    setEditingId(p.id);
+    setEditForm({
+      provider: p.provider,
+      modelName: p.modelName,
+      apiKey: '',
+      baseUrl: p.baseUrl ?? '',
+      apiFormat: p.apiFormat,
+    });
+  }
+
+  async function handleSaveEdit(p: LlmProvider) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      await updateLlmProvider(p.id, {
+        provider: editForm.provider.trim(),
+        modelName: editForm.modelName.trim(),
+        baseUrl: editForm.baseUrl.trim() || undefined,
+        apiFormat: editForm.apiFormat,
+        // 留空不传：后端对缺省/空串 apiKey 不覆盖既有 Key
+        apiKey: editForm.apiKey.trim() || undefined,
+      });
+      setNotice(t('admin.llm.providerUpdated'));
+      setEditingId(null);
+      await reloadProviders();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const percentFormatter = useMemo(
     () => new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1 }),
     [i18n.language],
@@ -129,28 +172,107 @@ export default function AdminLlmPage() {
         ) : (
           <ul className="divide-y divide-neutral-100">
             {providers.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 py-2 hover:bg-neutral-50">
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2 truncate text-sm font-medium text-neutral-800">
-                    {p.provider} · {p.modelName}
-                    <DotBadge>
-                      {t(
-                        p.apiFormat === 'anthropic'
-                          ? 'admin.llm.apiFormatAnthropic'
-                          : 'admin.llm.apiFormatOpenai',
-                      )}
-                    </DotBadge>
-                    {!p.isActive && <DotBadge>{t('admin.llm.inactive')}</DotBadge>}
-                  </p>
-                  <p className="truncate text-xs text-neutral-400">
-                    {p.hasApiKey
-                      ? t('admin.llm.keyConfigured', { masked: p.maskedApiKey })
-                      : t('admin.llm.keyMissing')}
-                  </p>
+              <li key={p.id} className="py-2 hover:bg-neutral-50">
+                <div className="flex items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-2 truncate text-sm font-medium text-neutral-800">
+                      {p.provider} · {p.modelName}
+                      <DotBadge>
+                        {t(
+                          p.apiFormat === 'anthropic'
+                            ? 'admin.llm.apiFormatAnthropic'
+                            : 'admin.llm.apiFormatOpenai',
+                        )}
+                      </DotBadge>
+                      {!p.isActive && <DotBadge>{t('admin.llm.inactive')}</DotBadge>}
+                    </p>
+                    <p className="truncate text-xs text-neutral-400">
+                      {p.hasApiKey
+                        ? t('admin.llm.keyConfigured', { masked: p.maskedApiKey })
+                        : t('admin.llm.keyMissing')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className={secondaryButtonSmClass}
+                    onClick={() => startEdit(p)}
+                    disabled={busy}
+                  >
+                    {t('admin.llm.edit')}
+                  </button>
+                  {/* 编辑态与启用/停用互斥：该行编辑中时禁用 toggle */}
+                  <button
+                    type="button"
+                    className={secondaryButtonSmClass}
+                    onClick={() => toggleActive(p)}
+                    disabled={busy || editingId === p.id}
+                  >
+                    {p.isActive ? t('admin.llm.disable') : t('admin.llm.enable')}
+                  </button>
                 </div>
-                <button type="button" className={secondaryButtonSmClass} onClick={() => toggleActive(p)} disabled={busy}>
-                  {p.isActive ? t('admin.llm.disable') : t('admin.llm.enable')}
-                </button>
+                {editingId === p.id && (
+                  <div
+                    className="mt-2 grid gap-3 rounded-lg bg-neutral-50 p-3 md:grid-cols-2"
+                    aria-label={t('admin.llm.editProvider')}
+                  >
+                    <input
+                      className={inputClass}
+                      placeholder={t('admin.llm.providerName')}
+                      value={editForm.provider}
+                      onChange={(e) => setEditForm({ ...editForm, provider: e.target.value })}
+                    />
+                    <input
+                      className={inputClass}
+                      placeholder={t('admin.llm.modelName')}
+                      value={editForm.modelName}
+                      onChange={(e) => setEditForm({ ...editForm, modelName: e.target.value })}
+                    />
+                    <input
+                      className={inputClass}
+                      type="password"
+                      placeholder={t('admin.llm.apiKeyKeepHint')}
+                      value={editForm.apiKey}
+                      onChange={(e) => setEditForm({ ...editForm, apiKey: e.target.value })}
+                    />
+                    <select
+                      className={inputClass}
+                      aria-label={t('admin.llm.apiFormat')}
+                      value={editForm.apiFormat}
+                      onChange={(e) => setEditForm({ ...editForm, apiFormat: e.target.value as LlmApiFormat })}
+                    >
+                      <option value="openai_compatible">{t('admin.llm.apiFormatOpenai')}</option>
+                      <option value="anthropic">{t('admin.llm.apiFormatAnthropic')}</option>
+                    </select>
+                    <div className="flex gap-2 md:col-span-2">
+                      <input
+                        className={inputClass}
+                        placeholder={
+                          editForm.apiFormat === 'anthropic'
+                            ? t('admin.llm.baseUrlPlaceholderAnthropic')
+                            : t('admin.llm.baseUrl')
+                        }
+                        value={editForm.baseUrl}
+                        onChange={(e) => setEditForm({ ...editForm, baseUrl: e.target.value })}
+                      />
+                      <button
+                        type="button"
+                        className={primaryButtonClass}
+                        onClick={() => handleSaveEdit(p)}
+                        disabled={busy || !editForm.provider.trim() || !editForm.modelName.trim()}
+                      >
+                        {t('admin.llm.save')}
+                      </button>
+                      <button
+                        type="button"
+                        className={secondaryButtonSmClass}
+                        onClick={() => setEditingId(null)}
+                        disabled={busy}
+                      >
+                        {t('common.cancel')}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
