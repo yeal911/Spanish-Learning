@@ -2,6 +2,17 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer components {
+  /* 登录页暖色 aurora 背景：brand-50 基底上叠 brand/accent 淡色光晕 */
+  .aurora-bg {
+    background:
+      radial-gradient(52rem 36rem at 12% 18%, rgba(244, 217, 192, 0.55), transparent 65%),
+      radial-gradient(44rem 32rem at 88% 28%, rgba(201, 242, 236, 0.45), transparent 65%),
+      radial-gradient(48rem 34rem at 50% 95%, rgba(238, 187, 146, 0.4), transparent 65%),
+      linear-gradient(160deg, #fdf8f3 0%, #fbf7f2 60%, #effaf8 100%);
+  }
+}
+
 @layer base {
   body {
     /* 极浅暖色渐变基底（与 brand-50 同族，保持克制） */

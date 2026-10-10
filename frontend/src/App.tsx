@@ -67,13 +67,24 @@ function MainWidth() {
   );
 }
 
+/** 登录页为全屏沉浸式布局：不渲染全局 Header，也不受内容宽度容器约束。 */
+function AppFrame() {
+  const { pathname } = useLocation();
+  if (pathname === '/login') {
+    return <AppRoutes />;
+  }
+  return (
+    <div className="min-h-screen">
+      <Header />
+      <MainWidth />
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <AuthProvider>
-      <div className="min-h-screen">
-        <Header />
-        <MainWidth />
-      </div>
+      <AppFrame />
     </AuthProvider>
   );
 }
