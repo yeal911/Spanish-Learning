@@ -213,6 +213,8 @@ export default function TopicProgressPage() {
   const { t, i18n } = useTranslation();
   const [progress, setProgress] = useState<TopicProgress | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  // 级别过滤：'' 为全部；选项由响应中实际出现的级别派生（不硬编码 A1–C2）
+  const [levelFilter, setLevelFilter] = useState<string>('');
 
   useEffect(() => {
     fetchTopicProgress()
@@ -246,11 +248,37 @@ export default function TopicProgressPage() {
     );
   }
 
+  // 过滤选项：响应中实际出现的级别（汇总数字保持全局口径，不受过滤影响）
+  const visibleLevels = levelFilter === ''
+    ? progress.levels
+    : progress.levels.filter((level) => level.level === levelFilter);
+
   return (
     <div className="mt-8 space-y-5">
       <div>
         <h1 className="text-lg font-bold text-neutral-800">{t('student.topics.title')}</h1>
         <p className="mt-0.5 text-sm text-neutral-500">{t('student.topics.description')}</p>
+      </div>
+
+      {/* 级别过滤：仅控制下方 section 渲染 */}
+      <div className="flex items-center gap-2">
+        <label htmlFor="topic-level-filter" className="text-xs font-medium text-neutral-500">
+          {t('student.topics.filterLevel')}
+        </label>
+        <select
+          id="topic-level-filter"
+          className="h-8 rounded-lg border border-neutral-200 bg-white px-2 text-[13px] text-neutral-600 outline-none transition-colors ease-out-fast focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+          value={levelFilter}
+          onChange={(e) => setLevelFilter(e.target.value)}
+          aria-label={t('student.topics.filterLevel')}
+        >
+          <option value="">{t('student.topics.allLevels')}</option>
+          {progress.levels.map((level) => (
+            <option key={level.level} value={level.level}>
+              {level.level}
+            </option>
+          ))}
+        </select>
       </div>
 
       {/* 汇总区：currentLevel + 三个 count-up 数字 */}
@@ -261,9 +289,9 @@ export default function TopicProgressPage() {
         <SummaryTile label={t('student.topics.summaryTotal')} value={<CountUp value={progress.summary.total} />} />
       </div>
 
-      {/* A1 → C2 路径：逐级分节 */}
+      {/* A1 → C2 路径：逐级分节（受级别过滤控制） */}
       <div className="space-y-4">
-        {progress.levels.map((level, i) => (
+        {visibleLevels.map((level, i) => (
           <div key={level.level} className="animate-fade-in-up" style={{ animationDelay: `${i * 75}ms` }}>
             <LevelSection level={level} currentLevel={progress.currentLevel} />
           </div>

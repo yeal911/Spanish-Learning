@@ -7,6 +7,7 @@ import {
   lookupVocabBookWord,
   type VocabBookWordType,
 } from '../lib/student';
+import { WR_CONJ_URL, WR_ES_EN_URL, openReference } from '../lib/wordreference';
 
 /**
  * 划词添加生词（POLA-72-4，含所有者追加需求）。
@@ -19,10 +20,6 @@ import {
  * 查询中英文释义中…（lookup / LLM gloss）→ 添加到生词本中… → 已完成添加。
  * 结果以右下角 toast 提示（无 toast 库依赖，与全站轻依赖口径一致）。
  */
-
-/** WordReference 西英词典 / 动词变位表（单词拼接在地址后）。 */
-const WR_ES_EN_URL = 'https://www.wordreference.com/esen/';
-const WR_CONJ_URL = 'https://www.wordreference.com/conj/esverbs.aspx?v=';
 
 type AddStatus = 'idle' | 'adding';
 
@@ -55,11 +52,6 @@ function isSpanishWord(raw: string): boolean {
   if (word.length < 2 || word.length > 100) return false;
   if (/\s/.test(word)) return false;
   return /^[\p{L}\p{M}]+(?:['-][\p{L}\p{M}]+)*$/u.test(word);
-}
-
-/** 新窗口打开外部词典页（noopener 防止反向引用泄漏）。 */
-function openReference(url: string, word: string): void {
-  window.open(`${url}${encodeURIComponent(word)}`, '_blank', 'noopener,noreferrer');
 }
 
 export default function WordSelectionAssistant({

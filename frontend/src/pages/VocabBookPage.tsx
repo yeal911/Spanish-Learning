@@ -5,6 +5,7 @@ import {
   fetchVocabBook,
   type VocabBookItem,
 } from '../lib/student';
+import { WR_CONJ_URL, WR_ES_EN_URL, openReference } from '../lib/wordreference';
 import {
   Card,
   EmptyState,
@@ -186,14 +187,36 @@ export default function VocabBookPage() {
                             {dateFormatter.format(new Date(item.nextReviewAt))}
                           </td>
                           <td className="py-1.5 pr-3 text-right">
-                            <button
-                              type="button"
-                              className={dangerButtonSmClass}
-                              disabled={removingId === item.vocabId}
-                              onClick={() => void handleRemove(item.vocabId)}
-                            >
-                              {t('student.vocabBook.remove')}
-                            </button>
+                            <div className="flex justify-end gap-1.5">
+                              <button
+                                type="button"
+                                className={secondaryButtonSmClass}
+                                onClick={() => openReference(WR_ES_EN_URL, item.word)}
+                                aria-label={t('student.vocabBook.lookupMeaning')}
+                                title={t('student.vocabBook.lookupMeaning')}
+                              >
+                                {t('student.vocabBook.queryMeaningShort')}
+                              </button>
+                              {item.wordType === 'VERB' && (
+                                <button
+                                  type="button"
+                                  className={secondaryButtonSmClass}
+                                  onClick={() => openReference(WR_CONJ_URL, item.word)}
+                                  aria-label={t('student.vocabBook.lookupConjugation')}
+                                  title={t('student.vocabBook.lookupConjugation')}
+                                >
+                                  {t('student.vocabBook.queryConjugationShort')}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className={dangerButtonSmClass}
+                                disabled={removingId === item.vocabId}
+                                onClick={() => void handleRemove(item.vocabId)}
+                              >
+                                {t('student.vocabBook.remove')}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}

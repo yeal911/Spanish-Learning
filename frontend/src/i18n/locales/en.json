@@ -130,7 +130,9 @@
       "summaryInProgress": "In progress",
       "summaryTotal": "Total topics",
       "currentLevel": "Current level",
-      "empty": "No topics in this level yet."
+      "empty": "No topics in this level yet.",
+      "filterLevel": "Level",
+      "allLevels": "All"
     },
     "llmLogs": {
       "title": "Call logs",
@@ -184,7 +186,9 @@
       "total": "{{count}} words",
       "prevPage": "Previous",
       "nextPage": "Next",
-      "pageIndicator": "Page {{page}} / {{total}}"
+      "pageIndicator": "Page {{page}} / {{total}}",
+      "queryMeaningShort": "Meaning",
+      "queryConjugationShort": "Conjugation"
     }
   },
   "admin": {

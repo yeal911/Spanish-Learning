@@ -130,7 +130,9 @@
       "summaryInProgress": "En curso",
       "summaryTotal": "Total de temas",
       "currentLevel": "Nivel actual",
-      "empty": "Aún no hay temas en este nivel."
+      "empty": "Aún no hay temas en este nivel.",
+      "filterLevel": "Nivel",
+      "allLevels": "Todos"
     },
     "llmLogs": {
       "title": "Registro de llamadas",
@@ -184,7 +186,9 @@
       "total": "{{count}} palabras",
       "prevPage": "Anterior",
       "nextPage": "Siguiente",
-      "pageIndicator": "Página {{page}} / {{total}}"
+      "pageIndicator": "Página {{page}} / {{total}}",
+      "queryMeaningShort": "Significado",
+      "queryConjugationShort": "Conjugación"
     }
   },
   "admin": {

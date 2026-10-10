@@ -26,9 +26,9 @@ const buttonSizes: Record<ButtonSize, string> = {
   sm: 'h-8 px-3 text-[13px]',
 };
 
-/** 按钮样式工厂：variant 决定配色，size 决定尺寸（sm 为紧凑尺寸）。 */
+/** 按钮样式工厂：variant 决定配色，size 决定尺寸（sm 为紧凑尺寸）。文案一律不折行（POLA-79-4）。 */
 export function buttonClass(variant: ButtonVariant = 'primary', size: ButtonSize = 'md') {
-  return `rounded-lg transition-colors ease-out-fast disabled:opacity-50 ${buttonVariants[variant]} ${buttonSizes[size]}`;
+  return `whitespace-nowrap rounded-lg transition-colors ease-out-fast disabled:opacity-50 ${buttonVariants[variant]} ${buttonSizes[size]}`;
 }
 
 export const primaryButtonClass = buttonClass('primary');
