@@ -18,6 +18,7 @@
  * - DEL  /api/v1/student/vocab-book/:vocabId 删除本人生词
  * - POST /api/v1/student/article-practice          获取或生成今日文章练习（幂等，POLA-79）
  * - POST /api/v1/student/article-practice/:id/submit  提交作答，LLM 批改 + 沉淀
+ * - GET  /api/v1/student/article-practice/today    今日练习预览（不触发 LLM，POLA-84-2）
  * - GET  /api/v1/student/article-practice          练习记录列表（分页）
  * - GET  /api/v1/student/article-practice/:id      练习详情
  */
@@ -31,6 +32,7 @@ import { parsePagination } from '../lib/validate';
 import {
   getArticlePractice,
   getOrCreateTodayPractice,
+  getTodayPracticePreview,
   listArticlePractices,
   submitArticlePractice,
 } from '../services/article-practice';
@@ -458,6 +460,14 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
       return submitArticlePractice(user, practiceId, input.answers);
     },
   );
+
+  // 今日练习预览（POLA-84-2）：绝不触发 LLM——无记录只返回 topic + level，
+  // 有记录全量返回 practice；须注册于 /:id 详情路由之前
+  app.get('/api/v1/student/article-practice/today', { preHandler: studentAuth }, async (req) => {
+    const principal = req.user as Principal;
+    const user = await requireActiveStudent(principal.id);
+    return getTodayPracticePreview(user);
+  });
 
   // 练习记录列表：createdAt 倒序，limit 默认 20、上限 50（与学生端日志分页口径一致）
   app.get<{ Querystring: Record<string, string | undefined> }>(

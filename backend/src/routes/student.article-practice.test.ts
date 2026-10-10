@@ -10,7 +10,9 @@
  * 4. 越权隔离：学生 B 无法读取/提交学生 A 的练习（统一 ARTICLE_PRACTICE_NOT_FOUND）；
  * 5. 无供应商环境走 offlineAuthor / offlineGrader 闭环，LlmCallLog 落 FALLBACK；
  * 6. Topic 选择：有进度取 lastStudied 最新，无进度取 currentLevel 下 sortOrder 最小；
- * 7. 参数校验：作答覆盖 / 分页上限 / RBAC。
+ * 7. 参数校验：作答覆盖 / 分页上限 / RBAC；
+ * 8. 今日预览（POLA-84-2）：无记录只返回 topic + level 且零 LLM 调用；
+ *    已有记录全量返回 practice，不重复生成。
  */
 import { execSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -49,6 +51,7 @@ let studentA: User; // UTC 时区，无进度记录（fallback Topic）
 let studentB: User; // Asia/Shanghai 时区，有进度记录（lastStudied 最新 Topic）
 let studentC: User; // UTC 时区（跨日界 / 校验 / 全错下限场景）
 let studentD: User; // mock 供应商真实 LLM 路径
+let studentE: User; // 今日预览 NONE 态（无任何练习记录）
 let tokenA = '';
 let tokenB = '';
 let tokenC = '';
@@ -454,6 +457,70 @@ test('RBAC：管理端禁入 / 未认证拒绝', async () => {
   assert.equal(asAdmin.json().error.code, 'AUTH_FORBIDDEN');
 
   const noAuth = await app.inject({ method: 'POST', url: '/api/v1/student/article-practice' });
+  assert.equal(noAuth.statusCode, 401);
+  assert.equal(noAuth.json().error.code, 'AUTH_INVALID_TOKEN');
+});
+
+test('今日预览（POLA-84-2）：无记录只返回 topic + level 且零 LLM 调用；有记录返回 practice 不重复生成', async () => {
+  // 新学生 E：无任何练习记录 → NONE 态（topic 取 fallback，级别取 currentLevel 快照）
+  studentE = await prisma.user.create({
+    data: {
+      username: 'Estudiante Artículo E',
+      email: 'article-e@example.com',
+      passwordHash: await bcrypt.hash('article-e-123', 10),
+    },
+  });
+  const loginE = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/student-login',
+    payload: { identifier: 'article-e@example.com', password: 'article-e-123' },
+  });
+  assert.equal(loginE.statusCode, 200);
+  const tokenE = loginE.json().token as string;
+
+  const preview = await app.inject({
+    method: 'GET',
+    url: '/api/v1/student/article-practice/today',
+    headers: authHeaders(tokenE),
+  });
+  assert.equal(preview.statusCode, 200);
+  const body = preview.json();
+  assert.equal(body.status, 'NONE');
+  assert.equal(body.practice, null);
+  assert.equal(body.topic.topicId, fallbackTopicId); // 无进度记录 → A1 sortOrder 最小
+  assert.ok(body.topic.topicTitle.length > 0);
+  assert.equal(body.level, 'A1');
+  assert.equal(await authorLogCount(studentE.id), 0, '预览端点零 LLM 调用');
+  assert.equal(await prisma.articlePractice.count({ where: { userId: studentE.id } }), 0, '预览不落库');
+
+  // 已有记录（studentA 今日已批改）→ practice 全量返回，不重复生成
+  const countA = await authorLogCount(studentA.id);
+  const previewA = await app.inject({
+    method: 'GET',
+    url: '/api/v1/student/article-practice/today',
+    headers: authHeaders(tokenA),
+  });
+  assert.equal(previewA.statusCode, 200);
+  const bodyA = previewA.json();
+  assert.equal(bodyA.status, 'GRADED');
+  assert.equal(bodyA.topic, null);
+  assert.equal(bodyA.level, 'A1');
+  assert.equal(bodyA.practice.status, 'GRADED');
+  assert.equal(bodyA.practice.score, 33);
+  assert.ok(bodyA.practice.article.length > 0);
+  assert.equal(bodyA.practice.grading.results.length, 15);
+  assert.equal(await authorLogCount(studentA.id), countA, '已有记录预览不得触发生成');
+
+  // RBAC：管理端禁入 / 未认证拒绝
+  const asAdmin = await app.inject({
+    method: 'GET',
+    url: '/api/v1/student/article-practice/today',
+    headers: authHeaders(adminToken),
+  });
+  assert.equal(asAdmin.statusCode, 403);
+  assert.equal(asAdmin.json().error.code, 'AUTH_FORBIDDEN');
+
+  const noAuth = await app.inject({ method: 'GET', url: '/api/v1/student/article-practice/today' });
   assert.equal(noAuth.statusCode, 401);
   assert.equal(noAuth.json().error.code, 'AUTH_INVALID_TOKEN');
 });

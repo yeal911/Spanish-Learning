@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../lib/api';
 import { Skeleton } from '../components/ui';
 import ArticlePracticeView from '../components/ArticlePracticeView';
+import WordSelectionAssistant from '../components/WordSelectionAssistant';
 import { fetchArticlePracticeDetail, type ArticlePractice } from '../lib/student';
 
 /**
@@ -12,6 +13,7 @@ import { fetchArticlePracticeDetail, type ArticlePractice } from '../lib/student
  * GENERATED（未完成）记录提供「继续作答」入口跳 /article-practice（当日练习
  * 即该记录，后端 get-or-generate 幂等返回）。他人/不存在记录按
  * error.ARTICLE_PRACTICE_NOT_FOUND 渲染错误态。
+ * 正文区域接入划词助手（POLA-84 需求点 4，topicId 取记录的 topicId）。
  */
 
 const primaryButtonClass =
@@ -94,9 +96,12 @@ export default function PracticeHistoryDetailPage() {
         </div>
       )}
 
-      <div className="animate-fade-in-up">
-        <ArticlePracticeView practice={practice} />
-      </div>
+      {/* 划词助手：覆盖详情正文（文章 + 题目 + 批改） */}
+      <WordSelectionAssistant topicId={practice.topicId}>
+        <div className="animate-fade-in-up">
+          <ArticlePracticeView practice={practice} />
+        </div>
+      </WordSelectionAssistant>
     </div>
   );
 }
