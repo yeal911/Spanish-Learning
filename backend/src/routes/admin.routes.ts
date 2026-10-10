@@ -8,6 +8,7 @@
  * - LLM 供应   GET/POST/PUT /admin/llm-providers*（Key 脱敏返回）
  * - LLM 日志   GET /admin/llm-logs（分页 + agentKey/username/cacheHit 过滤，审计含 cacheHit）
  *              GET /admin/llm-logs/:id（调用详情：输入/输出全量不截断，POLA-68-3）
+ *              DELETE /admin/llm-logs、POST /admin/llm-logs/batch-delete（全删/删选中，POLA-84-4）
  * - 成本报表   GET /admin/llm/cost-report（Token 支出、缓存节省、报错率告警，§7 监控口径）
  * - 学习分析   GET /admin/analytics/overview（级别分布 / 日活跃 / 得分趋势 / at-risk，§6.4）
  * - 错误标签   GET/PUT /admin/error-tags*（启用/停用、多语标签名，§9.4）
@@ -117,6 +118,11 @@ const errorTagUpdateSchema = z.object({
   labelLocal: localizedStringSchema.optional(),
   category: z.enum(['GRAMMAR', 'VOCAB', 'USAGE']).optional(),
   isActive: z.boolean().optional(),
+});
+
+/** LLM 日志批量删除（POLA-84-4）：ids 非空、每项正整数、单次上限 500。 */
+const llmLogBatchDeleteSchema = z.object({
+  ids: z.array(z.number().int().positive()).min(1).max(500),
 });
 
 /** Topic 视图：附 TopicVocab 词条 ID 列表（管理端勾选回显）。 */
@@ -908,6 +914,24 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       };
     },
   );
+
+  // -------------------- LLM 日志删除（POLA-84-4：全删 / 删选中） --------------------
+
+  // 删除全部日志（所有用户，不可恢复）
+  app.delete('/api/v1/admin/llm-logs', { preHandler: adminAuth }, async () => {
+    const { count } = await prisma.llmCallLog.deleteMany({});
+    return { deletedCount: count };
+  });
+
+  // 批量删除选中日志：ids 非空、每项正整数、单次上限 500
+  app.post('/api/v1/admin/llm-logs/batch-delete', { preHandler: adminAuth }, async (req) => {
+    const parsed = llmLogBatchDeleteSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new AppError('VALIDATION_INVALID_PARAM', { field: 'ids' });
+    }
+    const { count } = await prisma.llmCallLog.deleteMany({ where: { id: { in: parsed.data.ids } } });
+    return { deletedCount: count };
+  });
 
   // -------------------- LLM 成本报表（§8 /admin/llm 成本监控） --------------------
   app.get<{ Querystring: { days?: string } }>(

@@ -10,6 +10,8 @@
  *    非法 status → VALIDATION_INVALID_PARAM。
  * 5. 详情（POLA-72-6）：本人日志全量返回 Prompt / 响应正文；
  *    他人日志 / 无主日志 / 不存在 → NOT_FOUND（不泄露存在性）。
+ * 6. 删除（POLA-84-4）：batch-delete 只删本人（他人 id 静默不计入）、
+ *    空 / 非法 ids 校验；删除全部仅清本人，他人与无主日志保留。
  */
 import { execSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -443,4 +445,115 @@ test('详情 RBAC：管理端 Token → AUTH_FORBIDDEN；未登录 → 401', asy
   const noAuth = await app.inject({ method: 'GET', url: `/api/v1/student/llm-logs/${aLog.id}` });
   assert.equal(noAuth.statusCode, 401);
   assert.equal(noAuth.json().error.code, 'AUTH_INVALID_TOKEN');
+});
+
+// -------------------- 删除（POLA-84-4：本人全删 / 删选中，越权不计入） --------------------
+
+test('batch-delete：只删本人日志（他人 / 不存在 id 静默不计入）+ ids 校验', async () => {
+  // 此前用例中学生 A 余 4 条、B 余 1 条
+  const aLogs = await prisma.llmCallLog.findMany({
+    where: { userId: studentA.id },
+    orderBy: { id: 'asc' },
+  });
+  assert.equal(aLogs.length, 4);
+  const bLog = await prisma.llmCallLog.findFirstOrThrow({ where: { userId: studentB.id } });
+
+  // 混入 B 的日志 id 与不存在的 id → 只删本人 2 条，其余静默不计入
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/v1/student/llm-logs/batch-delete',
+    headers: authHeaders(tokenA),
+    payload: { ids: [aLogs[0].id, aLogs[1].id, bLog.id, 999999] },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.json().deletedCount, 2);
+  assert.equal(await prisma.llmCallLog.count({ where: { userId: studentA.id } }), 2);
+  // B 的日志原样保留
+  assert.equal(await prisma.llmCallLog.count({ where: { userId: studentB.id } }), 1);
+
+  // 空 ids → VALIDATION_INVALID_PARAM（field=ids）
+  const empty = await app.inject({
+    method: 'POST',
+    url: '/api/v1/student/llm-logs/batch-delete',
+    headers: authHeaders(tokenA),
+    payload: { ids: [] },
+  });
+  assert.equal(empty.statusCode, 400);
+  assert.equal(empty.json().error.code, 'VALIDATION_INVALID_PARAM');
+  assert.equal(empty.json().error.details.field, 'ids');
+
+  // 非正整数 / 超过单次上限 500 → 同口径校验失败
+  const bad = await app.inject({
+    method: 'POST',
+    url: '/api/v1/student/llm-logs/batch-delete',
+    headers: authHeaders(tokenA),
+    payload: { ids: [0] },
+  });
+  assert.equal(bad.statusCode, 400);
+  assert.equal(bad.json().error.details.field, 'ids');
+
+  const tooMany = await app.inject({
+    method: 'POST',
+    url: '/api/v1/student/llm-logs/batch-delete',
+    headers: authHeaders(tokenA),
+    payload: { ids: Array.from({ length: 501 }, (_, i) => i + 1) },
+  });
+  assert.equal(tooMany.statusCode, 400);
+  assert.equal(tooMany.json().error.details.field, 'ids');
+
+  // RBAC：管理端 Token → AUTH_FORBIDDEN；未登录 → 401
+  const asAdmin = await app.inject({
+    method: 'POST',
+    url: '/api/v1/student/llm-logs/batch-delete',
+    headers: authHeaders(adminToken),
+    payload: { ids: [1] },
+  });
+  assert.equal(asAdmin.statusCode, 403);
+  assert.equal(asAdmin.json().error.code, 'AUTH_FORBIDDEN');
+
+  const noAuth = await app.inject({
+    method: 'POST',
+    url: '/api/v1/student/llm-logs/batch-delete',
+    payload: { ids: [1] },
+  });
+  assert.equal(noAuth.statusCode, 401);
+});
+
+test('删除全部：仅删本人日志，他人与无主日志保留', async () => {
+  // batch 用例后 A 余 2 条
+  const before = await prisma.llmCallLog.count({ where: { userId: studentA.id } });
+  assert.equal(before, 2);
+
+  const res = await app.inject({
+    method: 'DELETE',
+    url: '/api/v1/student/llm-logs',
+    headers: authHeaders(tokenA),
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.json().deletedCount, 2);
+  assert.equal(await prisma.llmCallLog.count({ where: { userId: studentA.id } }), 0);
+
+  // B 的日志与无主日志（离线回退口径）不受影响
+  assert.equal(await prisma.llmCallLog.count({ where: { userId: studentB.id } }), 1);
+  assert.equal(await prisma.llmCallLog.count({ where: { userId: null } }), 1);
+
+  // 删除后本人列表为空
+  const list = await app.inject({
+    method: 'GET',
+    url: '/api/v1/student/llm-logs',
+    headers: authHeaders(tokenA),
+  });
+  assert.equal(list.json().total, 0);
+
+  // RBAC：管理端 Token → AUTH_FORBIDDEN；未登录 → 401
+  const asAdmin = await app.inject({
+    method: 'DELETE',
+    url: '/api/v1/student/llm-logs',
+    headers: authHeaders(adminToken),
+  });
+  assert.equal(asAdmin.statusCode, 403);
+  assert.equal(asAdmin.json().error.code, 'AUTH_FORBIDDEN');
+
+  const noAuth = await app.inject({ method: 'DELETE', url: '/api/v1/student/llm-logs' });
+  assert.equal(noAuth.statusCode, 401);
 });

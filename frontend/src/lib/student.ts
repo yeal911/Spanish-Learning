@@ -216,6 +216,19 @@ export function fetchStudentLlmLogDetail(id: number): Promise<StudentLlmLogDetai
   return apiFetch<StudentLlmLogDetail>(`/student/llm-logs/${id}`);
 }
 
+/** 删除本人全部 LLM 日志（不可恢复，POLA-84-4）。 */
+export function deleteAllStudentLlmLogs(): Promise<{ deletedCount: number }> {
+  return apiFetch<{ deletedCount: number }>('/student/llm-logs', { method: 'DELETE' });
+}
+
+/** 批量删除选中的本人日志（他人日志 id 服务端不计入；ids 单次上限 500，POLA-84-4）。 */
+export function batchDeleteStudentLlmLogs(ids: number[]): Promise<{ deletedCount: number }> {
+  return apiFetch<{ deletedCount: number }>('/student/llm-logs/batch-delete', {
+    method: 'POST',
+    json: { ids },
+  });
+}
+
 // -------------------- 生词本（POLA-72-4） --------------------
 
 export type VocabBookWordType = 'NOUN' | 'VERB' | 'ADJ' | 'PHRASE';
