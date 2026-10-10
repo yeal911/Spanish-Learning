@@ -40,6 +40,21 @@ describe('localDayStartUtc (§10.2 day boundary by User.timezone)', () => {
     // Local midnight 2026-11-01 00:00 EDT === 04:00Z (DST still in effect at midnight)
     assert.equal(toIsoUtc(localDayStartUtc(now, 'America/New_York')), '2026-11-01T04:00:00Z');
   });
+
+  it('returns the exact day boundary regardless of sub-second input (idempotency unique key)', () => {
+    const boundary = localDayStartUtc(new Date('2026-10-09T15:42:00.181Z'), 'UTC');
+    assert.equal(boundary.getTime(), new Date('2026-10-09T00:00:00Z').getTime());
+    // 同一本地日内任意时刻（含毫秒）计算结果恒定：(userId, practiceDate) 唯一键幂等依据
+    assert.equal(
+      localDayStartUtc(new Date('2026-10-09T15:42:00.999Z'), 'UTC').getTime(),
+      boundary.getTime(),
+    );
+    assert.equal(
+      localDayStartUtc(new Date('2026-10-09T23:59:59.500Z'), 'UTC').getTime(),
+      boundary.getTime(),
+    );
+    assert.equal(localDayStartUtc(new Date('2026-10-08T23:42:00.317Z'), 'Asia/Shanghai').getMilliseconds(), 0);
+  });
 });
 
 describe('localDateKeyInZone', () => {

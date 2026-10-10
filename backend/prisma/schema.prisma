@@ -58,6 +58,7 @@ model User {
   errorTagStats  UserErrorTagStat[]
   skillMastery   UserSkillMastery[]
   llmLogs        LlmCallLog[]
+  articlePractices ArticlePractice[]
 }
 
 // -------------------- 2. 大纲与学习进度 --------------------
@@ -79,6 +80,7 @@ model Topic {
   dailyLogs     DailyLog[]
   vocabularies  UserVocabulary[]
   topicVocabs   TopicVocab[]
+  articlePractices ArticlePractice[]
 }
 
 // 词汇字典（静态配置：中英双释义 + 动词变位表，管理端统一维护）
@@ -235,6 +237,35 @@ model LearningEvent {
 
   @@index([userId, createdAt])
   @@index([userId, type, createdAt])
+}
+
+// -------------------- 5.5 每日文章练习（POLA-79 / POLA-80） --------------------
+
+// 每日文章练习（POLA-79）：文章 + 15 题 + 作答 + 批改全量沉淀。
+// 不复用 DailyLog：DailyLog 绑定四阶段闭环的 exerciseResults / feedbackSummary
+// 结构，且分析引擎（趋势/streak）以 DailyLog 为数据源，混入异构记录会污染口径。
+model ArticlePractice {
+  id           Int       @id @default(autoincrement())
+  userId       Int
+  topicId      Int
+  level        String // 生成时 User.currentLevel 快照
+  locale       String // 生成时 User.locale 快照（批改反馈语言）
+  title        String // 文章标题（西语）
+  article      String // 文章正文（西语，级别适配）
+  questions    String // JSON: 15 题（5 选择 + 5 填空 + 5 造句，结构见 agents/author.ts）
+  answers      String? // JSON: [{ "questionId": 1, "answer": "..." }]（提交时写入）
+  grading      String? // JSON: { "results": [{ "questionId", "correct", "feedback" }], "overallComment", "score" }
+  score        Int? // 1-100（批改完成时写入；正确数/15×100，下限 1）
+  status       String    @default("GENERATED") // GENERATED, GRADED
+  practiceDate DateTime // 练习日 = localDayStartUtc(now, User.timezone)，每日一篇判定依据
+  submittedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id])
+
+  @@unique([userId, practiceDate])
 }
 
 // -------------------- 6. LLM 与 Agent 配置监控 --------------------

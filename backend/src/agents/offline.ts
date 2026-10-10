@@ -9,12 +9,18 @@
  * （§10.1）的确定性模拟，不是 UI 文案 —— UI 文案仍全部走前端 i18n 键。
  */
 import type {
+  ArticleAnswer,
+  ArticleQuestion,
+  GraderOutput,
   InputCardVocab,
   ScenarioCorrection,
   SummarizerOutput,
   TutorLlmOutput,
 } from './types';
+import type { AuthorQuestionDraft } from './author';
+import type { VocabEntry } from '@prisma/client';
 import type { SrsGrade } from '../services/srs';
+import { isAnswerCorrect, parseConjugations } from './examiner';
 
 type Locale = string;
 
@@ -160,4 +166,226 @@ export function offlineSummarizer(ctx: OfflineDetectorContext): SummarizerOutput
     grade,
     score,
   };
+}
+
+// -------------------- 每日文章练习（POLA-79 / POLA-80） --------------------
+
+/** 造句题指令模板（按 locale，与 examiner SENTENCE_INSTRUCTION 同口径）。 */
+const SENTENCE_BUILD_INSTRUCTION: Record<string, string> = {
+  'zh-CN': '用该词造一个西语句子',
+  en: 'Make a Spanish sentence with',
+  es: 'Haz una frase en español con',
+};
+
+/** 造句题考核点（按 locale）。 */
+const SENTENCE_ASSESSMENT_POINT: Record<string, string> = {
+  'zh-CN': '词汇运用',
+  en: 'Vocabulary usage',
+  es: 'Uso del vocabulario',
+};
+
+const VOCAB_ASSESSMENT_POINT: Record<string, string> = {
+  'zh-CN': '文章词汇理解',
+  en: 'Article vocabulary comprehension',
+  es: 'Comprensión del vocabulario del artículo',
+};
+
+/** offline 释义口径（与 examiner.listeningMeaning 一致：zh-CN 取中文，其余取英文）。 */
+function offlineMeaning(entry: Pick<VocabEntry, 'translationZh' | 'translationEn'>, locale: string): string {
+  return locale === 'zh-CN' ? entry.translationZh : entry.translationEn;
+}
+
+/** 兜底词条（Topic 无任何 TopicVocab 时保证 15 题可拼装）。 */
+const PLACEHOLDER_ENTRY: VocabEntry = {
+  id: 0,
+  word: 'palabra',
+  wordType: 'NOUN',
+  translationZh: '单词',
+  translationEn: 'word',
+  gender: null,
+  conjugations: null,
+  exampleSentence: 'La palabra es importante.',
+  isActive: true,
+  isUserCreated: false,
+  createdByUserId: null,
+  createdAt: new Date(0),
+  updatedAt: new Date(0),
+};
+
+/**
+ * AUTHOR 离线回退：由 Topic 标题 + TopicVocab 词条 + 字典变位表确定性拼装
+ * 模板文章与 15 题（5 选择 + 5 填空 + 5 造句）。词条释义/例句/变位一律
+ * verbatim 取自字典，不造释义（口径参照 offlineTutor / offlineSummarizer）。
+ */
+export function offlineAuthor(ctx: {
+  topicTitle: string;
+  grammarFocus: string;
+  level: string;
+  locale: string;
+  vocab: VocabEntry[];
+}): { title: string; article: string; questions: AuthorQuestionDraft[] } {
+  const vocab = ctx.vocab.length > 0 ? ctx.vocab : [PLACEHOLDER_ENTRY];
+  const pick = (i: number): VocabEntry => vocab[i % vocab.length];
+  const locale = ctx.locale;
+
+  const title = `Un día: ${ctx.topicTitle}`;
+
+  // 文章：Topic 引入句 + 字典例句（verbatim，词条例句不足时不强行重复）+ 收尾句
+  const examples: string[] = [];
+  for (let i = 0; i < Math.min(4, vocab.length); i++) {
+    const sentence = vocab[i].exampleSentence;
+    if (sentence && !examples.includes(sentence)) examples.push(sentence);
+  }
+  const article = [
+    `Hoy hablamos de "${ctx.topicTitle}".`,
+    ...examples,
+    `Es un tema muy útil para practicar${ctx.grammarFocus ? ` ${ctx.grammarFocus}` : ''}.`,
+  ].join(' ');
+
+  const questions: AuthorQuestionDraft[] = [];
+
+  // ---- 1-5 MULTIPLE_CHOICE：词 → 释义（4 选项含确定性干扰项） ----
+  for (let i = 0; i < 5; i++) {
+    const entry = pick(i);
+    const meaning = offlineMeaning(entry, locale);
+    const distractorPool = vocab
+      .map((v) => offlineMeaning(v, locale))
+      .filter((m) => m !== meaning);
+    const distractors: string[] = [];
+    for (let j = 0; j < vocab.length && distractors.length < 3; j++) {
+      const candidate = distractorPool[(i + j) % distractorPool.length];
+      if (candidate !== undefined && !distractors.includes(candidate)) distractors.push(candidate);
+    }
+    while (distractors.length < 3) distractors.push(`(opción ${distractors.length + 1})`);
+    const options = [meaning, ...distractors];
+    // 确定性乱序：按 (i + 1) 旋转，同一题每次展示顺序一致
+    const rotate = (i + 1) % options.length;
+    questions.push({
+      type: 'MULTIPLE_CHOICE',
+      prompt: `¿Qué significa «${entry.word}»?`,
+      options: [...options.slice(rotate), ...options.slice(0, rotate)],
+      answerKey: meaning,
+      assessmentPoint: VOCAB_ASSESSMENT_POINT[locale] ?? VOCAB_ASSESSMENT_POINT.en,
+    });
+  }
+
+  // ---- 6-10 FILL_IN_BLANK：优先动词变位填空（字典变位表），其次例句挖空 ----
+  const conjBlanks = vocab
+    .map((entry) => {
+      const conj = parseConjugations(entry);
+      if (!conj) return null;
+      const tense = 'PRESENTE' in conj.tenses ? 'PRESENTE' : Object.keys(conj.tenses)[0];
+      const form = conj.tenses[tense]?.['él'];
+      if (!form) return null;
+      return {
+        prompt: `Él ___ (${conj.infinitive}) [${tense}].`,
+        answerKey: form,
+        assessmentPoint: tense,
+      };
+    })
+    .filter((b): b is { prompt: string; answerKey: string; assessmentPoint: string } => b !== null);
+  const clozeBlanks = vocab
+    .map((entry) => {
+      if (!entry.exampleSentence) return null;
+      const pattern = new RegExp(entry.word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      if (!pattern.test(entry.exampleSentence)) return null;
+      return {
+        prompt: `${entry.exampleSentence.replace(pattern, '___')} (${entry.word})`,
+        answerKey: entry.word,
+        assessmentPoint: offlineMeaning(entry, locale),
+      };
+    })
+    .filter((b): b is { prompt: string; answerKey: string; assessmentPoint: string } => b !== null);
+  const blankPool = [...conjBlanks, ...clozeBlanks];
+  for (let i = 0; i < 5; i++) {
+    const blank = blankPool.length > 0
+      ? blankPool[i % blankPool.length]
+      : { prompt: 'Completa: ___ (palabra)', answerKey: 'palabra', assessmentPoint: 'Vocabulario' };
+    questions.push({
+      type: 'FILL_IN_BLANK',
+      prompt: blank.prompt,
+      options: null,
+      answerKey: blank.answerKey,
+      assessmentPoint: blank.assessmentPoint,
+    });
+  }
+
+  // ---- 11-15 SENTENCE：用 Topic 词条造句（参考答案取字典例句） ----
+  const sentenceInstruction = SENTENCE_BUILD_INSTRUCTION[locale] ?? SENTENCE_BUILD_INSTRUCTION.en;
+  const sentenceAssessment = SENTENCE_ASSESSMENT_POINT[locale] ?? SENTENCE_ASSESSMENT_POINT.en;
+  for (let i = 0; i < 5; i++) {
+    const entry = pick(i);
+    questions.push({
+      type: 'SENTENCE',
+      prompt: `${sentenceInstruction}: ${entry.word} (${offlineMeaning(entry, locale)})`,
+      options: null,
+      answerKey: entry.exampleSentence ?? entry.word,
+      assessmentPoint: sentenceAssessment,
+    });
+  }
+
+  return { title, article, questions };
+}
+
+/** GRADER 反馈模板（按 locale；西语引用保持西语）。 */
+const GRADER_FEEDBACK_CORRECT: Record<string, string> = {
+  'zh-CN': '回答正确。',
+  en: 'Correct.',
+  es: 'Correcto.',
+};
+const GRADER_FEEDBACK_WRONG: Record<string, string> = {
+  'zh-CN': '不正确。参考答案：',
+  en: 'Not correct. Reference answer: ',
+  es: 'Incorrecto. Respuesta de referencia: ',
+};
+const GRADER_OVERALL: Record<string, (correct: number) => string> = {
+  'zh-CN': (n) => `共答对 ${n}/15 题，继续加油！`,
+  en: (n) => `You answered ${n}/15 correctly. Keep going!`,
+  es: (n) => `Has acertado ${n}/15. ¡Sigue así!`,
+};
+
+/**
+ * GRADER 离线回退：确定性批改。
+ * - 客观题（MULTIPLE_CHOICE / FILL_IN_BLANK）：复用 examiner.isAnswerCorrect
+ *   按 answerKey 归一化匹配（与真实路径的服务端确定性复核同口径）；
+ * - SENTENCE：作答 ≥2 词且包含参考答案任一实词（≥3 字符）视为正确；
+ * - feedback / overallComment 按 locale 模板生成（西语引用保持西语）。
+ */
+export function offlineGrader(ctx: {
+  questions: ArticleQuestion[];
+  answers: ArticleAnswer[];
+  locale: string;
+}): GraderOutput {
+  const locale = ctx.locale;
+  const answerByQuestion = new Map(ctx.answers.map((a) => [a.questionId, a.answer]));
+  const correctFeedback = GRADER_FEEDBACK_CORRECT[locale] ?? GRADER_FEEDBACK_CORRECT.en;
+  const wrongFeedback = GRADER_FEEDBACK_WRONG[locale] ?? GRADER_FEEDBACK_WRONG.en;
+  const contentWords = (s: string): string[] =>
+    s
+      .toLowerCase()
+      .replace(/[¿¡.,!?;:()"“”'’-]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 3);
+
+  let correctCount = 0;
+  const results = ctx.questions.map((q) => {
+    const answer = answerByQuestion.get(q.questionId) ?? '';
+    let correct: boolean;
+    if (q.type === 'SENTENCE') {
+      const words = answer.trim().split(/\s+/).filter(Boolean);
+      const reference = new Set(contentWords(q.answerKey));
+      correct = words.length >= 2 && contentWords(answer).some((w) => reference.has(w));
+    } else {
+      correct = isAnswerCorrect(q.answerKey, answer);
+    }
+    if (correct) correctCount += 1;
+    return {
+      questionId: q.questionId,
+      correct,
+      feedback: correct ? correctFeedback : `${wrongFeedback}${q.answerKey}`,
+    };
+  });
+
+  const overall = (GRADER_OVERALL[locale] ?? GRADER_OVERALL.en)(correctCount);
+  return { results, overallComment: overall };
 }

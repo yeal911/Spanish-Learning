@@ -7,7 +7,14 @@
  */
 import type { SrsGrade } from '../services/srs';
 
-export type AgentKey = 'PLANNER' | 'TUTOR' | 'EXAMINER' | 'SUMMARIZER' | 'LEXICOGRAPHER';
+export type AgentKey =
+  | 'PLANNER'
+  | 'TUTOR'
+  | 'EXAMINER'
+  | 'SUMMARIZER'
+  | 'LEXICOGRAPHER'
+  | 'AUTHOR'
+  | 'GRADER';
 
 /** 输入卡片词条（释义/词性/阴阳性取自 VocabEntry 字典，确定性数据，§3.1）。 */
 export interface InputCardVocab {
@@ -80,4 +87,47 @@ export interface SummarizerOutput {
   errorTags: string[]; // 全部命中的标签并集
   grade: SrsGrade; // 情景输出的自动四档评分
   score: number; // 1-100
+}
+
+// -------------------- 每日文章练习（POLA-79 / POLA-80） --------------------
+
+/** 文章练习题型：5 选择 + 5 填空 + 5 造句（questionId 1-15，按题型分段）。 */
+export type ArticleQuestionType = 'MULTIPLE_CHOICE' | 'FILL_IN_BLANK' | 'SENTENCE';
+
+/** 落库题目（ArticlePractice.questions JSON 元素；answerKey 仅服务端持有）。 */
+export interface ArticleQuestion {
+  questionId: number; // 1-5 MULTIPLE_CHOICE、6-10 FILL_IN_BLANK、11-15 SENTENCE
+  type: ArticleQuestionType;
+  prompt: string;
+  options: string[] | null; // 仅 MULTIPLE_CHOICE 非 null（4 项）
+  answerKey: string;
+  assessmentPoint: string;
+}
+
+/** 客户端视角题目（GENERATED 态剥离 answerKey，防泄题）。 */
+export interface ArticleQuestionView {
+  questionId: number;
+  type: ArticleQuestionType;
+  prompt: string;
+  options: string[] | null;
+  assessmentPoint: string;
+}
+
+/** 学生作答（ArticlePractice.answers JSON 元素）。 */
+export interface ArticleAnswer {
+  questionId: number;
+  answer: string;
+}
+
+/** 逐题批改结果（ArticlePractice.grading.results 元素）。 */
+export interface ArticleGradingResult {
+  questionId: number;
+  correct: boolean;
+  feedback: string; // 按 User.locale 写，西语引用保持西语
+}
+
+/** GRADER 输出（score 由服务端按正确数确定性计算后一并落库）。 */
+export interface GraderOutput {
+  results: ArticleGradingResult[]; // 恰 15 项
+  overallComment: string;
 }

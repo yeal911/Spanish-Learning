@@ -1,0 +1,337 @@
+/**
+ * 每日文章练习（POLA-79 / POLA-80）。
+ *
+ * 流程：AUTHOR 按 Topic + 级别生成文章与 15 题（5 选择 + 5 填空 + 5 造句）
+ * → 学生作答 → GRADER 批改全部 15 题（客观题正误由服务端按 answerKey
+ * 确定性复核，防 LLM 误判）→ 文章/题目/作答/批改全量沉淀 ArticlePractice。
+ *
+ * 口径：
+ * - 每日一篇：practiceDate = localDayStartUtc(now, User.timezone)（与
+ *   daily-task 日界一致），(userId, practiceDate) 唯一，生成端点幂等；
+ * - answerKey 仅服务端持有，GENERATED 态响应一律剥离（防泄题）；
+ * - score = round(正确数 / 15 × 100)，下限 1（确定性计算，可解释）；
+ * - 不改 SRS 与 UserTopicProgress（文章练习是独立练习形态，不并入四阶段闭环）。
+ */
+import { Prisma } from '@prisma/client';
+import type { User } from '@prisma/client';
+import prisma from '../lib/prisma';
+import { AppError } from '../lib/errors';
+import { isAnswerCorrect } from '../agents/examiner';
+import { runAuthor } from '../agents/author';
+import { runGrader } from '../agents/grader';
+import type {
+  ArticleAnswer,
+  ArticleGradingResult,
+  ArticleQuestion,
+  ArticleQuestionView,
+  GraderOutput,
+} from '../agents/types';
+import { localDayStartUtc, utcNow } from '../utils/datetime';
+
+/** 题目客户端视角（GENERATED 态剥离 answerKey）。 */
+function toQuestionView(q: ArticleQuestion): ArticleQuestionView {
+  return {
+    questionId: q.questionId,
+    type: q.type,
+    prompt: q.prompt,
+    options: q.options,
+    assessmentPoint: q.assessmentPoint,
+  };
+}
+
+function parseQuestions(raw: string): ArticleQuestion[] {
+  return JSON.parse(raw) as ArticleQuestion[];
+}
+
+export interface ArticlePracticeGrading {
+  results: ArticleGradingResult[];
+  overallComment: string;
+  score: number;
+}
+
+export interface ArticlePracticeView {
+  id: number;
+  topicId: number;
+  topicTitle: string;
+  level: string;
+  title: string;
+  article: string;
+  status: string;
+  practiceDate: Date;
+  createdAt: Date;
+  submittedAt: Date | null;
+  score: number | null;
+  /** GENERATED 态剥离 answerKey；GRADED 态完整返回 */
+  questions: ArticleQuestionView[] | ArticleQuestion[];
+  answers: ArticleAnswer[] | null;
+  grading: ArticlePracticeGrading | null;
+}
+
+type ArticlePracticeRow = Prisma.ArticlePracticeGetPayload<{ include: { topic: true } }>;
+
+/** 落库行 → 响应视图（GENERATED 剥离 answerKey / answers / grading）。 */
+function toView(row: ArticlePracticeRow): ArticlePracticeView {
+  const questions = parseQuestions(row.questions);
+  const graded = row.status === 'GRADED';
+  return {
+    id: row.id,
+    topicId: row.topicId,
+    topicTitle: row.topic.title,
+    level: row.level,
+    title: row.title,
+    article: row.article,
+    status: row.status,
+    practiceDate: row.practiceDate,
+    createdAt: row.createdAt,
+    submittedAt: row.submittedAt,
+    score: row.score,
+    questions: graded ? questions : questions.map(toQuestionView),
+    answers: graded && row.answers ? (JSON.parse(row.answers) as ArticleAnswer[]) : null,
+    grading: graded && row.grading ? (JSON.parse(row.grading) as ArticlePracticeGrading) : null,
+  };
+}
+
+/**
+ * 选 Topic（只读查询，不走 PLANNER，避免四阶段副作用）：
+ * 该生 UserTopicProgress.lastStudied 最新的 Topic；无任何进度记录 →
+ * currentLevel 下 sortOrder 最小的 Topic。
+ */
+async function pickTopic(user: User) {
+  const latest = await prisma.userTopicProgress.findFirst({
+    where: { userId: user.id, lastStudied: { not: null } },
+    orderBy: { lastStudied: 'desc' },
+  });
+  if (latest) {
+    const topic = await prisma.topic.findUnique({ where: { id: latest.topicId } });
+    if (topic) return topic;
+  }
+  const fallback = await prisma.topic.findFirst({
+    where: { level: user.currentLevel },
+    orderBy: { sortOrder: 'asc' },
+  });
+  if (!fallback) {
+    throw new AppError('TOPIC_NOT_FOUND', { reason: 'NO_TOPIC_FOR_LEVEL', level: user.currentLevel });
+  }
+  return fallback;
+}
+
+/**
+ * 获取或生成今日练习（POST /student/article-practice，幂等）：
+ * 已存在 (userId, practiceDate) 行 → 直接返回，不重复生成、不产生 LLM 调用。
+ */
+export async function getOrCreateTodayPractice(user: User): Promise<ArticlePracticeView> {
+  const now = utcNow();
+  const practiceDate = localDayStartUtc(now, user.timezone);
+
+  const existing = await prisma.articlePractice.findUnique({
+    where: { userId_practiceDate: { userId: user.id, practiceDate } },
+    include: { topic: true },
+  });
+  if (existing) return toView(existing);
+
+  const topic = await pickTopic(user);
+  const topicVocabs = await prisma.topicVocab.findMany({
+    where: { topicId: topic.id, vocabEntry: { isActive: true } },
+    include: { vocabEntry: true },
+    orderBy: { vocabEntryId: 'asc' },
+  });
+
+  const authored = await runAuthor(user, topic, topicVocabs.map((tv) => tv.vocabEntry));
+
+  try {
+    const created = await prisma.articlePractice.create({
+      data: {
+        userId: user.id,
+        topicId: topic.id,
+        level: user.currentLevel,
+        locale: user.locale,
+        title: authored.title,
+        article: authored.article,
+        questions: JSON.stringify(authored.questions),
+        status: 'GENERATED',
+        practiceDate,
+      },
+      include: { topic: true },
+    });
+    return toView(created);
+  } catch (err) {
+    // 并发生成撞 (userId, practiceDate) 唯一键：取已生成行，保持幂等
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      const raced = await prisma.articlePractice.findUnique({
+        where: { userId_practiceDate: { userId: user.id, practiceDate } },
+        include: { topic: true },
+      });
+      if (raced) return toView(raced);
+    }
+    throw err;
+  }
+}
+
+/** 作答覆盖校验：须恰覆盖 15 题（每题一答，缺失/多余/未知 → VALIDATION_INVALID_PARAM）。 */
+function assertAnswerCoverage(questions: ArticleQuestion[], answers: ArticleAnswer[]): void {
+  const expectedIds = new Set(questions.map((q) => q.questionId));
+  const seen = new Set<number>();
+  for (const a of answers) {
+    if (!expectedIds.has(a.questionId) || seen.has(a.questionId)) {
+      throw new AppError('VALIDATION_INVALID_PARAM', {
+        field: 'answers',
+        reason: expectedIds.has(a.questionId) ? 'DUPLICATE_QUESTION_ID' : 'UNKNOWN_QUESTION_ID',
+        questionId: a.questionId,
+      });
+    }
+    seen.add(a.questionId);
+  }
+  if (seen.size !== expectedIds.size) {
+    const missing = [...expectedIds].filter((id) => !seen.has(id));
+    throw new AppError('VALIDATION_INVALID_PARAM', {
+      field: 'answers',
+      reason: 'MISSING_ANSWERS',
+      missingQuestionIds: missing,
+    });
+  }
+}
+
+/** 客观题确定性复核：MULTIPLE_CHOICE / FILL_IN_BLANK 以 answerKey 归一化匹配为准。 */
+function applyDeterministicRecheck(
+  questions: ArticleQuestion[],
+  answers: ArticleAnswer[],
+  graded: GraderOutput,
+): { results: ArticleGradingResult[]; score: number } {
+  const answerByQuestion = new Map(answers.map((a) => [a.questionId, a.answer]));
+  const correctByQuestion = new Map(graded.results.map((r) => [r.questionId, r]));
+
+  const results = questions.map((q) => {
+    const llm = correctByQuestion.get(q.questionId);
+    const answer = answerByQuestion.get(q.questionId) ?? '';
+    const correct =
+      q.type === 'SENTENCE'
+        ? (llm?.correct ?? false) // 造句题以 GRADER 判定为准
+        : isAnswerCorrect(q.answerKey, answer); // 客观题确定性复核（防 LLM 误判）
+    return {
+      questionId: q.questionId,
+      correct,
+      feedback: llm?.feedback ?? '',
+    };
+  });
+
+  const correctCount = results.filter((r) => r.correct).length;
+  const score = Math.max(1, Math.round((correctCount / questions.length) * 100));
+  return { results, score };
+}
+
+/**
+ * 提交作答并批改（POST /student/article-practice/:id/submit）：
+ * GRADER 批改全部 15 题 → 客观题确定性复核 → 写 answers / grading / score /
+ * status='GRADED' / submittedAt；沉淀 LearningEvent 与 User.lastStudyAt。
+ * 不改 SRS 与 UserTopicProgress（独立练习形态）。
+ */
+export async function submitArticlePractice(
+  user: User,
+  practiceId: number,
+  answers: ArticleAnswer[],
+): Promise<ArticlePracticeView> {
+  const record = await prisma.articlePractice.findFirst({
+    where: { id: practiceId, userId: user.id },
+    include: { topic: true },
+  });
+  if (!record) {
+    throw new AppError('ARTICLE_PRACTICE_NOT_FOUND', { practiceId });
+  }
+  if (record.status !== 'GENERATED') {
+    throw new AppError('ARTICLE_PRACTICE_ALREADY_SUBMITTED', { practiceId, status: record.status });
+  }
+
+  const questions = parseQuestions(record.questions);
+  assertAnswerCoverage(questions, answers);
+
+  const graded = await runGrader(user, record.title, record.article, questions, answers);
+  const { results, score } = applyDeterministicRecheck(questions, answers, graded);
+  const grading: ArticlePracticeGrading = {
+    results,
+    overallComment: graded.overallComment,
+    score,
+  };
+
+  const now = utcNow();
+  const updated = await prisma.articlePractice.update({
+    where: { id: record.id },
+    data: {
+      answers: JSON.stringify(answers),
+      grading: JSON.stringify(grading),
+      score,
+      status: 'GRADED',
+      submittedAt: now,
+    },
+    include: { topic: true },
+  });
+
+  await prisma.learningEvent.create({
+    data: {
+      userId: user.id,
+      type: 'ARTICLE_PRACTICE_SUBMITTED',
+      payload: JSON.stringify({ practiceId: record.id, topicId: record.topicId, score }),
+    },
+  });
+  await prisma.user.update({ where: { id: user.id }, data: { lastStudyAt: now } });
+
+  return toView(updated);
+}
+
+export interface ArticlePracticeListItem {
+  id: number;
+  topicTitle: string;
+  level: string;
+  title: string;
+  status: string;
+  score: number | null;
+  practiceDate: Date;
+  createdAt: Date;
+  submittedAt: Date | null;
+}
+
+/** 练习记录列表（GET /student/article-practice）：createdAt 倒序，不含正文与题目。 */
+export async function listArticlePractices(
+  user: User,
+  page: number,
+  limit: number,
+): Promise<{ items: ArticlePracticeListItem[]; page: number; limit: number; total: number }> {
+  const where = { userId: user.id };
+  const [total, rows] = await Promise.all([
+    prisma.articlePractice.count({ where }),
+    prisma.articlePractice.findMany({
+      where,
+      include: { topic: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+  ]);
+  return {
+    items: rows.map((row) => ({
+      id: row.id,
+      topicTitle: row.topic.title,
+      level: row.level,
+      title: row.title,
+      status: row.status,
+      score: row.score,
+      practiceDate: row.practiceDate,
+      createdAt: row.createdAt,
+      submittedAt: row.submittedAt,
+    })),
+    page,
+    limit,
+    total,
+  };
+}
+
+/** 练习详情（GET /student/article-practice/:id）：属当前学生，否则统一 404。 */
+export async function getArticlePractice(user: User, practiceId: number): Promise<ArticlePracticeView> {
+  const record = await prisma.articlePractice.findFirst({
+    where: { id: practiceId, userId: user.id },
+    include: { topic: true },
+  });
+  if (!record) {
+    throw new AppError('ARTICLE_PRACTICE_NOT_FOUND', { practiceId });
+  }
+  return toView(record);
+}

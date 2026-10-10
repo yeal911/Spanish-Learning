@@ -15,6 +15,10 @@
  * - POST /api/v1/student/vocab-book          加入生词本（幂等；词典外生词 LLM 释义）
  * - GET  /api/v1/student/vocab-book          本人生词本列表（分页 / 来源 Topic 过滤）
  * - DEL  /api/v1/student/vocab-book/:vocabId 删除本人生词
+ * - POST /api/v1/student/article-practice          获取或生成今日文章练习（幂等，POLA-79）
+ * - POST /api/v1/student/article-practice/:id/submit  提交作答，LLM 批改 + 沉淀
+ * - GET  /api/v1/student/article-practice          练习记录列表（分页）
+ * - GET  /api/v1/student/article-practice/:id      练习详情
  */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -23,6 +27,12 @@ import prisma from '../lib/prisma';
 import { Principal } from '../lib/jwt';
 import { authenticate, requireRole } from '../middleware/auth';
 import { parsePagination } from '../lib/validate';
+import {
+  getArticlePractice,
+  getOrCreateTodayPractice,
+  listArticlePractices,
+  submitArticlePractice,
+} from '../services/article-practice';
 import { buildDailyTask } from '../services/daily-task';
 import { getDashboard, getReviewForecast, getTopicProgressMap, getTrend, getWeakPoints } from '../services/dashboard';
 import { applySrsGrade, isSrsGrade } from '../services/srs';
@@ -70,6 +80,18 @@ const vocabBookAddSchema = z.object({
 /** POLA-76：LLM 释义解析（两段式入本第一阶段，只解析不入本）。 */
 const vocabBookGlossSchema = z.object({
   word: z.string(),
+});
+
+/** POLA-79：文章练习作答提交（须恰覆盖 15 题，覆盖校验在服务层）。 */
+const articlePracticeSubmitSchema = z.object({
+  answers: z
+    .array(
+      z.object({
+        questionId: z.number().int().positive(),
+        answer: z.string(),
+      }),
+    )
+    .min(1),
 });
 
 /** zod 校验失败 → VALIDATION_INVALID_PARAM（与 auth.routes 同口径）。 */
@@ -374,6 +396,61 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
         throw new AppError('VALIDATION_INVALID_PARAM', { field: 'vocabId' });
       }
       return deleteVocabBookEntry(user, vocabId);
+    },
+  );
+
+  // -------------------- 每日文章练习（POLA-79 / POLA-80） --------------------
+
+  // 获取或生成今日练习（幂等）：practiceDate 按 User.timezone 日界，每日一篇
+  app.post('/api/v1/student/article-practice', { preHandler: studentAuth }, async (req) => {
+    const principal = req.user as Principal;
+    const user = await requireActiveStudent(principal.id);
+    return getOrCreateTodayPractice(user);
+  });
+
+  // 提交作答：GRADER 批改全部 15 题 + 客观题确定性复核 + 全量沉淀
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/student/article-practice/:id/submit',
+    { preHandler: studentAuth },
+    async (req) => {
+      const principal = req.user as Principal;
+      const user = await requireActiveStudent(principal.id);
+      const practiceId = Number(req.params.id);
+      if (!Number.isInteger(practiceId) || practiceId <= 0) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { field: 'id' });
+      }
+      const input = parseBody(articlePracticeSubmitSchema, req.body);
+      return submitArticlePractice(user, practiceId, input.answers);
+    },
+  );
+
+  // 练习记录列表：createdAt 倒序，limit 默认 20、上限 50（与学生端日志分页口径一致）
+  app.get<{ Querystring: Record<string, string | undefined> }>(
+    '/api/v1/student/article-practice',
+    { preHandler: studentAuth },
+    async (req) => {
+      const principal = req.user as Principal;
+      const user = await requireActiveStudent(principal.id);
+      const { page, limit } = parsePagination(req.query);
+      if (limit > 50) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { field: 'limit', allowedRange: [1, 50] });
+      }
+      return listArticlePractices(user, page, limit);
+    },
+  );
+
+  // 练习详情：属当前学生（否则统一 ARTICLE_PRACTICE_NOT_FOUND，不泄露他人数据）
+  app.get<{ Params: { id: string } }>(
+    '/api/v1/student/article-practice/:id',
+    { preHandler: studentAuth },
+    async (req) => {
+      const principal = req.user as Principal;
+      const user = await requireActiveStudent(principal.id);
+      const practiceId = Number(req.params.id);
+      if (!Number.isInteger(practiceId) || practiceId <= 0) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { field: 'id' });
+      }
+      return getArticlePractice(user, practiceId);
     },
   );
 }

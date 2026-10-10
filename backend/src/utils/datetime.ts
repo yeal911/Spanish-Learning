@@ -24,8 +24,14 @@ export function utcNow(): Date {
 /**
  * 计算某时区在给定 UTC 时刻的偏移量（毫秒，东八区为 +8h）。
  * 基于 `Intl.DateTimeFormat`，无需额外时区库。
+ *
+ * 输入先截断到整秒：格式化部件只有秒级精度，若直接与含毫秒的输入相减，
+ * 亚秒部分会混入偏移量（真实时区偏移均为整分/整秒），导致 localDayStartUtc
+ * 返回值携带当前毫秒数 —— 同一天两次调用结果不同，破坏以日界为唯一键的
+ * 幂等判定（POLA-80 ArticlePractice (userId, practiceDate)）。
  */
 function zoneOffsetMs(utcMs: number, timeZone: string): number {
+  const utcSecMs = Math.floor(utcMs / 1000) * 1000;
   const dtf = new Intl.DateTimeFormat('en-US', {
     timeZone,
     hour12: false,
@@ -36,7 +42,7 @@ function zoneOffsetMs(utcMs: number, timeZone: string): number {
     minute: '2-digit',
     second: '2-digit',
   });
-  const parts = dtf.formatToParts(new Date(utcMs));
+  const parts = dtf.formatToParts(new Date(utcSecMs));
   const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? '0');
   const asUtc = Date.UTC(
     get('year'),
@@ -46,7 +52,7 @@ function zoneOffsetMs(utcMs: number, timeZone: string): number {
     get('minute'),
     get('second'),
   );
-  return asUtc - utcMs;
+  return asUtc - utcSecMs;
 }
 
 /**

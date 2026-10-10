@@ -41,6 +41,8 @@ const FALLBACK_PROMPTS: Record<AgentKey, string> = {
   EXAMINER: 'You are EXAMINER, the SRS drill agent. Respond ONLY with JSON.',
   SUMMARIZER: 'You are SUMMARIZER, the grading agent. Respond ONLY with JSON.',
   LEXICOGRAPHER: 'You are LEXICOGRAPHER, the dictionary gloss agent. Respond ONLY with JSON.',
+  AUTHOR: 'You are AUTHOR, the daily article writing agent. Respond ONLY with JSON.',
+  GRADER: 'You are GRADER, the article practice grading agent. Respond ONLY with JSON.',
 };
 
 /** 宽容解析 LLM 输出的 JSON 文本（容忍 ```json 代码围栏与前后空白）。 */
