@@ -942,6 +942,11 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     if (duplicate) {
       throw new AppError('VALIDATION_INVALID_PARAM', { field: 'email', reason: 'DUPLICATE' });
     }
+    // username 唯一约束（POLA-67）：撞重名提前返回结构化错误，避免落到 P2002
+    const duplicateName = await prisma.user.findUnique({ where: { username: input.username } });
+    if (duplicateName) {
+      throw new AppError('VALIDATION_INVALID_PARAM', { field: 'username', reason: 'DUPLICATE' });
+    }
     const student = await prisma.user.create({
       data: {
         email: input.email,
@@ -1000,6 +1005,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'STUDENT', id, reason: 'NOT_FOUND' });
       }
       const input = parseBody(studentUpdateSchema, req.body);
+      // username 唯一约束（POLA-67）：改名撞他人重名提前返回结构化错误
+      if (input.username !== undefined && input.username !== student.username) {
+        const duplicateName = await prisma.user.findUnique({ where: { username: input.username } });
+        if (duplicateName) {
+          throw new AppError('VALIDATION_INVALID_PARAM', { field: 'username', reason: 'DUPLICATE' });
+        }
+      }
       const updated = await prisma.user.update({
         where: { id },
         data: {

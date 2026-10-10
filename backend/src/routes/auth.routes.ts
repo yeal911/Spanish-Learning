@@ -13,7 +13,7 @@ const loginSchema = z.object({
 });
 
 const studentLoginSchema = z.object({
-  email: z.string().min(1),
+  identifier: z.string().min(1), // 用户名或邮箱（含 @ 视为邮箱）
   password: z.string().min(1),
 });
 
@@ -63,10 +63,12 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  // 学生登录
+  // 学生登录（identifier：用户名或邮箱，含 @ 按邮箱查，否则按用户名查）
   app.post('/api/v1/auth/student-login', async (req) => {
-    const { email, password } = parseBody(studentLoginSchema, req.body);
-    const user = await prisma.user.findUnique({ where: { email } });
+    const { identifier, password } = parseBody(studentLoginSchema, req.body);
+    const user = await prisma.user.findUnique({
+      where: identifier.includes('@') ? { email: identifier } : { username: identifier },
+    });
     if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
       throw new AppError('AUTH_INVALID_TOKEN', { reason: 'INVALID_CREDENTIALS', accountType: 'STUDENT' });
     }

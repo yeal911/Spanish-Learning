@@ -63,7 +63,7 @@ before(async () => {
   const studentLogin = await app.inject({
     method: 'POST',
     url: '/api/v1/auth/student-login',
-    payload: { email: 'student@example.com', password: 'student123' },
+    payload: { identifier: 'student@example.com', password: 'student123' },
   });
   assert.equal(studentLogin.statusCode, 200);
   studentToken = studentLogin.json().token as string;

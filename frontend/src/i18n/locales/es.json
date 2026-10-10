@@ -22,6 +22,8 @@
     "usernamePlaceholder": "Introduce el usuario de administrador",
     "email": "Correo electrónico",
     "emailPlaceholder": "Introduce el correo del estudiante",
+    "identifier": "Usuario o correo",
+    "identifierPlaceholder": "Introduce el usuario o el correo",
     "password": "Contraseña",
     "passwordPlaceholder": "Introduce la contraseña",
     "submit": "Entrar"

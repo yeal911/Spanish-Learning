@@ -22,6 +22,8 @@
     "usernamePlaceholder": "Enter admin username",
     "email": "Email",
     "emailPlaceholder": "Enter student email",
+    "identifier": "Username or email",
+    "identifierPlaceholder": "Enter username or email",
     "password": "Password",
     "passwordPlaceholder": "Enter password",
     "submit": "Sign in"

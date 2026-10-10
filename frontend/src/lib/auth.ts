@@ -47,8 +47,8 @@ export function adminLogin(username: string, password: string): Promise<SessionU
   return login('/auth/login', { username, password });
 }
 
-export function studentLogin(email: string, password: string): Promise<SessionUser> {
-  return login('/auth/student-login', { email, password });
+export function studentLogin(identifier: string, password: string): Promise<SessionUser> {
+  return login('/auth/student-login', { identifier, password });
 }
 
 export function changePassword(oldPassword: string, newPassword: string): Promise<void> {

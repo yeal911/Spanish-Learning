@@ -23,7 +23,7 @@ import {
 interface AuthContextValue {
   user: SessionUser | null;
   adminLogin: (username: string, password: string) => Promise<void>;
-  studentLogin: (email: string, password: string) => Promise<void>;
+  studentLogin: (identifier: string, password: string) => Promise<void>;
   changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
   logout: () => void;
 }
@@ -38,8 +38,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(u);
   }, []);
 
-  const studentLogin = useCallback(async (email: string, password: string) => {
-    const u = await studentLoginApi(email, password);
+  const studentLogin = useCallback(async (identifier: string, password: string) => {
+    const u = await studentLoginApi(identifier, password);
     setUser(u);
   }, []);
 

@@ -53,7 +53,7 @@ before(async () => {
   const studentLogin = await app.inject({
     method: 'POST',
     url: '/api/v1/auth/student-login',
-    payload: { email: 'student@example.com', password: 'student123' },
+    payload: { identifier: 'student@example.com', password: 'student123' },
   });
   assert.equal(studentLogin.statusCode, 200);
   studentToken = studentLogin.json().token as string;
@@ -82,6 +82,50 @@ test('RBAC：学生 Token 访问管理端 → AUTH_FORBIDDEN（403）', async ()
 
   const ok = await inject('GET', '/api/v1/admin/overview');
   assert.equal(ok.statusCode, 200);
+});
+
+test('学生登录：identifier 支持用户名与邮箱；凭据错误 → AUTH_INVALID_TOKEN（401）', async () => {
+  // seed 预置学生 username = 'Estudiante Demo' / email = student@example.com
+  const byName = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/student-login',
+    payload: { identifier: 'Estudiante Demo', password: 'student123' },
+  });
+  assert.equal(byName.statusCode, 200);
+  assert.equal(byName.json().user.email, 'student@example.com');
+
+  const byEmail = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/student-login',
+    payload: { identifier: 'student@example.com', password: 'student123' },
+  });
+  assert.equal(byEmail.statusCode, 200);
+
+  const badName = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/student-login',
+    payload: { identifier: 'Estudiante Demo', password: 'wrong-password' },
+  });
+  assert.equal(badName.statusCode, 401);
+  assert.equal(badName.json().error.code, 'AUTH_INVALID_TOKEN');
+
+  const unknown = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/student-login',
+    payload: { identifier: 'no-such-user', password: 'student123' },
+  });
+  assert.equal(unknown.statusCode, 401);
+});
+
+test('学生创建：撞重名 username → VALIDATION_INVALID_PARAM（唯一约束前置校验）', async () => {
+  const res = await inject('POST', '/api/v1/admin/students', {
+    email: 'dup-name@example.com',
+    username: 'Estudiante Demo', // 与 seed 学生重名
+    password: 'password-123',
+  });
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.json().error.code, 'VALIDATION_INVALID_PARAM');
+  assert.equal(res.json().error.details.field, 'username');
 });
 
 // -------------------- 大纲配置 --------------------
@@ -372,7 +416,7 @@ test('students：账号 CRUD + 重置密码 + 重置进度 + learning-report + r
   const relogin = await app.inject({
     method: 'POST',
     url: '/api/v1/auth/student-login',
-    payload: { email: 'report@example.com', password: 'new-password-456' },
+    payload: { identifier: 'report@example.com', password: 'new-password-456' },
   });
   assert.equal(relogin.statusCode, 200);
 

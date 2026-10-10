@@ -22,6 +22,8 @@
     "usernamePlaceholder": "请输入管理员用户名",
     "email": "邮箱",
     "emailPlaceholder": "请输入学生邮箱",
+    "identifier": "用户名或邮箱",
+    "identifierPlaceholder": "请输入用户名或邮箱",
     "password": "密码",
     "passwordPlaceholder": "请输入密码",
     "submit": "登录"

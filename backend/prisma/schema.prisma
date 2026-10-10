@@ -34,7 +34,7 @@ model AdminUser {
 model User {
   id             Int                 @id @default(autoincrement())
   email          String              @unique
-  username       String
+  username       String              @unique // 学生登录 identifier 之一，须无歧义定位账号
   passwordHash   String
   currentLevel   String              @default("A1") // CEFR: A1, A2, B1, B2, C1, C2
   interests      String?             // 偏好场景（例："商务, 旅行, 科技"）

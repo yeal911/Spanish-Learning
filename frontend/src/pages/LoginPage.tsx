@@ -14,7 +14,7 @@ export default function LoginPage() {
   const { adminLogin, studentLogin } = useAuth();
   const [tab, setTab] = useState<Tab>('admin');
   const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,7 +28,7 @@ export default function LoginPage() {
       if (tab === 'admin') {
         await adminLogin(username, password);
       } else {
-        await studentLogin(email, password);
+        await studentLogin(identifier, password);
       }
     } catch (err) {
       setErrorKey(err instanceof ApiError ? err.code : 'UNKNOWN');
@@ -107,15 +107,15 @@ export default function LoginPage() {
             ) : (
               <label className="block">
                 <span className="mb-1 block text-sm font-medium text-neutral-700">
-                  {t('login.email')}
+                  {t('login.identifier')}
                 </span>
                 <input
                   className={inputClass}
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder={t('login.emailPlaceholder')}
-                  autoComplete="email"
+                  type="text"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder={t('login.identifierPlaceholder')}
+                  autoComplete="username"
                   required
                 />
               </label>
