@@ -9,7 +9,9 @@
     "submit": "Enviar",
     "cancel": "Cancelar",
     "logout": "Cerrar sesión",
-    "language": "Idioma"
+    "language": "Idioma",
+    "empty": "Sin datos por ahora",
+    "actions": "Acciones"
   },
   "login": {
     "title": "Iniciar sesión",

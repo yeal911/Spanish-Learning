@@ -1,25 +1,50 @@
-import type { ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../lib/api';
 
 /** 管理端共享 UI 原语（样式与错误渲染口径统一）。 */
 
 export const inputClass =
-  'w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm outline-none transition-colors focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
+  'h-9 w-full rounded-lg border border-neutral-200 px-3 py-1.5 text-sm outline-none transition-colors ease-out-fast focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
 
-export const primaryButtonClass =
-  'rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-700 disabled:opacity-50';
+type ButtonVariant = 'primary' | 'secondary' | 'danger';
+type ButtonSize = 'md' | 'sm';
 
-export const secondaryButtonClass =
-  'rounded-lg border border-neutral-200 px-4 py-2 text-sm text-neutral-600 transition-colors hover:bg-neutral-50 disabled:opacity-50';
+const buttonVariants: Record<ButtonVariant, string> = {
+  primary: 'bg-brand-600 font-semibold text-white shadow-glow hover:bg-brand-700',
+  secondary: 'border border-neutral-200 text-neutral-600 hover:bg-neutral-50',
+  danger: 'border border-red-200 text-red-600 hover:bg-red-50',
+};
 
-export const dangerButtonClass =
-  'rounded-lg border border-red-200 px-4 py-2 text-sm text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50';
+const buttonSizes: Record<ButtonSize, string> = {
+  md: 'px-4 py-2 text-sm',
+  sm: 'h-8 px-3 text-[13px]',
+};
+
+/** 按钮样式工厂：variant 决定配色，size 决定尺寸（sm 为紧凑尺寸）。 */
+export function buttonClass(variant: ButtonVariant = 'primary', size: ButtonSize = 'md') {
+  return `rounded-lg transition-colors ease-out-fast disabled:opacity-50 ${buttonVariants[variant]} ${buttonSizes[size]}`;
+}
+
+export const primaryButtonClass = buttonClass('primary');
+export const secondaryButtonClass = buttonClass('secondary');
+export const dangerButtonClass = buttonClass('danger');
+
+/** 按钮原语：默认尺寸与既有 class 常量一致，供需要 sm 尺寸 / 受控属性的场景使用。 */
+export function Button({
+  variant = 'primary',
+  size = 'md',
+  className,
+  type = 'button',
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: ButtonSize }) {
+  return <button type={type} className={`${buttonClass(variant, size)} ${className ?? ''}`} {...rest} />;
+}
 
 export function Loading() {
   const { t } = useTranslation();
   return (
-    <div className="rounded-2xl bg-white p-8 text-center text-sm text-neutral-400 shadow-sm">
+    <div className="animate-fade-in-up rounded-2xl bg-white p-8 text-center text-sm text-neutral-400 shadow-soft">
       {t('common.loading')}
     </div>
   );
@@ -35,9 +60,20 @@ export function ErrorBanner({ error }: { error: unknown }) {
   );
 }
 
-export function Card({ title, children, actions }: { title?: string; children: ReactNode; actions?: ReactNode }) {
+export function Card({
+  title,
+  children,
+  actions,
+  compact,
+}: {
+  title?: string;
+  children: ReactNode;
+  actions?: ReactNode;
+  /** 紧凑模式：固定 p-4，不随断点放大。 */
+  compact?: boolean;
+}) {
   return (
-    <div className="rounded-2xl bg-white p-6 shadow-sm">
+    <div className={`rounded-2xl bg-white shadow-soft ${compact ? 'p-4' : 'p-4 md:p-5'}`}>
       {(title || actions) && (
         <div className="mb-4 flex items-center justify-between">
           {title && <h2 className="text-base font-bold text-neutral-800">{title}</h2>}
@@ -45,6 +81,55 @@ export function Card({ title, children, actions }: { title?: string; children: R
         </div>
       )}
       {children}
+    </div>
+  );
+}
+
+/** 页面级标题栏：标题 + 描述 + actions 槽，sticky 时吸附顶部并带毛玻璃底。 */
+export function PageHeader({
+  title,
+  description,
+  actions,
+  sticky,
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+  sticky?: boolean;
+}) {
+  return (
+    <div
+      className={`mb-4 flex flex-wrap items-end justify-between gap-3 ${
+        sticky ? 'sticky top-0 z-20 border-b border-neutral-100 bg-white/80 py-2.5 backdrop-blur' : ''
+      }`}
+    >
+      <div className="min-w-0">
+        <h1 className="truncate text-lg font-bold text-neutral-800">{title}</h1>
+        {description && <p className="mt-0.5 text-sm text-neutral-500">{description}</p>}
+      </div>
+      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+/** 紧凑数据卡：label / value / hint。 */
+export function StatCard({ label, value, hint }: { label: ReactNode; value: ReactNode; hint?: ReactNode }) {
+  return (
+    <div className="rounded-2xl bg-white p-4 shadow-soft">
+      <p className="text-xs font-medium text-neutral-500">{label}</p>
+      <p className="mt-1 text-xl font-bold text-neutral-800">{value}</p>
+      {hint && <p className="mt-0.5 text-xs text-neutral-400">{hint}</p>}
+    </div>
+  );
+}
+
+/** 空态：图标槽 + 文案（缺省走 i18n common.empty）。 */
+export function EmptyState({ icon, children }: { icon?: ReactNode; children?: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <div className="animate-fade-in-up flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-neutral-200 bg-white/60 px-6 py-10 text-center">
+      {icon && <div className="text-neutral-300">{icon}</div>}
+      <p className="text-sm text-neutral-400">{children ?? t('common.empty')}</p>
     </div>
   );
 }

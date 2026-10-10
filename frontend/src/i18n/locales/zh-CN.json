@@ -9,7 +9,9 @@
     "submit": "提交",
     "cancel": "取消",
     "logout": "退出登录",
-    "language": "语言"
+    "language": "语言",
+    "empty": "暂无数据",
+    "actions": "操作"
   },
   "login": {
     "title": "登录",
