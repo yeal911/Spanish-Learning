@@ -42,6 +42,7 @@
   "nav": {
     "home": "Inicio",
     "dailyTask": "Tarea diaria",
+    "articlePractice": "Artículo diario",
     "dashboard": "Panel de aprendizaje",
     "topics": "Mapa de aprendizaje",
     "vocabBook": "Cuaderno de palabras",
@@ -100,6 +101,25 @@
       "playAudio": "Reproducir audio",
       "ttsUnavailable": "La síntesis de voz no está disponible en este navegador.",
       "sentencePlaceholder": "Escribe una frase completa en español con esta palabra…"
+    },
+    "articlePractice": {
+      "title": "Artículo diario",
+      "description": "La IA genera un artículo en español con 15 ejercicios según tu tema y nivel, y luego corrige tus respuestas.",
+      "generating": "Generando el artículo y los ejercicios de hoy…",
+      "sectionChoice": "Opción múltiple",
+      "sectionFill": "Rellenar huecos",
+      "sectionSentence": "Redacción de frases",
+      "submit": "Enviar para corregir",
+      "submitting": "Corrigiendo…",
+      "answerAllRequired": "Responde las 15 preguntas antes de enviar",
+      "scoreTitle": "Puntuación",
+      "overallCommentTitle": "Comentario general",
+      "yourAnswer": "Tu respuesta",
+      "correctAnswer": "Respuesta correcta",
+      "feedback": "Corrección",
+      "alreadyGradedNote": "La práctica de hoy ya está corregida. Los resultados son de solo lectura.",
+      "viewHistory": "Ver historial de prácticas",
+      "empty": "Aún no hay prácticas registradas."
     },
     "dashboard": {
       "title": "Panel de aprendizaje",
@@ -498,6 +518,8 @@
     "SRS_VOCAB_NOT_FOUND": "Vocabulario de repaso no encontrado.",
     "SRS_INVALID_GRADE": "Calificación de repaso no válida.",
     "TOPIC_NOT_FOUND": "Tema no encontrado.",
+    "ARTICLE_PRACTICE_NOT_FOUND": "Práctica de artículo no encontrada.",
+    "ARTICLE_PRACTICE_ALREADY_SUBMITTED": "Esta práctica ya ha sido enviada para corregir.",
     "VOCAB_TRANSLATION_REQUIRED": "Añade las traducciones al chino y al inglés para guardar la palabra.",
     "VOCAB_WORD_INVALID": "La palabra está vacía o es demasiado larga.",
     "CONTENT_GENERATION_FAILED": "Error al generar el contenido. Inténtalo más tarde.",

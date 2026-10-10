@@ -8,6 +8,8 @@ import StudentDashboardPage from './pages/StudentDashboardPage';
 import TopicProgressPage from './pages/TopicProgressPage';
 import StudentLlmLogsPage from './pages/StudentLlmLogsPage';
 import VocabBookPage from './pages/VocabBookPage';
+import ArticlePracticePage from './pages/ArticlePracticePage';
+import PracticeHistoryPage from './pages/PracticeHistoryPage';
 import AdminLayout from './pages/admin/AdminLayout';
 import AdminCurriculumPage from './pages/admin/AdminCurriculumPage';
 import AdminVocabPage from './pages/admin/AdminVocabPage';
@@ -34,6 +36,8 @@ function AppRoutes() {
         <Route path="/topics" element={<TopicProgressPage />} />
         <Route path="/llm-logs" element={<StudentLlmLogsPage />} />
         <Route path="/vocab-book" element={<VocabBookPage />} />
+        <Route path="/article-practice" element={<ArticlePracticePage />} />
+        <Route path="/practice-history" element={<PracticeHistoryPage />} />
         <Route
           path="/admin"
           element={isAdmin ? <AdminLayout /> : <Navigate to="/" replace />}

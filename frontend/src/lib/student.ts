@@ -312,3 +312,68 @@ export function deleteVocabBookEntry(vocabId: number): Promise<{ vocabId: number
     method: 'DELETE',
   });
 }
+
+// -------------------- 每日文章练习（POLA-79 / POLA-81） --------------------
+
+export type ArticlePracticeQuestionType = 'MULTIPLE_CHOICE' | 'FILL_IN_BLANK' | 'SENTENCE';
+
+export interface ArticlePracticeQuestion {
+  questionId: number;
+  type: ArticlePracticeQuestionType;
+  prompt: string;
+  /** 仅 MULTIPLE_CHOICE 非 null（4 项）。 */
+  options: string[] | null;
+  assessmentPoint: string;
+  /** 仅 GRADED 态返回（GENERATED 态服务端剥离，防泄题）。 */
+  answerKey?: string;
+}
+
+export interface ArticlePracticeAnswer {
+  questionId: number;
+  answer: string;
+}
+
+export interface ArticlePracticeGradingResult {
+  questionId: number;
+  correct: boolean;
+  feedback: string;
+}
+
+export interface ArticlePracticeGrading {
+  results: ArticlePracticeGradingResult[];
+  overallComment: string;
+  score: number;
+}
+
+export interface ArticlePractice {
+  id: number;
+  topicId: number;
+  topicTitle: string;
+  level: string;
+  title: string;
+  article: string;
+  status: 'GENERATED' | 'GRADED';
+  practiceDate: string;
+  createdAt: string;
+  submittedAt: string | null;
+  score: number | null;
+  questions: ArticlePracticeQuestion[];
+  answers: ArticlePracticeAnswer[] | null;
+  grading: ArticlePracticeGrading | null;
+}
+
+/** 获取或生成今日文章练习（幂等：同日重复调用不重复生成）。 */
+export function getOrGenerateTodayArticlePractice(): Promise<ArticlePractice> {
+  return apiFetch<ArticlePractice>('/student/article-practice', { method: 'POST' });
+}
+
+/** 提交作答并批改（须恰覆盖全部题目；已批改 → ARTICLE_PRACTICE_ALREADY_SUBMITTED）。 */
+export function submitArticlePractice(
+  id: number,
+  answers: ArticlePracticeAnswer[],
+): Promise<ArticlePractice> {
+  return apiFetch<ArticlePractice>(`/student/article-practice/${id}/submit`, {
+    method: 'POST',
+    json: { answers },
+  });
+}

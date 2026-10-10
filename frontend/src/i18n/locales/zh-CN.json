@@ -42,6 +42,7 @@
   "nav": {
     "home": "首页",
     "dailyTask": "每日任务",
+    "articlePractice": "每日文章",
     "dashboard": "学习面板",
     "topics": "学习地图",
     "vocabBook": "生词本",
@@ -100,6 +101,25 @@
       "playAudio": "播放音频",
       "ttsUnavailable": "当前浏览器不支持语音合成，无法播放听力音频。",
       "sentencePlaceholder": "用该词写一个完整的西语句子…"
+    },
+    "articlePractice": {
+      "title": "每日文章",
+      "description": "AI 按你的 Topic 与级别生成一篇西语文章和 15 道练习题，作答后由 AI 批改。",
+      "generating": "正在生成今日文章与练习题，请稍候…",
+      "sectionChoice": "选择题",
+      "sectionFill": "填空题",
+      "sectionSentence": "造句题",
+      "submit": "提交批改",
+      "submitting": "批改中…",
+      "answerAllRequired": "请答完全部 15 道题后再提交",
+      "scoreTitle": "本次得分",
+      "overallCommentTitle": "总评",
+      "yourAnswer": "你的答案",
+      "correctAnswer": "正确答案",
+      "feedback": "批改反馈",
+      "alreadyGradedNote": "今日练习已完成批改，以下为只读结果。",
+      "viewHistory": "查看练习记录",
+      "empty": "暂无练习记录。"
     },
     "dashboard": {
       "title": "学习数据面板",
@@ -498,6 +518,8 @@
     "SRS_VOCAB_NOT_FOUND": "复习词汇不存在",
     "SRS_INVALID_GRADE": "非法的评分档位",
     "TOPIC_NOT_FOUND": "Topic 不存在",
+    "ARTICLE_PRACTICE_NOT_FOUND": "文章练习不存在",
+    "ARTICLE_PRACTICE_ALREADY_SUBMITTED": "该练习已提交批改，不能重复提交",
     "VOCAB_TRANSLATION_REQUIRED": "词典外生词需补充中英文释义",
     "VOCAB_WORD_INVALID": "单词为空或过长",
     "CONTENT_GENERATION_FAILED": "内容生成失败，请稍后重试",

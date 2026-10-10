@@ -42,6 +42,7 @@
   "nav": {
     "home": "Home",
     "dailyTask": "Daily task",
+    "articlePractice": "Daily article",
     "dashboard": "Dashboard",
     "topics": "Learning map",
     "vocabBook": "Vocab book",
@@ -100,6 +101,25 @@
       "playAudio": "Play audio",
       "ttsUnavailable": "Speech synthesis is not available in this browser.",
       "sentencePlaceholder": "Write a complete Spanish sentence with this word…"
+    },
+    "articlePractice": {
+      "title": "Daily article",
+      "description": "AI generates a Spanish article with 15 exercises based on your topic and level, then grades your answers.",
+      "generating": "Generating today's article and exercises…",
+      "sectionChoice": "Multiple choice",
+      "sectionFill": "Fill in the blank",
+      "sectionSentence": "Sentence writing",
+      "submit": "Submit for grading",
+      "submitting": "Grading…",
+      "answerAllRequired": "Please answer all 15 questions before submitting",
+      "scoreTitle": "Your score",
+      "overallCommentTitle": "Overall comment",
+      "yourAnswer": "Your answer",
+      "correctAnswer": "Correct answer",
+      "feedback": "Feedback",
+      "alreadyGradedNote": "Today's practice has been graded. The results below are read-only.",
+      "viewHistory": "View practice history",
+      "empty": "No practice records yet."
     },
     "dashboard": {
       "title": "Learning dashboard",
@@ -498,6 +518,8 @@
     "SRS_VOCAB_NOT_FOUND": "Review vocabulary not found.",
     "SRS_INVALID_GRADE": "Invalid review grade.",
     "TOPIC_NOT_FOUND": "Topic not found.",
+    "ARTICLE_PRACTICE_NOT_FOUND": "Article practice not found.",
+    "ARTICLE_PRACTICE_ALREADY_SUBMITTED": "This practice has already been submitted for grading.",
     "VOCAB_TRANSLATION_REQUIRED": "Add both Chinese and English translations to save this word.",
     "VOCAB_WORD_INVALID": "The word is empty or too long.",
     "CONTENT_GENERATION_FAILED": "Content generation failed. Please try again later.",
