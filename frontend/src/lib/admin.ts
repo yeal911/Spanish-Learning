@@ -149,6 +149,16 @@ export function exportVocab(type?: string): Promise<{ entries: VocabEntryInput[]
 
 // -------------------- Agent 配置（/admin/agents） --------------------
 
+/** 生效 LLM 来源（POLA-70，与后端 resolveEffectiveLlm 同口径）。 */
+export type EffectiveLlmSource = 'AGENT' | 'GLOBAL' | 'ENV' | 'OFFLINE';
+
+/** 该 Agent 实际调用的 LLM（绑定失效回退时 source ≠ AGENT，UI 据此提示）。 */
+export interface EffectiveLlm {
+  source: EffectiveLlmSource;
+  providerName?: string;
+  modelName?: string;
+}
+
 export interface AgentConfig {
   agentKey: 'PLANNER' | 'TUTOR' | 'EXAMINER' | 'SUMMARIZER' | string;
   agentName: string;
@@ -156,6 +166,7 @@ export interface AgentConfig {
   temperature: number;
   promptVersion: number;
   llmConfigId: number | null;
+  effectiveLlm: EffectiveLlm;
   updatedAt: string;
 }
 

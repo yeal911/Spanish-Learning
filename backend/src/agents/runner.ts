@@ -86,7 +86,8 @@ export async function runAgent<T>(options: RunAgentOptions<T>): Promise<T> {
   const systemPrompt = renderPromptTemplate(config?.systemPrompt ?? FALLBACK_PROMPTS[agentKey], vars);
   const requestPrompt = `${systemPrompt}\n\n---\n${userPrompt}`;
 
-  const provider = await resolveLlmProvider();
+  // POLA-70：按 Agent 绑定解析供应商（llmConfigId → 全局回退 → env → 离线）
+  const provider = await resolveLlmProvider(agentKey);
 
   // 无可用供应商：离线确定性回退（开发/测试环境），日志标记 OFFLINE_FALLBACK
   if (!provider) {

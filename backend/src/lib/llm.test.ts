@@ -5,6 +5,9 @@
  * - anthropic：baseUrl 为空默认官方端点、refusal / 无文本块 → EMPTY_COMPLETION；
  * - 错误映射：AbortError → LLM_TIMEOUT（504）、网络错误 / 非 2xx → LLM_PROVIDER_UNAVAILABLE（503）；
  * - resolveLlmProvider：DB 行 apiFormat 透传（DB 优先）与 env 回退（LLM_API_FORMAT）。
+ * - POLA-70 Agent 级绑定：resolveEffectiveLlm 纯函数回退链
+ *   （绑定可用 / 绑定停用→全局 / 无供应商→env / 全无→offline），
+ *   resolveLlmProvider(agentKey) 按 Agent 路由到各自绑定的供应商。
  */
 import { execSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -24,7 +27,7 @@ process.env.LLM_BASE_URL = 'https://env-gateway.example.com/v1';
 process.env.LLM_TIMEOUT_MS = '50';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { callLlmJson, resolveLlmProvider } = require('./llm');
+const { callLlmJson, resolveEffectiveLlm, resolveLlmProvider } = require('./llm');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const prisma = require('./prisma').default;
 
@@ -300,4 +303,99 @@ test('resolveLlmProvider：DB openai 行（缺省 apiFormat）按 openai_compati
   assert.equal(provider.apiFormat, 'openai_compatible');
   assert.equal(provider.baseUrl, 'https://env-gateway.example.com/v1'); // null → env.llmBaseUrl
   assert.equal(provider.model, 'gpt-4o-mini');
+});
+
+// -------------------- POLA-70：Agent 级绑定解析链（纯函数） --------------------
+
+test('resolveEffectiveLlm：绑定可用→AGENT；绑定停用/不存在→GLOBAL；无供应商→ENV；全无→OFFLINE', () => {
+  const envFallback = {
+    apiKey: 'sk-env-fallback-key',
+    baseUrl: 'https://env-gateway.example.com/v1',
+    model: 'gpt-4o-mini',
+    apiFormat: 'openai_compatible' as const,
+  };
+  const rows = [
+    { id: 1, provider: 'OpenAI', modelName: 'gpt-4o-mini', apiKey: 'sk-openai-db', baseUrl: 'https://db/v1', apiFormat: 'openai_compatible', isActive: true },
+    { id: 2, provider: 'Anthropic', modelName: 'claude-3-5-sonnet', apiKey: 'sk-ant-db', baseUrl: null, apiFormat: 'anthropic', isActive: true },
+    { id: 3, provider: 'DeepSeek', modelName: 'deepseek-chat', apiKey: 'sk-ds-db', baseUrl: null, apiFormat: 'openai_compatible', isActive: false },
+  ];
+
+  // 绑定可用 → AGENT（透传该行的 Key / 模型 / 格式）
+  const bound = resolveEffectiveLlm(2, rows, envFallback);
+  assert.equal(bound.effective.source, 'AGENT');
+  assert.equal(bound.effective.providerName, 'Anthropic');
+  assert.equal(bound.effective.modelName, 'claude-3-5-sonnet');
+  assert.equal(bound.provider?.apiKey, 'sk-ant-db');
+  assert.equal(bound.provider?.apiFormat, 'anthropic');
+
+  // 绑定停用（id=3）→ 全局回退（首个可用 = id=1）
+  const disabled = resolveEffectiveLlm(3, rows, envFallback);
+  assert.equal(disabled.effective.source, 'GLOBAL');
+  assert.equal(disabled.provider?.apiKey, 'sk-openai-db');
+
+  // 绑定无 Key / 绑定不存在 → 同样全局回退
+  const noKey = resolveEffectiveLlm(4, [{ ...rows[0], id: 4, apiKey: null }, rows[1]], envFallback);
+  assert.equal(noKey.effective.source, 'GLOBAL');
+  assert.equal(noKey.provider?.apiKey, 'sk-ant-db');
+  const missing = resolveEffectiveLlm(999, rows, envFallback);
+  assert.equal(missing.effective.source, 'GLOBAL');
+
+  // 无绑定 + 无可用供应商 → env 回退
+  const envOnly = resolveEffectiveLlm(null, [rows[2]], envFallback);
+  assert.equal(envOnly.effective.source, 'ENV');
+  assert.equal(envOnly.effective.modelName, 'gpt-4o-mini');
+  assert.equal(envOnly.provider?.apiKey, 'sk-env-fallback-key');
+
+  // 全无（供应商与 env Key 均缺）→ OFFLINE（provider=null，触发离线回退）
+  const offline = resolveEffectiveLlm(null, [], { ...envFallback, apiKey: '' });
+  assert.equal(offline.effective.source, 'OFFLINE');
+  assert.equal(offline.provider, null);
+});
+
+// -------------------- POLA-70：resolveLlmProvider(agentKey) 按 Agent 路由 --------------------
+
+test('resolveLlmProvider(agentKey)：两个 Agent 绑不同供应商时各自路由；绑定停用→全局回退', async () => {
+  // 前序用例后 DB 现状：anthropic 行（已停用）+ openai 行（可用，sk-openai-db）
+  const deepseek = await prisma.llmProviderConfig.create({
+    data: { provider: 'DeepSeek', modelName: 'deepseek-chat', apiKey: 'sk-ds-bind', baseUrl: 'https://api.deepseek.com/v1' },
+  });
+  const anthropic = await prisma.llmProviderConfig.create({
+    data: { provider: 'Anthropic', modelName: 'claude-3-5-haiku', apiKey: 'sk-ant-bind', baseUrl: null, apiFormat: 'anthropic' },
+  });
+  await prisma.agentConfig.create({
+    data: { agentKey: 'PLANNER', agentName: 'Planner', systemPrompt: 'p', llmConfigId: deepseek.id },
+  });
+  await prisma.agentConfig.create({
+    data: { agentKey: 'TUTOR', agentName: 'Tutor', systemPrompt: 't', llmConfigId: anthropic.id },
+  });
+
+  // 各自路由到各自绑定的供应商
+  const planner = await resolveLlmProvider('PLANNER');
+  assert.ok(planner);
+  assert.equal(planner.apiKey, 'sk-ds-bind');
+  assert.equal(planner.model, 'deepseek-chat');
+  assert.equal(planner.apiFormat, 'openai_compatible');
+
+  const tutor = await resolveLlmProvider('TUTOR');
+  assert.ok(tutor);
+  assert.equal(tutor.apiKey, 'sk-ant-bind');
+  assert.equal(tutor.model, 'claude-3-5-haiku');
+  assert.equal(tutor.apiFormat, 'anthropic');
+
+  // 绑定停用 → 全局回退（首个可用 = openai 行）
+  await prisma.llmProviderConfig.update({ where: { id: deepseek.id }, data: { isActive: false } });
+  const plannerFallback = await resolveLlmProvider('PLANNER');
+  assert.ok(plannerFallback);
+  assert.equal(plannerFallback.apiKey, 'sk-openai-db');
+
+  // 未绑定 Agent（llmConfigId=null）与不传 agentKey 的全局口径均不受影响
+  const unbound = await resolveLlmProvider('EXAMINER');
+  assert.ok(unbound);
+  assert.equal(unbound.apiKey, 'sk-openai-db');
+  const global = await resolveLlmProvider();
+  assert.ok(global);
+  assert.equal(global.apiKey, 'sk-openai-db');
+
+  // 清理 Agent 行，保持用例间 DB 状态干净
+  await prisma.agentConfig.deleteMany({});
 });

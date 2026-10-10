@@ -199,7 +199,17 @@
       "saved": "已保存（Prompt v{{version}}，内容无变化）",
       "savedInvalidated": "已保存并失效内容缓存（Prompt v{{version}}）",
       "hotUpdateNotice": "修改 System Prompt 保存后 promptVersion 自增，该 Agent 的内容缓存立即失效（§7）。",
-      "description": "查看 4 大 Agent 配置，热更新 System Prompt 与 Temperature。"
+      "description": "查看 4 大 Agent 配置，热更新 System Prompt 与 Temperature，按 Agent 绑定调用 LLM。",
+      "effectiveLabel": "生效 LLM",
+      "effectiveWithDetail": "{{source}}（{{detail}}）",
+      "sourceAgent": "Agent 绑定",
+      "sourceGlobal": "全局默认",
+      "sourceEnv": "环境变量",
+      "sourceOffline": "离线回退",
+      "bindingFallbackNotice": "绑定供应商不可用，已回退",
+      "llmLabel": "调用 LLM",
+      "llmFollowGlobal": "跟随全局默认",
+      "llmBindingNotice": "选择后该 Agent 的调用路由到所选供应商；绑定供应商不可用时按 全局 → 环境变量 → 离线 顺序回退。"
     },
     "llm": {
       "providersTitle": "LLM 供应商",

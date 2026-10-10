@@ -199,7 +199,17 @@
       "saved": "Guardado (Prompt v{{version}}, sin cambios)",
       "savedInvalidated": "Guardado y caché de contenido invalidada (Prompt v{{version}})",
       "hotUpdateNotice": "Guardar un prompt modificado incrementa promptVersion e invalida de inmediato la caché de contenido del agente (§7).",
-      "description": "Consulta los 4 agentes y actualiza el system prompt y la temperatura."
+      "description": "Consulta los 4 agentes, actualiza en caliente el System Prompt y la Temperature, y vincula el LLM que usa cada agente.",
+      "effectiveLabel": "LLM efectivo",
+      "effectiveWithDetail": "{{source}} ({{detail}})",
+      "sourceAgent": "Vínculo del agente",
+      "sourceGlobal": "Predeterminado global",
+      "sourceEnv": "Variables de entorno",
+      "sourceOffline": "Respaldo sin conexión",
+      "bindingFallbackNotice": "Proveedor vinculado no disponible; se usó el respaldo",
+      "llmLabel": "LLM",
+      "llmFollowGlobal": "Seguir el predeterminado global",
+      "llmBindingNotice": "Al seleccionarlo, las llamadas de este agente se dirigen al proveedor elegido; si no está disponible, el respaldo es: global → variables de entorno → sin conexión."
     },
     "llm": {
       "providersTitle": "Proveedores LLM",

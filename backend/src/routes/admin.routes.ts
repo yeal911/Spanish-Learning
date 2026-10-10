@@ -17,6 +17,7 @@ import bcrypt from 'bcryptjs';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { AppError } from '../lib/errors';
+import { llmEnvFallback, resolveEffectiveLlm } from '../lib/llm';
 import prisma from '../lib/prisma';
 import { authenticate, requireRole } from '../middleware/auth';
 import { getAnalyticsOverview } from '../services/analytics';
@@ -682,7 +683,11 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
 
   // -------------------- Agent 与 Prompt 热更新（§8 /admin/agent-settings） --------------------
   app.get('/api/v1/admin/agents', { preHandler: adminAuth }, async () => {
-    const agents = await prisma.agentConfig.findMany({ orderBy: { agentKey: 'asc' } });
+    const [agents, providers] = await Promise.all([
+      prisma.agentConfig.findMany({ orderBy: { agentKey: 'asc' } }),
+      prisma.llmProviderConfig.findMany({ orderBy: { id: 'asc' } }),
+    ]);
+    const envFallback = llmEnvFallback();
     return {
       agents: agents.map((a) => ({
         agentKey: a.agentKey,
@@ -691,6 +696,9 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         temperature: a.temperature,
         promptVersion: a.promptVersion,
         llmConfigId: a.llmConfigId,
+        // POLA-70：实际生效的 LLM（与 runner 共用 resolveEffectiveLlm，直接回答
+        // "这个 agent 实际调用哪个 LLM"；绑定失效回退时 source ≠ AGENT，UI 据此提示）
+        effectiveLlm: resolveEffectiveLlm(a.llmConfigId, providers, envFallback).effective,
         updatedAt: a.updatedAt,
       })),
     };
@@ -706,6 +714,18 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'AGENT_CONFIG', agentKey, reason: 'NOT_FOUND' });
       }
       const input = parseBody(agentUpdateSchema, req.body);
+
+      // POLA-70：绑定供应商存在性前置校验（否则裸抛 Prisma FK 错误）；null = 解绑，跳过
+      if (input.llmConfigId != null) {
+        const provider = await prisma.llmProviderConfig.findUnique({ where: { id: input.llmConfigId } });
+        if (!provider) {
+          throw new AppError('VALIDATION_INVALID_PARAM', {
+            entity: 'LLM_PROVIDER',
+            id: input.llmConfigId,
+            reason: 'NOT_FOUND',
+          });
+        }
+      }
 
       // Prompt 热更新：systemPrompt 变更即 promptVersion +1（§7 缓存失效）
       const promptChanged = input.systemPrompt !== undefined && input.systemPrompt !== config.systemPrompt;

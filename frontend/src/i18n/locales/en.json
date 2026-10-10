@@ -199,7 +199,17 @@
       "saved": "Saved (Prompt v{{version}}, no content change)",
       "savedInvalidated": "Saved and content cache invalidated (Prompt v{{version}})",
       "hotUpdateNotice": "Saving a changed system prompt bumps promptVersion and immediately invalidates this agent's content cache (§7).",
-      "description": "Inspect the 4 agents and hot-update system prompts and temperature."
+      "description": "View the 4 agent configs, hot-update System Prompt and Temperature, and bind the LLM each agent calls.",
+      "effectiveLabel": "Effective LLM",
+      "effectiveWithDetail": "{{source}} ({{detail}})",
+      "sourceAgent": "Agent binding",
+      "sourceGlobal": "Global default",
+      "sourceEnv": "Environment",
+      "sourceOffline": "Offline fallback",
+      "bindingFallbackNotice": "Bound provider unavailable — fell back",
+      "llmLabel": "LLM",
+      "llmFollowGlobal": "Follow global default",
+      "llmBindingNotice": "Once selected, this agent's calls route to the chosen provider; if it is unavailable, fallback order is global → environment → offline."
     },
     "llm": {
       "providersTitle": "LLM providers",

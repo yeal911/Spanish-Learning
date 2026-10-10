@@ -310,6 +310,72 @@ test('agents：读取 4 大 Agent 配置；保存 Prompt → promptVersion+1（�
   assert.equal(notFound.statusCode, 400);
 });
 
+// -------------------- Agent 级 LLM 绑定（POLA-70） --------------------
+
+test('agents：effectiveLlm 生效来源 + llmConfigId 绑定校验（POLA-70）', async () => {
+  interface AgentRow {
+    agentKey: string;
+    llmConfigId: number | null;
+    effectiveLlm: { source: string; providerName?: string; modelName?: string };
+  }
+  const findAgent = (res: { json: () => { agents: AgentRow[] } }, key: string) =>
+    res.json().agents.find((a) => a.agentKey === key)!;
+
+  // 无供应商 + 无 env Key（本测试 LLM_API_KEY=''）→ OFFLINE
+  const before = await inject('GET', '/api/v1/admin/agents');
+  assert.equal(before.statusCode, 200);
+  assert.equal(findAgent(before, 'TUTOR').effectiveLlm.source, 'OFFLINE');
+  assert.equal(findAgent(before, 'TUTOR').llmConfigId, null);
+
+  // 创建两个供应商：DeepSeek 供 TUTOR 绑定，OpenAI 充当全局回退
+  const created = await inject('POST', '/api/v1/admin/llm-providers', {
+    provider: 'DeepSeek',
+    modelName: 'deepseek-chat',
+    apiKey: 'sk-bind-test',
+    baseUrl: 'https://api.deepseek.com/v1',
+  });
+  assert.equal(created.statusCode, 200);
+  const providerId = created.json().id as number;
+  const global = await inject('POST', '/api/v1/admin/llm-providers', {
+    provider: 'OpenAI',
+    modelName: 'gpt-4o-mini',
+    apiKey: 'sk-global-test',
+    baseUrl: 'https://api.openai.com/v1',
+  });
+  assert.equal(global.statusCode, 200);
+
+  const bound = await inject('PUT', '/api/v1/admin/agents/TUTOR', { llmConfigId: providerId });
+  assert.equal(bound.statusCode, 200);
+
+  const after = await inject('GET', '/api/v1/admin/agents');
+  const tutor = findAgent(after, 'TUTOR');
+  assert.equal(tutor.llmConfigId, providerId);
+  assert.equal(tutor.effectiveLlm.source, 'AGENT');
+  assert.equal(tutor.effectiveLlm.providerName, 'DeepSeek');
+  assert.equal(tutor.effectiveLlm.modelName, 'deepseek-chat');
+  // 未绑定的 Agent → GLOBAL（首个可用供应商 = DeepSeek，id 最小）
+  assert.equal(findAgent(after, 'PLANNER').effectiveLlm.source, 'GLOBAL');
+  assert.equal(findAgent(after, 'PLANNER').effectiveLlm.providerName, 'DeepSeek');
+
+  // 绑定供应商停用 → 回退 GLOBAL（可用性优先，回退到 OpenAI；UI 据 source 显性化）
+  await inject('PUT', `/api/v1/admin/llm-providers/${providerId}`, { isActive: false });
+  const fallen = await inject('GET', '/api/v1/admin/agents');
+  assert.equal(findAgent(fallen, 'TUTOR').effectiveLlm.source, 'GLOBAL');
+  assert.equal(findAgent(fallen, 'TUTOR').effectiveLlm.providerName, 'OpenAI');
+
+  // 解绑（llmConfigId=null）→ GLOBAL
+  const cleared = await inject('PUT', '/api/v1/admin/agents/TUTOR', { llmConfigId: null });
+  assert.equal(cleared.statusCode, 200);
+  const clearedList = await inject('GET', '/api/v1/admin/agents');
+  assert.equal(findAgent(clearedList, 'TUTOR').llmConfigId, null);
+  assert.equal(findAgent(clearedList, 'TUTOR').effectiveLlm.source, 'GLOBAL');
+
+  // 指向不存在的供应商 → VALIDATION_INVALID_PARAM（不裸抛 Prisma FK 错误）
+  const bad = await inject('PUT', '/api/v1/admin/agents/TUTOR', { llmConfigId: 999999 });
+  assert.equal(bad.statusCode, 400);
+  assert.equal(bad.json().error.code, 'VALIDATION_INVALID_PARAM');
+});
+
 // -------------------- LLM 供应商与日志 --------------------
 
 test('llm-providers：供应商 CRUD，API Key 脱敏返回', async () => {

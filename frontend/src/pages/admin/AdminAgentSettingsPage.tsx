@@ -1,8 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { fetchAgents, updateAgent, type AgentConfig } from '../../lib/admin';
+import {
+  fetchAgents,
+  fetchLlmProviders,
+  updateAgent,
+  type AgentConfig,
+  type EffectiveLlm,
+  type LlmProvider,
+} from '../../lib/admin';
 import {
   Card,
+  DotBadge,
   ErrorBanner,
   PageHeader,
   Skeleton,
@@ -16,20 +24,59 @@ import {
  * Agent Prompt 热更新页（§8 /admin/agent-settings）：
  * 查看 4 大 Agent 配置，编辑 systemPrompt / temperature；
  * Prompt 变更保存后 promptVersion+1 → 内容缓存失效（§7）。
+ * POLA-70：按 Agent 绑定调用 LLM（llmConfigId），列表显性化实际生效来源（effectiveLlm）。
  */
+
+/** 生效来源 → i18n key（显式映射，避免动态拼接 key）。 */
+const SOURCE_KEYS: Record<EffectiveLlm['source'], string> = {
+  AGENT: 'admin.agents.sourceAgent',
+  GLOBAL: 'admin.agents.sourceGlobal',
+  ENV: 'admin.agents.sourceEnv',
+  OFFLINE: 'admin.agents.sourceOffline',
+};
+
+/** 生效 LLM 徽标文案：来源 + 供应商/模型（ENV 只有模型，OFFLINE 只有来源）。 */
+function effectiveLlmText(
+  t: (key: string, opts?: Record<string, unknown>) => string,
+  effective: EffectiveLlm,
+): string {
+  const source = t(SOURCE_KEYS[effective.source]);
+  const detail =
+    effective.providerName && effective.modelName
+      ? `${effective.providerName} · ${effective.modelName}`
+      : (effective.modelName ?? '');
+  return detail ? t('admin.agents.effectiveWithDetail', { source, detail }) : source;
+}
+
+/** 供应商下拉选项文案：provider · model + 启用/Key 状态。 */
+function providerOptionText(t: (key: string, opts?: Record<string, unknown>) => string, p: LlmProvider): string {
+  const status = !p.isActive
+    ? t('admin.llm.inactive')
+    : p.hasApiKey
+      ? ''
+      : t('admin.llm.keyMissing');
+  return status ? `${p.provider} · ${p.modelName}（${status}）` : `${p.provider} · ${p.modelName}`;
+}
+
 export default function AdminAgentSettingsPage() {
   const { t } = useTranslation();
   const [agents, setAgents] = useState<AgentConfig[] | null>(null);
+  const [providers, setProviders] = useState<LlmProvider[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [prompt, setPrompt] = useState('');
   const [temperature, setTemperature] = useState(0);
+  // 下拉本地值：'' = 跟随全局默认（llmConfigId=null），否则为供应商 id
+  const [llmConfigId, setLlmConfigId] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     fetchAgents()
       .then((res) => setAgents(res.agents))
+      .catch(setError);
+    fetchLlmProviders()
+      .then((res) => setProviders(res.providers))
       .catch(setError);
   }, []);
 
@@ -37,6 +84,7 @@ export default function AdminAgentSettingsPage() {
     setSelectedKey(agent.agentKey);
     setPrompt(agent.systemPrompt);
     setTemperature(agent.temperature);
+    setLlmConfigId(agent.llmConfigId == null ? '' : String(agent.llmConfigId));
     setNotice(null);
     setError(null);
   }
@@ -46,7 +94,11 @@ export default function AdminAgentSettingsPage() {
     setBusy(true);
     setNotice(null);
     try {
-      const res = await updateAgent(selectedKey, { systemPrompt: prompt, temperature });
+      const res = await updateAgent(selectedKey, {
+        systemPrompt: prompt,
+        temperature,
+        llmConfigId: llmConfigId === '' ? null : Number(llmConfigId),
+      });
       setNotice(
         res.cacheInvalidated
           ? t('admin.agents.savedInvalidated', { version: res.promptVersion })
@@ -87,6 +139,23 @@ export default function AdminAgentSettingsPage() {
                     {t('admin.agents.version', { version: agent.promptVersion })} ·{' '}
                     {t('admin.agents.temperature', { value: agent.temperature })}
                   </p>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-neutral-400">
+                    <span>{t('admin.agents.effectiveLabel')}</span>
+                    <DotBadge
+                      tone={
+                        agent.effectiveLlm.source === 'AGENT'
+                          ? 'green'
+                          : agent.effectiveLlm.source === 'OFFLINE'
+                            ? 'red'
+                            : 'neutral'
+                      }
+                    >
+                      {effectiveLlmText(t, agent.effectiveLlm)}
+                    </DotBadge>
+                    {agent.llmConfigId != null && agent.effectiveLlm.source !== 'AGENT' && (
+                      <span className="text-amber-600">{t('admin.agents.bindingFallbackNotice')}</span>
+                    )}
+                  </p>
                 </div>
                 <button type="button" className={secondaryButtonSmClass} onClick={() => select(agent)}>
                   {t('admin.common.edit')}
@@ -121,6 +190,21 @@ export default function AdminAgentSettingsPage() {
                 onChange={(e) => setTemperature(Number(e.target.value))}
               />
             </label>
+            <label className="space-y-1">
+              <span className="text-xs text-neutral-500">{t('admin.agents.llmLabel')}</span>
+              <select
+                className={`${inputClass} max-w-72`}
+                value={llmConfigId}
+                onChange={(e) => setLlmConfigId(e.target.value)}
+              >
+                <option value="">{t('admin.agents.llmFollowGlobal')}</option>
+                {(providers ?? []).map((p) => (
+                  <option key={p.id} value={String(p.id)}>
+                    {providerOptionText(t, p)}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               className={primaryButtonClass}
@@ -134,6 +218,7 @@ export default function AdminAgentSettingsPage() {
             </button>
           </div>
           <p className="mt-2 text-xs text-neutral-400">{t('admin.agents.hotUpdateNotice')}</p>
+          <p className="mt-1 text-xs text-neutral-400">{t('admin.agents.llmBindingNotice')}</p>
         </Card>
       )}
     </>

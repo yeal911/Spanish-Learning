@@ -4,8 +4,11 @@
  * - anthropic：Anthropic Messages API（`POST {baseUrl}/v1/messages`、`x-api-key` 鉴权、
  *   system 顶层传参；无 response_format JSON Mode，靠 Prompt 约束 + Runner 宽容解析兜底）。
  *
- * - 供应商解析：优先取 `LlmProviderConfig` 中首个启用且配置了 Key 的供应商，
- *   否则回退到环境变量（LLM_API_KEY / LLM_BASE_URL / LLM_MODEL / LLM_API_FORMAT）。
+ * - 供应商解析（POLA-70 Agent 级绑定）：优先取 `AgentConfig.llmConfigId` 指向的
+ *   供应商（须启用且配置了 Key），否则回退全局首个可用供应商，
+ *   再回退到环境变量（LLM_API_KEY / LLM_BASE_URL / LLM_MODEL / LLM_API_FORMAT），
+ *   全无则返回 null（离线回退）。解析逻辑提取为纯函数 `resolveEffectiveLlm`，
+ *   运行时（runner）与管理端展示（effectiveLlm）共用，避免两处逻辑漂移。
  * - 超时（AbortController）→ `LLM_TIMEOUT`（504）；
  *   网络 / 鉴权 / 5xx → `LLM_PROVIDER_UNAVAILABLE`（503）。
  * - 每次真实调用（成功或失败）都写一条 `LlmCallLog`（§9.3 验收口径，由 runner.ts 落库）。
@@ -45,31 +48,128 @@ function normalizeApiFormat(value: string | null | undefined): LlmApiFormat {
   return value === 'anthropic' ? 'anthropic' : 'openai_compatible';
 }
 
-/** 解析当前可用的 LLM 供应商；无任何可用配置时返回 null（触发离线回退）。 */
-export async function resolveLlmProvider(): Promise<LlmProvider | null> {
-  const dbProvider = await prisma.llmProviderConfig.findFirst({
-    where: { isActive: true, apiKey: { not: null } },
-    orderBy: { id: 'asc' },
-  });
-  if (dbProvider?.apiKey) {
-    const apiFormat = normalizeApiFormat(dbProvider.apiFormat);
+// -------------------- 供应商解析（POLA-70：Agent 级绑定 + 回退链） --------------------
+
+/** 生效 LLM 来源：AGENT=Agent 绑定 / GLOBAL=全局首个可用 / ENV=环境变量 / OFFLINE=离线回退。 */
+export type EffectiveLlmSource = 'AGENT' | 'GLOBAL' | 'ENV' | 'OFFLINE';
+
+/** 管理端展示口径：这个 Agent 实际调用哪个 LLM（GET /admin/agents 的 effectiveLlm 字段）。 */
+export interface EffectiveLlm {
+  source: EffectiveLlmSource;
+  providerName?: string;
+  modelName?: string;
+}
+
+/** `LlmProviderConfig` 行的最小投影（纯函数解析入参，解耦整表类型）。 */
+export interface LlmProviderRow {
+  id: number;
+  provider: string;
+  modelName: string;
+  apiKey: string | null;
+  baseUrl: string | null;
+  apiFormat: string;
+  isActive: boolean;
+}
+
+/** env 回退入参（纯函数不直接读 env，由调用方注入，便于单测钉死取值）。 */
+export interface LlmEnvFallback {
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+  apiFormat: LlmApiFormat;
+}
+
+/** 纯函数解析结果：实际调用参数 + 生效来源（供管理端显性化）。 */
+export interface ResolvedLlm {
+  provider: LlmProvider | null;
+  effective: EffectiveLlm;
+}
+
+/** 供应商行是否可用（启用且配置了非空 Key）。 */
+function isUsableProvider(row: LlmProviderRow): boolean {
+  return row.isActive && Boolean(row.apiKey);
+}
+
+/** 供应商行 → 调用参数（baseUrl 缺省回退与原 resolveLlmProvider 口径一致）。 */
+function toLlmProvider(row: LlmProviderRow, envFallback: LlmEnvFallback): LlmProvider {
+  const apiFormat = normalizeApiFormat(row.apiFormat);
+  return {
+    apiKey: row.apiKey as string,
+    // anthropic 行未配 baseUrl 时留空，由适配层默认官方端点（不含 /v1）
+    baseUrl: row.baseUrl ?? (apiFormat === 'anthropic' ? '' : envFallback.baseUrl),
+    model: row.modelName,
+    apiFormat,
+  };
+}
+
+/**
+ * 纯函数解析链（运行时与管理端展示共用）：
+ * 1. Agent 绑定（`llmConfigId` 指向且可用）→ AGENT；
+ * 2. 绑定不可用（不存在 / 停用 / 无 Key）→ 全局首个可用供应商（id 升序）→ GLOBAL；
+ * 3. 无任何可用供应商 → env 回退 → ENV；
+ * 4. 全无 → OFFLINE（provider=null，触发离线回退）。
+ *
+ * 决策依据：可用性优先于严格绑定——学习闭环不因单个供应商配置错误而中断；
+ * 管理端通过 effective.source 显性化实际生效结果，不让错误配置静默。
+ */
+export function resolveEffectiveLlm(
+  llmConfigId: number | null | undefined,
+  providers: LlmProviderRow[],
+  envFallback: LlmEnvFallback,
+): ResolvedLlm {
+  const bound = llmConfigId != null ? providers.find((p) => p.id === llmConfigId) : undefined;
+  if (bound && isUsableProvider(bound)) {
     return {
-      apiKey: dbProvider.apiKey,
-      // anthropic 行未配 baseUrl 时留空，由适配层默认官方端点（不含 /v1）
-      baseUrl: dbProvider.baseUrl ?? (apiFormat === 'anthropic' ? '' : env.llmBaseUrl),
-      model: dbProvider.modelName,
-      apiFormat,
+      provider: toLlmProvider(bound, envFallback),
+      effective: { source: 'AGENT', providerName: bound.provider, modelName: bound.modelName },
     };
   }
-  if (env.llmApiKey) {
+
+  const global = [...providers].sort((a, b) => a.id - b.id).find(isUsableProvider);
+  if (global) {
     return {
-      apiKey: env.llmApiKey,
-      baseUrl: env.llmBaseUrl,
-      model: env.llmModel,
-      apiFormat: env.llmApiFormat,
+      provider: toLlmProvider(global, envFallback),
+      effective: { source: 'GLOBAL', providerName: global.provider, modelName: global.modelName },
     };
   }
-  return null;
+
+  if (envFallback.apiKey) {
+    return {
+      provider: {
+        apiKey: envFallback.apiKey,
+        baseUrl: envFallback.baseUrl,
+        model: envFallback.model,
+        apiFormat: envFallback.apiFormat,
+      },
+      effective: { source: 'ENV', modelName: envFallback.model },
+    };
+  }
+
+  return { provider: null, effective: { source: 'OFFLINE' } };
+}
+
+/** env 回退取值（注入纯函数用）。 */
+export function llmEnvFallback(): LlmEnvFallback {
+  return {
+    apiKey: env.llmApiKey,
+    baseUrl: env.llmBaseUrl,
+    model: env.llmModel,
+    apiFormat: env.llmApiFormat,
+  };
+}
+
+/**
+ * 解析当前可用的 LLM 供应商；无任何可用配置时返回 null（触发离线回退）。
+ * 传入 `agentKey` 时按 `AgentConfig.llmConfigId` 绑定解析（POLA-70），
+ * 未传或 Agent 未绑定则走全局回退链（与历史行为一致）。
+ */
+export async function resolveLlmProvider(agentKey?: string): Promise<LlmProvider | null> {
+  const llmConfigId = agentKey
+    ? (await prisma.agentConfig.findUnique({ where: { agentKey }, select: { llmConfigId: true } }))
+        ?.llmConfigId ?? null
+    : null;
+  const providers = await prisma.llmProviderConfig.findMany();
+  return resolveEffectiveLlm(llmConfigId, providers, llmEnvFallback()).provider;
 }
 
 /** OpenAI 兼容 Chat Completions 请求（原有路径：路径、header、response_format 均不变）。 */
