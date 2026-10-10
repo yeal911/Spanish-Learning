@@ -34,6 +34,12 @@
     "tokenCheck": "Auth status: token valid",
     "adminOverview": "Platform overview: {{students}} students · {{topics}} topics · {{vocabEntries}} vocab entries · {{errorTags}} error tags"
   },
+  "nav": {
+    "home": "Home",
+    "dailyTask": "Daily task",
+    "dashboard": "Dashboard",
+    "openMenu": "Open navigation menu"
+  },
   "student": {
     "home": {
       "startDaily": "Start today's study",

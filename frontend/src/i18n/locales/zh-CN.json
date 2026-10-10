@@ -34,6 +34,12 @@
     "tokenCheck": "鉴权状态：Token 有效",
     "adminOverview": "平台概览：{{students}} 名学生 · {{topics}} 个 Topic · {{vocabEntries}} 个词条 · {{errorTags}} 个错误标签"
   },
+  "nav": {
+    "home": "首页",
+    "dailyTask": "每日任务",
+    "dashboard": "学习面板",
+    "openMenu": "打开导航菜单"
+  },
   "student": {
     "home": {
       "startDaily": "开始今日学习",

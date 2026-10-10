@@ -34,6 +34,12 @@
     "tokenCheck": "Estado de autenticación: token válido",
     "adminOverview": "Resumen de la plataforma: {{students}} estudiantes · {{topics}} temas · {{vocabEntries}} entradas de vocabulario · {{errorTags}} etiquetas de error"
   },
+  "nav": {
+    "home": "Inicio",
+    "dailyTask": "Tarea diaria",
+    "dashboard": "Panel de aprendizaje",
+    "openMenu": "Abrir el menú de navegación"
+  },
   "student": {
     "home": {
       "startDaily": "Empezar el estudio de hoy",

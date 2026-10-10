@@ -8,7 +8,8 @@ const NATIVE_NAMES: Record<AppLocale, string> = {
   es: 'Español',
 };
 
-export default function LanguageSwitcher() {
+/** compact：侧栏窄容器用，按钮平分整行并缩小字号。 */
+export default function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
   const { i18n } = useTranslation();
   const current = (i18n.language as AppLocale) ?? 'zh-CN';
 
@@ -19,7 +20,7 @@ export default function LanguageSwitcher() {
           key={locale}
           type="button"
           onClick={() => changeLanguage(locale)}
-          className={`rounded-full px-3 py-1 text-sm transition-colors ${
+          className={`rounded-full transition-colors ${compact ? 'flex-1 px-2 py-1 text-xs' : 'px-3 py-1 text-sm'} ${
             locale === current
               ? 'bg-brand-500 text-white'
               : 'text-neutral-600 hover:bg-brand-50'
