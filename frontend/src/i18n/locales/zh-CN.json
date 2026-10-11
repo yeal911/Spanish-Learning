@@ -214,7 +214,13 @@
       "requestPrompt": "输入（Prompt）",
       "responseBody": "输出（Response）",
       "colErrorMessage": "错误信息",
-      "tokenSplit": "输入 {{prompt}} / 输出 {{completion}}"
+      "tokenSplit": "输入 {{prompt}} / 输出 {{completion}}",
+      "deleteSelected": "删除选中日志",
+      "deleteAll": "删除所有日志",
+      "confirmDeleteSelected": "确定删除选中的 {{count}} 条日志吗？此操作不可恢复。",
+      "confirmDeleteAll": "确定要删除你的全部调用日志吗？此操作不可恢复。",
+      "selectAllOnPage": "全选本页",
+      "selectRow": "选择此行"
     },
     "vocabBook": {
       "title": "生词本",
@@ -528,7 +534,13 @@
       "close": "关闭",
       "detailPrompt": "输入（Prompt）",
       "detailResponse": "输出（Response）",
-      "tokenSplit": "输入 {{prompt}} / 输出 {{completion}}"
+      "tokenSplit": "输入 {{prompt}} / 输出 {{completion}}",
+      "deleteSelected": "删除选中日志",
+      "deleteAll": "删除所有日志",
+      "confirmDeleteSelected": "确定删除选中的 {{count}} 条日志吗？此操作不可恢复。",
+      "confirmDeleteAll": "确定要删除所有用户的全部 LLM 调用日志吗？此操作不可恢复。",
+      "selectAllOnPage": "全选本页",
+      "selectRow": "选择此行"
     }
   },
   "errorTag": {

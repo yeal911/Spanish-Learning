@@ -11,6 +11,8 @@
  * - GET  /api/v1/student/review-forecast     未来 N 天复习预报
  * - GET  /api/v1/student/llm-logs            本人 LLM 调用日志（POLA-72-3，隐私裁剪）
  * - GET  /api/v1/student/llm-logs/:id        本人调用详情（全量不截断，POLA-72-6）
+ * - DEL  /api/v1/student/llm-logs            删除本人全部日志（POLA-84-4）
+ * - POST /api/v1/student/llm-logs/batch-delete  删除选中本人日志（他人 id 不计入，POLA-84-4）
  * - GET  /api/v1/student/vocab-book/lookup   生词本词条解析（精确 / 变位反查）
  * - POST /api/v1/student/vocab-book/gloss    LLM 释义解析（词典外生词；动词取原型）
  * - POST /api/v1/student/vocab-book          加入生词本（幂等；词典外生词 LLM 释义）
@@ -102,6 +104,11 @@ const articlePracticeSubmitSchema = z.object({
       }),
     )
     .min(1),
+});
+
+/** POLA-84-4：LLM 日志批量删除 —— ids 非空、每项正整数、单次上限 500。 */
+const llmLogBatchDeleteSchema = z.object({
+  ids: z.array(z.number().int().positive()).min(1).max(500),
 });
 
 /** zod 校验失败 → VALIDATION_INVALID_PARAM（与 auth.routes 同口径）。 */
@@ -378,6 +385,31 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
       };
     },
   );
+
+  // -------------------- LLM 日志删除（POLA-84-4：本人全删 / 删选中） --------------------
+
+  // 删除本人全部日志：强制 userId = 当前学生（绝不接受客户端传 userId）
+  app.delete('/api/v1/student/llm-logs', { preHandler: studentAuth }, async (req) => {
+    const principal = req.user as Principal;
+    const user = await requireActiveStudent(principal.id);
+    const { count } = await prisma.llmCallLog.deleteMany({ where: { userId: user.id } });
+    return { deletedCount: count };
+  });
+
+  // 批量删除选中日志：ids 非空、每项正整数、单次上限 500；
+  // 删除条件强制带 userId —— 他人日志 id 静默不计入，不报存在性
+  app.post('/api/v1/student/llm-logs/batch-delete', { preHandler: studentAuth }, async (req) => {
+    const principal = req.user as Principal;
+    const user = await requireActiveStudent(principal.id);
+    const parsed = llmLogBatchDeleteSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new AppError('VALIDATION_INVALID_PARAM', { field: 'ids' });
+    }
+    const { count } = await prisma.llmCallLog.deleteMany({
+      where: { id: { in: parsed.data.ids }, userId: user.id },
+    });
+    return { deletedCount: count };
+  });
 
   // -------------------- 生词本（POLA-72-4 / POLA-76） --------------------
 

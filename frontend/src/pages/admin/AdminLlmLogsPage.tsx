@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { fetchLlmLogDetail, fetchLlmLogs, type LlmLogDetail, type LlmLogEntry } from '../../lib/admin';
+import {
+  batchDeleteLlmLogs,
+  deleteAllLlmLogs,
+  fetchLlmLogDetail,
+  fetchLlmLogs,
+  type LlmLogDetail,
+  type LlmLogEntry,
+} from '../../lib/admin';
 import {
   Card,
   DotBadge,
@@ -8,6 +15,7 @@ import {
   ErrorBanner,
   PageHeader,
   Skeleton,
+  dangerButtonSmClass,
   inputClass,
   secondaryButtonSmClass,
   tdClass,
@@ -21,6 +29,7 @@ import {
  * 每条记录可点开详情 Dialog（输入/输出全量展示，JSON 自动格式化缩进）。
  * POLA-74：状态口径三分（SUCCESS 绿 / ERROR 红 / FALLBACK 琥珀），
  * 列表与详情展示实际调用的供应商 / 模型。
+ * POLA-84-4：复选框选中 + 删除选中 / 删除所有（所有用户，强确认）。
  */
 
 const PAGE_SIZE = 15;
@@ -56,6 +65,10 @@ export default function AdminLlmLogsPage() {
   // 详情 Dialog
   const [detail, setDetail] = useState<LlmLogDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+
+  // 删除选中 / 删除所有（POLA-84-4）
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [deleting, setDeleting] = useState(false);
 
   const dateFormatter = useMemo(
     () => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'medium' }),
@@ -97,6 +110,70 @@ export default function AdminLlmLogsPage() {
 
   function closeDetail() {
     if (!detailLoading) setDetail(null);
+  }
+
+  // 选中集合（POLA-84-4）：行 checkbox + 表头全选（仅当前页）
+  const pageIds = useMemo(() => logs?.items.map((l) => l.id) ?? [], [logs]);
+  const allOnPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
+
+  function toggleSelectAllOnPage() {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allOnPageSelected) {
+        for (const id of pageIds) next.delete(id);
+      } else {
+        for (const id of pageIds) next.add(id);
+      }
+      return next;
+    });
+  }
+
+  function toggleSelect(id: number) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  /** 删除成功后：清空选中、回到第一页刷新（页码变化由 useEffect 触发 reload）。 */
+  function refreshAfterDelete() {
+    setSelectedIds(new Set());
+    if (page === 1) {
+      void reloadLogs();
+    } else {
+      setPage(1);
+    }
+  }
+
+  async function handleDeleteSelected() {
+    if (selectedIds.size === 0 || deleting) return;
+    if (!window.confirm(t('admin.llmLogs.confirmDeleteSelected', { count: selectedIds.size }))) return;
+    setDeleting(true);
+    try {
+      await batchDeleteLlmLogs([...selectedIds]);
+      refreshAfterDelete();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  // 强确认：文案明确提示将删除所有用户的日志，不可恢复
+  async function handleDeleteAll() {
+    if (deleting) return;
+    if (!window.confirm(t('admin.llmLogs.confirmDeleteAll'))) return;
+    setDeleting(true);
+    try {
+      await deleteAllLlmLogs();
+      refreshAfterDelete();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setDeleting(false);
+    }
   }
 
   const totalPages = logs ? Math.max(1, Math.ceil(logs.total / PAGE_SIZE)) : 1;
@@ -152,6 +229,24 @@ export default function AdminLlmLogsPage() {
             <option value="ERROR">{t('admin.llmLogs.statusError')}</option>
             <option value="FALLBACK">{t('admin.llmLogs.statusFallback')}</option>
           </select>
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              className={dangerButtonSmClass}
+              disabled={selectedIds.size === 0 || deleting}
+              onClick={() => void handleDeleteSelected()}
+            >
+              {t('admin.llmLogs.deleteSelected')}
+            </button>
+            <button
+              type="button"
+              className={dangerButtonSmClass}
+              disabled={(logs?.total ?? 0) === 0 || deleting}
+              onClick={() => void handleDeleteAll()}
+            >
+              {t('admin.llmLogs.deleteAll')}
+            </button>
+          </div>
         </div>
 
         {!logs ? (
@@ -164,6 +259,14 @@ export default function AdminLlmLogsPage() {
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-neutral-100">
+                    <th className={thClass}>
+                      <input
+                        type="checkbox"
+                        aria-label={t('admin.llmLogs.selectAllOnPage')}
+                        checked={allOnPageSelected}
+                        onChange={toggleSelectAllOnPage}
+                      />
+                    </th>
                     <th className={thClass}>{t('admin.llmLogs.colTime')}</th>
                     <th className={thClass}>{t('admin.llmLogs.colAgent')}</th>
                     <th className={thClass}>{t('admin.llmLogs.colUser')}</th>
@@ -179,6 +282,14 @@ export default function AdminLlmLogsPage() {
                 <tbody>
                   {logs.items.map((log) => (
                     <tr key={log.id} className={trClass}>
+                      <td className={tdClass}>
+                        <input
+                          type="checkbox"
+                          aria-label={t('admin.llmLogs.selectRow')}
+                          checked={selectedIds.has(log.id)}
+                          onChange={() => toggleSelect(log.id)}
+                        />
+                      </td>
                       <td className={`${tdClass} text-xs text-neutral-500`}>
                         {dateFormatter.format(new Date(log.createdAt))}
                       </td>

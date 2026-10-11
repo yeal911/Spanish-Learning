@@ -287,6 +287,19 @@ export function fetchLlmLogDetail(id: number): Promise<LlmLogDetail> {
   return apiFetch<LlmLogDetail>(`/admin/llm-logs/${id}`);
 }
 
+/** 删除全部 LLM 日志（所有用户，不可恢复，POLA-84-4）。 */
+export function deleteAllLlmLogs(): Promise<{ deletedCount: number }> {
+  return apiFetch<{ deletedCount: number }>('/admin/llm-logs', { method: 'DELETE' });
+}
+
+/** 批量删除选中日志（ids 单次上限 500，POLA-84-4）。 */
+export function batchDeleteLlmLogs(ids: number[]): Promise<{ deletedCount: number }> {
+  return apiFetch<{ deletedCount: number }>('/admin/llm-logs/batch-delete', {
+    method: 'POST',
+    json: { ids },
+  });
+}
+
 // -------------------- 学习分析（/admin/analytics，§6.4） --------------------
 
 export interface AnalyticsOverview {

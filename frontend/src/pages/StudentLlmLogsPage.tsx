@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  batchDeleteStudentLlmLogs,
+  deleteAllStudentLlmLogs,
   fetchStudentLlmLogDetail,
   fetchStudentLlmLogs,
   type LlmLogStatus,
@@ -14,6 +16,7 @@ import {
   ErrorBanner,
   PageHeader,
   Skeleton,
+  dangerButtonSmClass,
   inputClass,
   secondaryButtonSmClass,
   tdClass,
@@ -28,6 +31,7 @@ import {
  * 列表为本人日志的隐私裁剪版（无 requestPrompt / responseBody）；
  * POLA-72-6：每行可点开详情 Dialog（Prompt / 响应全文，按需全量拉取）。
  * errorMessage 以悬停提示展示（排障需要）。
+ * POLA-84-4：复选框选中 + 删除选中 / 删除所有（仅本人日志，强确认）。
  */
 
 const PAGE_SIZE = 15;
@@ -67,6 +71,10 @@ export default function StudentLlmLogsPage() {
   // 详情 Dialog（POLA-72-6：按需全量拉取，列表保持裁剪口径）
   const [detail, setDetail] = useState<StudentLlmLogDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+
+  // 删除选中 / 删除所有（POLA-84-4，仅本人日志）
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [deleting, setDeleting] = useState(false);
 
   const dateFormatter = useMemo(
     () => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'medium' }),
@@ -108,6 +116,70 @@ export default function StudentLlmLogsPage() {
     if (!detailLoading) setDetail(null);
   }
 
+  // 选中集合（POLA-84-4）：行 checkbox + 表头全选（仅当前页）
+  const pageIds = useMemo(() => logs?.items.map((l) => l.id) ?? [], [logs]);
+  const allOnPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
+
+  function toggleSelectAllOnPage() {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allOnPageSelected) {
+        for (const id of pageIds) next.delete(id);
+      } else {
+        for (const id of pageIds) next.add(id);
+      }
+      return next;
+    });
+  }
+
+  function toggleSelect(id: number) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  /** 删除成功后：清空选中、回到第一页刷新（页码变化由 useEffect 触发 reload）。 */
+  function refreshAfterDelete() {
+    setSelectedIds(new Set());
+    if (page === 1) {
+      void reloadLogs();
+    } else {
+      setPage(1);
+    }
+  }
+
+  async function handleDeleteSelected() {
+    if (selectedIds.size === 0 || deleting) return;
+    if (!window.confirm(t('student.llmLogs.confirmDeleteSelected', { count: selectedIds.size }))) return;
+    setDeleting(true);
+    try {
+      await batchDeleteStudentLlmLogs([...selectedIds]);
+      refreshAfterDelete();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  // 强确认：文案明确提示不可恢复（服务端只删本人日志）
+  async function handleDeleteAll() {
+    if (deleting) return;
+    if (!window.confirm(t('student.llmLogs.confirmDeleteAll'))) return;
+    setDeleting(true);
+    try {
+      await deleteAllStudentLlmLogs();
+      refreshAfterDelete();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   const totalPages = logs ? Math.max(1, Math.ceil(logs.total / PAGE_SIZE)) : 1;
 
   return (
@@ -140,6 +212,24 @@ export default function StudentLlmLogsPage() {
             <option value="ERROR">{t('student.llmLogs.statusError')}</option>
             <option value="FALLBACK">{t('student.llmLogs.statusFallback')}</option>
           </select>
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              className={dangerButtonSmClass}
+              disabled={selectedIds.size === 0 || deleting}
+              onClick={() => void handleDeleteSelected()}
+            >
+              {t('student.llmLogs.deleteSelected')}
+            </button>
+            <button
+              type="button"
+              className={dangerButtonSmClass}
+              disabled={(logs?.total ?? 0) === 0 || deleting}
+              onClick={() => void handleDeleteAll()}
+            >
+              {t('student.llmLogs.deleteAll')}
+            </button>
+          </div>
         </div>
 
         {!logs ? (
@@ -152,6 +242,14 @@ export default function StudentLlmLogsPage() {
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-neutral-100">
+                    <th className={thClass}>
+                      <input
+                        type="checkbox"
+                        aria-label={t('student.llmLogs.selectAllOnPage')}
+                        checked={allOnPageSelected}
+                        onChange={toggleSelectAllOnPage}
+                      />
+                    </th>
                     <th className={thClass}>{t('student.llmLogs.colTime')}</th>
                     <th className={thClass}>{t('student.llmLogs.colAgent')}</th>
                     <th className={thClass}>{t('student.llmLogs.colProvider')}</th>
@@ -165,6 +263,14 @@ export default function StudentLlmLogsPage() {
                 <tbody>
                   {logs.items.map((log) => (
                     <tr key={log.id} className={trClass}>
+                      <td className={tdClass}>
+                        <input
+                          type="checkbox"
+                          aria-label={t('student.llmLogs.selectRow')}
+                          checked={selectedIds.has(log.id)}
+                          onChange={() => toggleSelect(log.id)}
+                        />
+                      </td>
                       <td className={`${tdClass} text-xs text-neutral-500`}>
                         {dateFormatter.format(new Date(log.createdAt))}
                       </td>

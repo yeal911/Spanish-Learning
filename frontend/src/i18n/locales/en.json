@@ -214,7 +214,13 @@
       "requestPrompt": "Input (Prompt)",
       "responseBody": "Output (Response)",
       "colErrorMessage": "Error message",
-      "tokenSplit": "Input {{prompt}} / Output {{completion}}"
+      "tokenSplit": "Input {{prompt}} / Output {{completion}}",
+      "deleteSelected": "Delete selected logs",
+      "deleteAll": "Delete all logs",
+      "confirmDeleteSelected": "Delete the {{count}} selected log(s)? This cannot be undone.",
+      "confirmDeleteAll": "Delete ALL of your call logs? This cannot be undone.",
+      "selectAllOnPage": "Select all on this page",
+      "selectRow": "Select this row"
     },
     "vocabBook": {
       "title": "Vocab book",
@@ -528,7 +534,13 @@
       "close": "Close",
       "detailPrompt": "Input (prompt)",
       "detailResponse": "Output (response)",
-      "tokenSplit": "Prompt {{prompt}} / completion {{completion}}"
+      "tokenSplit": "Prompt {{prompt}} / completion {{completion}}",
+      "deleteSelected": "Delete selected logs",
+      "deleteAll": "Delete all logs",
+      "confirmDeleteSelected": "Delete the {{count}} selected log(s)? This cannot be undone.",
+      "confirmDeleteAll": "Delete the LLM call logs of ALL users? This cannot be undone.",
+      "selectAllOnPage": "Select all on this page",
+      "selectRow": "Select this row"
     }
   },
   "errorTag": {

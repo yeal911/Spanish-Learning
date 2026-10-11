@@ -649,6 +649,56 @@ test('llm-logs + cost-report：FALLBACK 状态筛选、供应商字段与离线�
   assert.equal(examiner.errorRate, 0.5); // ERROR / 真实调用，口径不变
 });
 
+test('llm-logs：删除全部 / 批量删除选中（POLA-84-4）', async () => {
+  // 造三条日志（DEL_AGENT 未被此前用例使用，计数可精确断言）
+  await prisma.llmCallLog.createMany({
+    data: [
+      { agentKey: 'DEL_AGENT', latencyMs: 100, requestPrompt: 'd1', responseBody: 'r1', status: 'SUCCESS' },
+      { agentKey: 'DEL_AGENT', latencyMs: 200, requestPrompt: 'd2', responseBody: 'r2', status: 'SUCCESS' },
+      { agentKey: 'DEL_AGENT', latencyMs: 300, requestPrompt: 'd3', responseBody: 'r3', status: 'SUCCESS' },
+    ],
+  });
+
+  // batch 校验失败：空 ids / 非正整数 / 超过单次上限 500 → VALIDATION_INVALID_PARAM（field=ids）
+  const emptyIds = await inject('POST', '/api/v1/admin/llm-logs/batch-delete', { ids: [] });
+  assert.equal(emptyIds.statusCode, 400);
+  assert.equal(emptyIds.json().error.code, 'VALIDATION_INVALID_PARAM');
+  assert.equal(emptyIds.json().error.details.field, 'ids');
+
+  const badIds = await inject('POST', '/api/v1/admin/llm-logs/batch-delete', { ids: [1, -2] });
+  assert.equal(badIds.statusCode, 400);
+  assert.equal(badIds.json().error.code, 'VALIDATION_INVALID_PARAM');
+  assert.equal(badIds.json().error.details.field, 'ids');
+
+  const tooMany = await inject('POST', '/api/v1/admin/llm-logs/batch-delete', {
+    ids: Array.from({ length: 501 }, (_, i) => i + 1),
+  });
+  assert.equal(tooMany.statusCode, 400);
+  assert.equal(tooMany.json().error.code, 'VALIDATION_INVALID_PARAM');
+  assert.equal(tooMany.json().error.details.field, 'ids');
+
+  // batch 删除选中 2 条 → deletedCount = 2；不存在的 id 不计入
+  const list = await inject('GET', '/api/v1/admin/llm-logs?agentKey=DEL_AGENT&limit=50');
+  assert.equal(list.json().total, 3);
+  const [id1, id2] = list.json().items.map((i: { id: number }) => i.id);
+  const batch = await inject('POST', '/api/v1/admin/llm-logs/batch-delete', { ids: [id1, id2, 999999] });
+  assert.equal(batch.statusCode, 200);
+  assert.equal(batch.json().deletedCount, 2);
+  assert.equal(await prisma.llmCallLog.count({ where: { agentKey: 'DEL_AGENT' } }), 1);
+
+  // 删除全部（所有用户）→ deletedCount = 剩余总数，库清空
+  const remaining = await prisma.llmCallLog.count();
+  assert.ok(remaining > 0);
+  const delAll = await inject('DELETE', '/api/v1/admin/llm-logs');
+  assert.equal(delAll.statusCode, 200);
+  assert.equal(delAll.json().deletedCount, remaining);
+  assert.equal(await prisma.llmCallLog.count(), 0);
+
+  // 删除后列表为空
+  const after = await inject('GET', '/api/v1/admin/llm-logs');
+  assert.equal(after.json().total, 0);
+});
+
 // -------------------- 学生管理 --------------------
 
 test('students：账号 CRUD + 重置密码 + 重置进度 + learning-report + risk 过滤', async () => {
