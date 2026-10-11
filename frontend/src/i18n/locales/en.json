@@ -187,8 +187,7 @@
       "summaryTotal": "Total topics",
       "currentLevel": "Current level",
       "empty": "No topics in this level yet.",
-      "filterLevel": "Level",
-      "allLevels": "All"
+      "filterLevel": "Level"
     },
     "llmLogs": {
       "title": "Call logs",

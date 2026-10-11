@@ -219,8 +219,8 @@ export default function TopicProgressPage() {
   const { t, i18n } = useTranslation();
   const [progress, setProgress] = useState<TopicProgress | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
-  // 级别过滤：'' 为全部；选项由响应中实际出现的级别派生（不硬编码 A1–C2）
-  const [levelFilter, setLevelFilter] = useState<string>('');
+  // 级别过滤（多选）：空集 = 显示全部级别（等价于原「全部」chip）；选项由响应中实际出现的级别派生（不硬编码 A1–C2）
+  const [selectedLevels, setSelectedLevels] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     fetchTopicProgress()
@@ -254,10 +254,11 @@ export default function TopicProgressPage() {
     );
   }
 
-  // 过滤选项：响应中实际出现的级别（汇总数字保持全局口径，不受过滤影响）
-  const visibleLevels = levelFilter === ''
-    ? progress.levels
-    : progress.levels.filter((level) => level.level === levelFilter);
+  // 过滤：空集 = 全部级别；否则只渲染选中的级别（汇总数字保持全局口径，不受过滤影响）
+  const visibleLevels =
+    selectedLevels.size === 0
+      ? progress.levels
+      : progress.levels.filter((level) => selectedLevels.has(level.level));
 
   return (
     <div className="mt-8 space-y-5">
@@ -266,21 +267,11 @@ export default function TopicProgressPage() {
         <p className="mt-0.5 text-sm text-neutral-500">{t('student.topics.description')}</p>
       </div>
 
-      {/* 级别过滤：级别平铺 chip，单选互斥；再点一次取消恢复全部。仅控制下方 section 渲染 */}
+      {/* 级别过滤：级别平铺 chip，多选切换；全不选 = 显示全部级别。仅控制下方 section 渲染 */}
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('student.topics.filterLevel')}>
         <span className="text-xs font-medium text-neutral-500">{t('student.topics.filterLevel')}</span>
-        <button
-          type="button"
-          className={`${LEVEL_CHIP_BASE} ${
-            levelFilter === '' ? LEVEL_CHIP_ACTIVE_CLASS : LEVEL_CHIP_IDLE_CLASS
-          }`}
-          aria-pressed={levelFilter === ''}
-          onClick={() => setLevelFilter('')}
-        >
-          {t('student.topics.allLevels')}
-        </button>
         {progress.levels.map((level) => {
-          const selected = levelFilter === level.level;
+          const selected = selectedLevels.has(level.level);
           return (
             <button
               key={level.level}
@@ -288,7 +279,17 @@ export default function TopicProgressPage() {
               className={`${LEVEL_CHIP_BASE} ${selected ? LEVEL_CHIP_ACTIVE_CLASS : LEVEL_CHIP_IDLE_CLASS}`}
               aria-pressed={selected}
               aria-label={`${t('student.topics.filterLevel')} ${level.level}`}
-              onClick={() => setLevelFilter(selected ? '' : level.level)}
+              onClick={() =>
+                setSelectedLevels((prev) => {
+                  const next = new Set(prev);
+                  if (next.has(level.level)) {
+                    next.delete(level.level);
+                  } else {
+                    next.add(level.level);
+                  }
+                  return next;
+                })
+              }
             >
               {level.level}
             </button>

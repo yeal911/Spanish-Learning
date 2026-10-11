@@ -187,8 +187,7 @@
       "summaryTotal": "Total de temas",
       "currentLevel": "Nivel actual",
       "empty": "Aún no hay temas en este nivel.",
-      "filterLevel": "Nivel",
-      "allLevels": "Todos"
+      "filterLevel": "Nivel"
     },
     "llmLogs": {
       "title": "Registro de llamadas",
