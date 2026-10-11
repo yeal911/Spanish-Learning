@@ -21,6 +21,7 @@ import {
   SuccessNotice,
   dangerButtonSmClass,
   inputClass,
+  labelButtonSmClass,
   primaryButtonClass,
   secondaryButtonSmClass,
 } from './ui';
@@ -202,7 +203,7 @@ export default function AdminCurriculumPage() {
             <button type="button" className={secondaryButtonSmClass} onClick={handleExport}>
               {t('admin.curriculum.export')}
             </button>
-            <label className={secondaryButtonSmClass}>
+            <label className={labelButtonSmClass}>
               {t('admin.curriculum.import')}
               <input
                 type="file"
