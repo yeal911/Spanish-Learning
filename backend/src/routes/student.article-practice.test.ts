@@ -904,18 +904,18 @@ test('mock 供应商真实路径：AUTHOR/GRADER SUCCESS 日志 + 客观题误�
 });
 
 test('两阶段提交（POLA-103-4）：批改失败作答不丢失 → SUBMITTED 停留 → grade 重试闭环', async () => {
-  // 新学生 F：生成今日练习（离线回退，无供应商）
+  // 新学生 F2（与 POLA-103-3 的 studentF 避开唯一键冲突）：生成今日练习（离线回退，无供应商）
   studentF = await prisma.user.create({
     data: {
-      username: 'Estudiante Artículo F',
-      email: 'article-f@example.com',
-      passwordHash: await bcrypt.hash('article-f-123', 10),
+      username: 'Estudiante Artículo F2',
+      email: 'article-f2@example.com',
+      passwordHash: await bcrypt.hash('article-f2-123', 10),
     },
   });
   const loginF = await app.inject({
     method: 'POST',
     url: '/api/v1/auth/student-login',
-    payload: { identifier: 'article-f@example.com', password: 'article-f-123' },
+    payload: { identifier: 'article-f2@example.com', password: 'article-f2-123' },
   });
   assert.equal(loginF.statusCode, 200);
   tokenF = loginF.json().token as string;
