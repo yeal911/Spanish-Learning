@@ -14,6 +14,7 @@
 import type { User } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { localDayStartUtc, utcNow } from '../utils/datetime';
+import { resolveLocalized } from '../utils/localized';
 import {
   parseConjugations,
   pickDueExercises,
@@ -30,6 +31,8 @@ export interface DailyTaskResponse {
   catchUpMode: boolean;
   topicId: number;
   topicTitle: string;
+  /** Topic 多语说明（POLA-94）：按 User.locale 解析 descriptionLocal，缺失回退另一语言，再缺失为 null */
+  topicDescription: string | null;
   grammarFocus: string | null;
   inputCard: InputCard;
   srsReview: SrsExerciseView[];
@@ -58,6 +61,7 @@ export async function buildDailyTask(user: User): Promise<DailyTaskResponse> {
       catchUpMode: true,
       topicId: topic.id,
       topicTitle: topic.title,
+      topicDescription: resolveLocalized(topic.descriptionLocal, user.locale),
       grammarFocus: topic.grammarFocus,
       inputCard: { vocab: [], conjugation: null, goldenPhrase: '' },
       srsReview: exercises.map(toExerciseView),
@@ -130,6 +134,7 @@ export async function buildDailyTask(user: User): Promise<DailyTaskResponse> {
     catchUpMode: false,
     topicId: topic.id,
     topicTitle: topic.title,
+    topicDescription: resolveLocalized(topic.descriptionLocal, user.locale),
     grammarFocus: topic.grammarFocus,
     inputCard: {
       vocab,

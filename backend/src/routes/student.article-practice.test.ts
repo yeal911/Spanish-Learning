@@ -5,12 +5,13 @@
  * 1. 生成幂等：同一学生同一天重复 POST 不重复生成、无重复 LLM 调用；
  *    跨本地日界（昨日记录不挡今日）后产生新练习；practiceDate 按 User.timezone 日界；
  * 2. GENERATED 态响应剥离 answerKey；提交批改后完整返回；
- * 3. 客观题正误以 answerKey 确定性判定；score = 正确数/15×100（下限 1）；
- *    mock 供应商路径下 LLM 误判客观题被服务端复核纠正；
+ * 3. 客观题正误以 answerKey 确定性判定；score = 正确数/已作答数×100（下限 1，
+ *    部分提交口径 POLA-93）；mock 供应商路径下 LLM 误判客观题被服务端复核纠正；
  * 4. 越权隔离：学生 B 无法读取/提交学生 A 的练习（统一 ARTICLE_PRACTICE_NOT_FOUND）；
  * 5. 无供应商环境走 offlineAuthor / offlineGrader 闭环，LlmCallLog 落 FALLBACK；
  * 6. Topic 选择：有进度取 lastStudied 最新，无进度取 currentLevel 下 sortOrder 最小；
- * 7. 参数校验：作答覆盖 / 分页上限 / RBAC；
+ * 7. 参数校验（部分提交口径，POLA-93）：空提交 NO_ANSWERS / 未知与重复
+ *    questionId 400 / 部分提交按已作答数计分 / 全量提交不回归 / 分页上限 / RBAC；
  * 8. 今日预览（POLA-84-2）：无记录只返回 topic + level 且零 LLM 调用；
  *    已有记录全量返回 practice，不重复生成。
  */
@@ -56,6 +57,7 @@ let tokenA = '';
 let tokenB = '';
 let tokenC = '';
 let tokenD = '';
+let tokenE = '';
 let adminToken = '';
 let fallbackTopicId = 0; // A1 下 sortOrder 最小的 Topic
 let progressTopicId = 0; // B 有进度的 Topic（≠ fallback）
@@ -403,48 +405,101 @@ test('练习记录列表与详情：分页信封 + 列表不含正文与题目 +
   assert.equal(tooLarge.json().error.code, 'VALIDATION_INVALID_PARAM');
 });
 
-test('作答覆盖校验：缺失 / 多余 / 未知 questionId → VALIDATION_INVALID_PARAM', async () => {
+test('部分提交（POLA-93）：空提交 NO_ANSWERS / 未知与重复 questionId 仍 400 / 15 答中 7 按已作答数计分', async () => {
   const practice = (await postPractice(tokenC)).json(); // C 今日练习（GENERATED）
   const practiceId = practice.id as number;
   const full = Array.from({ length: 15 }, (_, i) => ({ questionId: i + 1, answer: 'x' }));
 
-  const missing = await app.inject({
+  // 空提交（前端剥离后 0 条）→ 400 NO_ANSWERS
+  const empty = await app.inject({
     method: 'POST',
     url: `/api/v1/student/article-practice/${practiceId}/submit`,
     headers: authHeaders(tokenC),
-    payload: { answers: full.slice(0, 14) },
+    payload: { answers: [] },
   });
-  assert.equal(missing.statusCode, 400);
-  assert.equal(missing.json().error.code, 'VALIDATION_INVALID_PARAM');
+  assert.equal(empty.statusCode, 400);
+  assert.equal(empty.json().error.code, 'VALIDATION_INVALID_PARAM');
+  assert.equal(empty.json().error.details.reason, 'NO_ANSWERS');
 
+  // 全空串作答（服务端防御纵深剥离后 0 条）→ 400 NO_ANSWERS
+  const blank = await app.inject({
+    method: 'POST',
+    url: `/api/v1/student/article-practice/${practiceId}/submit`,
+    headers: authHeaders(tokenC),
+    payload: { answers: Array.from({ length: 15 }, (_, i) => ({ questionId: i + 1, answer: '   ' })) },
+  });
+  assert.equal(blank.statusCode, 400);
+  assert.equal(blank.json().error.code, 'VALIDATION_INVALID_PARAM');
+  assert.equal(blank.json().error.details.reason, 'NO_ANSWERS');
+
+  // 未知 questionId → 400 UNKNOWN_QUESTION_ID
   const unknown = await app.inject({
     method: 'POST',
     url: `/api/v1/student/article-practice/${practiceId}/submit`,
     headers: authHeaders(tokenC),
-    payload: { answers: [...full.slice(0, 14), { questionId: 99, answer: 'x' }] },
+    payload: { answers: [...full.slice(0, 7), { questionId: 99, answer: 'x' }] },
   });
   assert.equal(unknown.statusCode, 400);
   assert.equal(unknown.json().error.code, 'VALIDATION_INVALID_PARAM');
+  assert.equal(unknown.json().error.details.reason, 'UNKNOWN_QUESTION_ID');
 
+  // 重复 questionId → 400 DUPLICATE_QUESTION_ID
   const duplicate = await app.inject({
     method: 'POST',
     url: `/api/v1/student/article-practice/${practiceId}/submit`,
     headers: authHeaders(tokenC),
-    payload: { answers: [...full.slice(0, 14), { questionId: 1, answer: 'x' }] },
+    payload: { answers: [...full.slice(0, 7), { questionId: 1, answer: 'x' }] },
   });
   assert.equal(duplicate.statusCode, 400);
   assert.equal(duplicate.json().error.code, 'VALIDATION_INVALID_PARAM');
+  assert.equal(duplicate.json().error.details.reason, 'DUPLICATE_QUESTION_ID');
 
-  // 全错提交：score 下限 1（0 正确 → max(1, 0)）
-  const allWrong = await app.inject({
+  // 部分提交：15 答中 7（1-5 选择按 answerKey 全对、6-7 填空错误）
+  const row = await prisma.articlePractice.findUniqueOrThrow({ where: { id: practiceId } });
+  const questions = JSON.parse(row.questions) as QuestionJson[];
+  const answers = questions.slice(0, 7).map((q) => ({
+    questionId: q.questionId,
+    answer: q.type === 'MULTIPLE_CHOICE' ? (q.answerKey as string) : 'respuesta-equivocada',
+  }));
+
+  const submit = await app.inject({
     method: 'POST',
     url: `/api/v1/student/article-practice/${practiceId}/submit`,
     headers: authHeaders(tokenC),
-    payload: { answers: full },
+    payload: { answers },
   });
-  assert.equal(allWrong.statusCode, 200);
-  assert.equal(allWrong.json().score, 1);
-  assert.ok(allWrong.json().grading.results.every((r: { correct: boolean }) => r.correct === false));
+  assert.equal(submit.statusCode, 200);
+  const graded = submit.json();
+  assert.equal(graded.status, 'GRADED');
+  assert.equal(graded.score, 71); // round(5/7×100)：分母是已作答数，不是 15
+  assert.equal(graded.answers.length, 7, 'answers 只含提交的作答');
+  assert.equal(graded.grading.results.length, 7, 'grading.results 只含已作答题');
+  assert.equal(graded.grading.score, 71);
+  assert.ok(graded.grading.overallComment.length > 0);
+
+  // 逐题正误：客观题按 answerKey 确定性判定；未作答的 8-15 不出现在 results
+  const resultIds = (graded.grading.results as { questionId: number; correct: boolean }[]).map(
+    (r) => r.questionId,
+  );
+  assert.deepEqual([...resultIds].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7]);
+  const byId = new Map(
+    (graded.grading.results as { questionId: number; correct: boolean }[]).map((r) => [r.questionId, r.correct]),
+  );
+  for (let i = 1; i <= 7; i++) {
+    assert.equal(byId.get(i), i <= 5, `questionId ${i} 正误应符合作答构造`);
+  }
+
+  // 回归：GRADED 记录出现在练习记录列表（后端提交即落库）
+  const list = await app.inject({
+    method: 'GET',
+    url: '/api/v1/student/article-practice',
+    headers: authHeaders(tokenC),
+  });
+  assert.equal(list.statusCode, 200);
+  const item = list.json().items.find((it: { id: number }) => it.id === practiceId);
+  assert.ok(item, '提交批改后记录须出现在列表');
+  assert.equal(item.status, 'GRADED');
+  assert.equal(item.score, 71);
 });
 
 test('RBAC：管理端禁入 / 未认证拒绝', async () => {
@@ -476,7 +531,7 @@ test('今日预览（POLA-84-2）：无记录只返回 topic + level 且零 LLM 
     payload: { identifier: 'article-e@example.com', password: 'article-e-123' },
   });
   assert.equal(loginE.statusCode, 200);
-  const tokenE = loginE.json().token as string;
+  tokenE = loginE.json().token as string;
 
   const preview = await app.inject({
     method: 'GET',
@@ -489,6 +544,11 @@ test('今日预览（POLA-84-2）：无记录只返回 topic + level 且零 LLM 
   assert.equal(body.practice, null);
   assert.equal(body.topic.topicId, fallbackTopicId); // 无进度记录 → A1 sortOrder 最小
   assert.ok(body.topic.topicTitle.length > 0);
+  // POLA-94：预览 topic 携带按 locale 解析的 Topic 说明（供每日文章 Topic 卡片显示）
+  assert.ok(
+    typeof body.topic.topicDescription === 'string' && body.topic.topicDescription.length > 0,
+    '预览 topic 应含非空 topicDescription',
+  );
   assert.equal(body.level, 'A1');
   assert.equal(await authorLogCount(studentE.id), 0, '预览端点零 LLM 调用');
   assert.equal(await prisma.articlePractice.count({ where: { userId: studentE.id } }), 0, '预览不落库');
@@ -523,6 +583,27 @@ test('今日预览（POLA-84-2）：无记录只返回 topic + level 且零 LLM 
   const noAuth = await app.inject({ method: 'GET', url: '/api/v1/student/article-practice/today' });
   assert.equal(noAuth.statusCode, 401);
   assert.equal(noAuth.json().error.code, 'AUTH_INVALID_TOKEN');
+});
+
+test('全量提交不回归（POLA-93）：15 题全错 → score 下限 1，grading.results 仍 15 项', async () => {
+  // E 在预览测试后生成今日练习，全量提交全错作答：分母 15、0 正确 → max(1, 0)
+  const gen = await postPractice(tokenE);
+  assert.equal(gen.statusCode, 200);
+  const practiceId = gen.json().id as number;
+
+  const allWrong = await app.inject({
+    method: 'POST',
+    url: `/api/v1/student/article-practice/${practiceId}/submit`,
+    headers: authHeaders(tokenE),
+    payload: { answers: Array.from({ length: 15 }, (_, i) => ({ questionId: i + 1, answer: 'x' })) },
+  });
+  assert.equal(allWrong.statusCode, 200);
+  const graded = allWrong.json();
+  assert.equal(graded.status, 'GRADED');
+  assert.equal(graded.score, 1);
+  assert.equal(graded.answers.length, 15);
+  assert.equal(graded.grading.results.length, 15);
+  assert.ok(graded.grading.results.every((r: { correct: boolean }) => r.correct === false));
 });
 
 test('mock 供应商真实路径：AUTHOR/GRADER SUCCESS 日志 + 客观题误判被确定性复核纠正', async () => {

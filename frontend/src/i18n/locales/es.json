@@ -59,6 +59,7 @@
     },
     "dailyTask": {
       "title": "Estudio de hoy",
+      "todayTopicLabel": "Topic de hoy",
       "stage1": "Input",
       "stage2": "Repaso SRS",
       "stage3": "Escenario",
@@ -112,7 +113,10 @@
       "sectionSentence": "Redacción de frases",
       "submit": "Enviar para corregir",
       "submitting": "Corrigiendo…",
-      "answerAllRequired": "Responde las 15 preguntas antes de enviar",
+      "grading": "La IA está corrigiendo…",
+      "unanswered": "Sin responder",
+      "tabProgress": "{{answered}}/{{total}}",
+      "typeSummary": "Correctas {{correct}}/{{total}}",
       "scoreTitle": "Puntuación",
       "overallCommentTitle": "Comentario general",
       "yourAnswer": "Tu respuesta",
@@ -123,7 +127,6 @@
       "empty": "Aún no hay prácticas registradas.",
       "topicCardTitle": "Tema de hoy",
       "topicCardNote": "La IA generará el artículo de hoy y 15 ejercicios según este tema y tu nivel.",
-      "countdown": "La generación comienza en {{seconds}} s…",
       "generateNow": "Generar ahora",
       "copyContext": "Copiar contexto",
       "copyContextDone": "Contexto copiado: pégalo en un asistente de IA para pedir ayuda.",
@@ -184,8 +187,7 @@
       "summaryTotal": "Total de temas",
       "currentLevel": "Nivel actual",
       "empty": "Aún no hay temas en este nivel.",
-      "filterLevel": "Nivel",
-      "allLevels": "Todos"
+      "filterLevel": "Nivel"
     },
     "llmLogs": {
       "title": "Registro de llamadas",
@@ -292,6 +294,8 @@
       "level": "Nivel",
       "sortOrder": "Orden",
       "topicTitle": "Título del tema",
+      "descriptionZh": "Descripción del tema (chino)",
+      "descriptionEn": "Descripción del tema (inglés)",
       "grammarFocus": "Gramática",
       "errorTagKeys": "Etiquetas de error (separadas por comas)",
       "vocabEntryIds": "IDs de vocabulario (separados por comas)",

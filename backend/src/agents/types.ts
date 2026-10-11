@@ -128,6 +128,6 @@ export interface ArticleGradingResult {
 
 /** GRADER 输出（score 由服务端按正确数确定性计算后一并落库）。 */
 export interface GraderOutput {
-  results: ArticleGradingResult[]; // 恰 15 项
+  results: ArticleGradingResult[]; // 与已作答题目逐题对齐（部分提交可为子集，POLA-93）
   overallComment: string;
 }

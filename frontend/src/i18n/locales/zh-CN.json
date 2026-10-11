@@ -59,6 +59,7 @@
     },
     "dailyTask": {
       "title": "今日学习",
+      "todayTopicLabel": "今日 Topic",
       "stage1": "定向输入",
       "stage2": "温故微练",
       "stage3": "情景输出",
@@ -112,7 +113,10 @@
       "sectionSentence": "造句题",
       "submit": "提交批改",
       "submitting": "批改中…",
-      "answerAllRequired": "请答完全部 15 道题后再提交",
+      "grading": "AI 批改中…",
+      "unanswered": "未作答",
+      "tabProgress": "{{answered}}/{{total}}",
+      "typeSummary": "正确 {{correct}}/{{total}}",
       "scoreTitle": "本次得分",
       "overallCommentTitle": "总评",
       "yourAnswer": "你的答案",
@@ -123,7 +127,6 @@
       "empty": "暂无练习记录。",
       "topicCardTitle": "今日 Topic",
       "topicCardNote": "AI 将围绕该 Topic 与你的级别生成今日文章和 15 道练习题。",
-      "countdown": "{{seconds}} 秒后自动开始生成…",
       "generateNow": "立即生成",
       "copyContext": "复制上下文",
       "copyContextDone": "练习上下文已复制，可粘贴给 AI 助手求助。",
@@ -184,8 +187,7 @@
       "summaryTotal": "Topic 总数",
       "currentLevel": "当前级别",
       "empty": "该级别暂无 Topic。",
-      "filterLevel": "级别",
-      "allLevels": "全部"
+      "filterLevel": "级别"
     },
     "llmLogs": {
       "title": "调用日志",
@@ -292,6 +294,8 @@
       "level": "级别",
       "sortOrder": "排序",
       "topicTitle": "Topic 标题",
+      "descriptionZh": "Topic 说明（中文）",
+      "descriptionEn": "Topic 说明（英文）",
       "grammarFocus": "语法重点",
       "errorTagKeys": "错误标签（逗号分隔）",
       "vocabEntryIds": "关联词条 ID（逗号分隔）",

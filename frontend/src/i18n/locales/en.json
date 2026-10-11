@@ -59,6 +59,7 @@
     },
     "dailyTask": {
       "title": "Today's study",
+      "todayTopicLabel": "Today's topic",
       "stage1": "Input",
       "stage2": "SRS review",
       "stage3": "Scenario",
@@ -112,7 +113,10 @@
       "sectionSentence": "Sentence writing",
       "submit": "Submit for grading",
       "submitting": "Grading…",
-      "answerAllRequired": "Please answer all 15 questions before submitting",
+      "grading": "AI grading…",
+      "unanswered": "Unanswered",
+      "tabProgress": "{{answered}}/{{total}}",
+      "typeSummary": "Correct {{correct}}/{{total}}",
       "scoreTitle": "Your score",
       "overallCommentTitle": "Overall comment",
       "yourAnswer": "Your answer",
@@ -123,7 +127,6 @@
       "empty": "No practice records yet.",
       "topicCardTitle": "Today's topic",
       "topicCardNote": "AI will generate today's article and 15 exercises around this topic and your level.",
-      "countdown": "Auto-generating in {{seconds}}s…",
       "generateNow": "Generate now",
       "copyContext": "Copy context",
       "copyContextDone": "Practice context copied — paste it to an AI assistant for help.",
@@ -184,8 +187,7 @@
       "summaryTotal": "Total topics",
       "currentLevel": "Current level",
       "empty": "No topics in this level yet.",
-      "filterLevel": "Level",
-      "allLevels": "All"
+      "filterLevel": "Level"
     },
     "llmLogs": {
       "title": "Call logs",
@@ -292,6 +294,8 @@
       "level": "Level",
       "sortOrder": "Order",
       "topicTitle": "Topic title",
+      "descriptionZh": "Topic description (Chinese)",
+      "descriptionEn": "Topic description (English)",
       "grammarFocus": "Grammar focus",
       "errorTagKeys": "Error tags (comma-separated)",
       "vocabEntryIds": "Vocab entry IDs (comma-separated)",
