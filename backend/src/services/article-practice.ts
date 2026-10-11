@@ -14,7 +14,10 @@
  *   grading.results 只覆盖已作答题目；
  * - score = round(正确数 / 已作答数 × 100)，下限 1（未作答题目不进分母，
  *   确定性计算，可解释）；
- * - 不改 SRS 与 UserTopicProgress（文章练习是独立练习形态，不并入四阶段闭环）。
+ * - 不改 SRS 与 UserTopicProgress（文章练习是独立练习形态，不并入四阶段闭环）；
+ * - 两阶段提交（POLA-103-4）：submit 先落库（answers + status=SUBMITTED +
+ *   submittedAt + durationSec + User.lastStudyAt）再调 GRADER——LLM 失败时
+ *   作答不丢失，行停留 SUBMITTED，由 grade 端点读已落库作答重试批改。
  */
 import { Prisma } from '@prisma/client';
 import type { User } from '@prisma/client';
@@ -76,10 +79,13 @@ export interface ArticlePracticeView {
 
 type ArticlePracticeRow = Prisma.ArticlePracticeGetPayload<{ include: { topic: true } }>;
 
-/** 落库行 → 响应视图（GENERATED 剥离 answerKey / answers / grading）。 */
+/** 落库行 → 响应视图（GENERATED 剥离 answerKey / answers / grading）。
+ * SUBMITTED 态（POLA-103-4）：answers 已落库须回显（本人作答），但题目
+ * 未进入结果态——answerKey 仍剥离，grading / score 仍为 null。 */
 function toView(row: ArticlePracticeRow): ArticlePracticeView {
   const questions = parseQuestions(row.questions);
   const graded = row.status === 'GRADED';
+  const answered = (graded || row.status === 'SUBMITTED') && row.answers;
   return {
     id: row.id,
     topicId: row.topicId,
@@ -93,7 +99,7 @@ function toView(row: ArticlePracticeRow): ArticlePracticeView {
     submittedAt: row.submittedAt,
     score: row.score,
     questions: graded ? questions : questions.map(toQuestionView),
-    answers: graded && row.answers ? (JSON.parse(row.answers) as ArticleAnswer[]) : null,
+    answers: answered ? (JSON.parse(row.answers as string) as ArticleAnswer[]) : null,
     grading: graded && row.grading ? (JSON.parse(row.grading) as ArticlePracticeGrading) : null,
   };
 }
@@ -123,7 +129,7 @@ async function pickTopic(user: User) {
 }
 
 export interface ArticlePracticeTodayPreview {
-  status: 'NONE' | 'GENERATED' | 'GRADED';
+  status: 'NONE' | 'GENERATED' | 'SUBMITTED' | 'GRADED';
   practice: ArticlePracticeView | null;
   /** NONE 态供前端先渲染 Topic 卡片；topicDescription 按 User.locale 解析（POLA-94） */
   topic: { topicId: number; topicTitle: string; topicDescription: string | null } | null;
@@ -284,15 +290,57 @@ function applyDeterministicRecheck(
 }
 
 /**
+ * 第二阶段（再批改，POLA-103-4）：读行内已落库的 answers → GRADER → 客观题
+ * 确定性复核 → 写 grading / score / status='GRADED' → 沉淀 LearningEvent
+ * （事件语义与 score 绑定，批改成功才算闭环——失败不写）。submit 第二阶段
+ * 与 grade 重试共用本函数；LLM 错误原样上抛，行停留 SUBMITTED。
+ */
+async function gradeAndPersist(user: User, row: ArticlePracticeRow): Promise<ArticlePracticeView> {
+  const questions = parseQuestions(row.questions);
+  const answers = JSON.parse(row.answers as string) as ArticleAnswer[];
+
+  const graded = await runGrader(user, row.title, row.article, questions, answers);
+  const { results, score } = applyDeterministicRecheck(questions, answers, graded);
+  const grading: ArticlePracticeGrading = {
+    results,
+    overallComment: graded.overallComment,
+    score,
+  };
+
+  const updated = await prisma.articlePractice.update({
+    where: { id: row.id },
+    data: {
+      grading: JSON.stringify(grading),
+      score,
+      status: 'GRADED',
+    },
+    include: { topic: true },
+  });
+
+  await prisma.learningEvent.create({
+    data: {
+      userId: user.id,
+      type: 'ARTICLE_PRACTICE_SUBMITTED',
+      payload: JSON.stringify({ practiceId: row.id, topicId: row.topicId, score }),
+    },
+  });
+
+  return toView(updated);
+}
+
+/**
  * 提交作答并批改（POST /student/article-practice/:id/submit，部分提交 POLA-93）：
- * 剥离空串作答 → GRADER 只批改已作答题目 → 客观题确定性复核 → 写 answers /
- * grading / score / status='GRADED' / submittedAt；沉淀 LearningEvent 与
- * User.lastStudyAt。不改 SRS 与 UserTopicProgress（独立练习形态）。
+ * 两阶段（POLA-103-4）——第一阶段先落库（剥离空串后的 answers +
+ * status='SUBMITTED' + submittedAt + durationSec，并更新 User.lastStudyAt），
+ * 保证 LLM 批改失败时作答不丢失；第二阶段 gradeAndPersist 批改，失败原样
+ * 上抛、行停留 SUBMITTED（由 grade 端点重试）。不改 SRS 与 UserTopicProgress
+ * （独立练习形态）。
  */
 export async function submitArticlePractice(
   user: User,
   practiceId: number,
   answers: ArticleAnswer[],
+  durationSec: number | null = null,
 ): Promise<ArticlePracticeView> {
   const record = await prisma.articlePractice.findFirst({
     where: { id: practiceId, userId: user.id },
@@ -308,37 +356,42 @@ export async function submitArticlePractice(
   const questions = parseQuestions(record.questions);
   const validAnswers = assertAnswerValidity(questions, answers);
 
-  const graded = await runGrader(user, record.title, record.article, questions, validAnswers);
-  const { results, score } = applyDeterministicRecheck(questions, validAnswers, graded);
-  const grading: ArticlePracticeGrading = {
-    results,
-    overallComment: graded.overallComment,
-    score,
-  };
-
+  // 第一阶段（先落库）：作答持久化 + SUBMITTED，LLM 失败也不丢作答
   const now = utcNow();
-  const updated = await prisma.articlePractice.update({
+  const submitted = await prisma.articlePractice.update({
     where: { id: record.id },
     data: {
       answers: JSON.stringify(validAnswers),
-      grading: JSON.stringify(grading),
-      score,
-      status: 'GRADED',
+      status: 'SUBMITTED',
       submittedAt: now,
+      durationSec,
     },
     include: { topic: true },
   });
-
-  await prisma.learningEvent.create({
-    data: {
-      userId: user.id,
-      type: 'ARTICLE_PRACTICE_SUBMITTED',
-      payload: JSON.stringify({ practiceId: record.id, topicId: record.topicId, score }),
-    },
-  });
   await prisma.user.update({ where: { id: user.id }, data: { lastStudyAt: now } });
 
-  return toView(updated);
+  // 第二阶段（再批改）：失败原样上抛，行停留 SUBMITTED（answers 已持久化）
+  return gradeAndPersist(user, submitted);
+}
+
+/**
+ * 批改重试（POST /student/article-practice/:id/grade，POLA-103-4）：
+ * submit 第二阶段失败（LLM_TIMEOUT / LLM_PROVIDER_UNAVAILABLE /
+ * CONTENT_GENERATION_FAILED）后，读已落库的 answers 重新批改——流程与
+ * submit 第二阶段完全一致。仅 SUBMITTED 态可重试。
+ */
+export async function gradeArticlePractice(user: User, practiceId: number): Promise<ArticlePracticeView> {
+  const record = await prisma.articlePractice.findFirst({
+    where: { id: practiceId, userId: user.id },
+    include: { topic: true },
+  });
+  if (!record) {
+    throw new AppError('ARTICLE_PRACTICE_NOT_FOUND', { practiceId });
+  }
+  if (record.status !== 'SUBMITTED' || !record.answers) {
+    throw new AppError('ARTICLE_PRACTICE_NOT_SUBMITTED', { practiceId, status: record.status });
+  }
+  return gradeAndPersist(user, record);
 }
 
 export interface ArticlePracticeListItem {

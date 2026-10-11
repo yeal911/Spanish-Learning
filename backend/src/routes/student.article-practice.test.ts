@@ -13,7 +13,12 @@
  * 7. 参数校验（部分提交口径，POLA-93）：空提交 NO_ANSWERS / 未知与重复
  *    questionId 400 / 部分提交按已作答数计分 / 全量提交不回归 / 分页上限 / RBAC；
  * 8. 今日预览（POLA-84-2）：无记录只返回 topic + level 且零 LLM 调用；
- *    已有记录全量返回 practice，不重复生成。
+ *    已有记录全量返回 practice，不重复生成；
+ * 9. 两阶段提交（POLA-103-4）：批改失败（供应商不可达）作答不丢失——行停留
+ *    SUBMITTED、answers/submittedAt/durationSec 已落库、lastStudyAt 已更新、
+ *    不写 LearningEvent；grade 端点读已落库作答重试成功转 GRADED；
+ *    非 SUBMITTED 态 grade → 409 ARTICLE_PRACTICE_NOT_SUBMITTED；SUBMITTED
+ *    态重复 submit → 409 ALREADY_SUBMITTED；durationSec 传/不传均落库。
  */
 import { execSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -53,11 +58,15 @@ let studentB: User; // Asia/Shanghai 时区，有进度记录（lastStudied 最�
 let studentC: User; // UTC 时区（跨日界 / 校验 / 全错下限场景）
 let studentD: User; // mock 供应商真实 LLM 路径
 let studentE: User; // 今日预览 NONE 态（无任何练习记录）
+let studentF: User; // 两阶段提交：批改失败作答不丢失 + grade 重试（POLA-103-4）
+let studentG: User; // grade 守卫（GENERATED 态）+ durationSec 缺省（POLA-103-4）
 let tokenA = '';
 let tokenB = '';
 let tokenC = '';
 let tokenD = '';
 let tokenE = '';
+let tokenF = '';
+let tokenG = '';
 let adminToken = '';
 let fallbackTopicId = 0; // A1 下 sortOrder 最小的 Topic
 let progressTopicId = 0; // B 有进度的 Topic（≠ fallback）
@@ -723,4 +732,206 @@ test('mock 供应商真实路径：AUTHOR/GRADER SUCCESS 日志 + 客观题误�
     await prisma.llmProviderConfig.delete({ where: { id: provider.id } });
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
+});
+
+test('两阶段提交（POLA-103-4）：批改失败作答不丢失 → SUBMITTED 停留 → grade 重试闭环', async () => {
+  // 新学生 F：生成今日练习（离线回退，无供应商）
+  studentF = await prisma.user.create({
+    data: {
+      username: 'Estudiante Artículo F',
+      email: 'article-f@example.com',
+      passwordHash: await bcrypt.hash('article-f-123', 10),
+    },
+  });
+  const loginF = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/student-login',
+    payload: { identifier: 'article-f@example.com', password: 'article-f-123' },
+  });
+  assert.equal(loginF.statusCode, 200);
+  tokenF = loginF.json().token as string;
+
+  const gen = await postPractice(tokenF);
+  assert.equal(gen.statusCode, 200);
+  const practiceId = gen.json().id as number;
+
+  // 构造 7 条作答（1-5 选择按 answerKey 全对、6-7 填空错误 → 重试后 score=71）
+  const row = await prisma.articlePractice.findUniqueOrThrow({ where: { id: practiceId } });
+  const questions = JSON.parse(row.questions) as QuestionJson[];
+  const answers = questions.slice(0, 7).map((q) => ({
+    questionId: q.questionId,
+    answer: q.type === 'MULTIPLE_CHOICE' ? (q.answerKey as string) : 'respuesta-equivocada',
+  }));
+
+  // 配置不可达供应商（死端口）：GRADER 真实调用网络失败 → LLM_PROVIDER_UNAVAILABLE
+  const broken = await prisma.llmProviderConfig.create({
+    data: {
+      provider: 'mock',
+      modelName: 'mock-model',
+      apiKey: 'mock-key',
+      baseUrl: 'http://127.0.0.1:1',
+      apiFormat: 'openai_compatible',
+      isActive: true,
+    },
+  });
+  try {
+    const submit = await app.inject({
+      method: 'POST',
+      url: `/api/v1/student/article-practice/${practiceId}/submit`,
+      headers: authHeaders(tokenF),
+      payload: { answers, durationSec: 123 },
+    });
+    assert.equal(submit.statusCode, 503);
+    assert.equal(submit.json().error.code, 'LLM_PROVIDER_UNAVAILABLE');
+  } finally {
+    await prisma.llmProviderConfig.delete({ where: { id: broken.id } });
+  }
+
+  // 作答不丢失：行停留 SUBMITTED，answers / submittedAt / durationSec 已落库
+  const stuck = await prisma.articlePractice.findUniqueOrThrow({ where: { id: practiceId } });
+  assert.equal(stuck.status, 'SUBMITTED');
+  assert.deepEqual(JSON.parse(stuck.answers as string), answers);
+  assert.ok(stuck.submittedAt);
+  assert.equal(stuck.durationSec, 123);
+  assert.equal(stuck.grading, null);
+  assert.equal(stuck.score, null);
+
+  // 第一阶段副作用已生效：lastStudyAt 已更新；批改失败不写 LearningEvent
+  const freshF = await prisma.user.findUniqueOrThrow({ where: { id: studentF.id } });
+  assert.ok(freshF.lastStudyAt, '批改失败时 lastStudyAt 也应已更新（第一阶段落库）');
+  assert.equal(
+    await prisma.learningEvent.count({
+      where: { userId: studentF.id, type: 'ARTICLE_PRACTICE_SUBMITTED' },
+    }),
+    0,
+    '批改失败不得写 LearningEvent（事件语义与 score 绑定）',
+  );
+
+  // SUBMITTED 态视图：answers 回显（本人作答），grading / score 为 null，answerKey 仍剥离
+  const detail = await app.inject({
+    method: 'GET',
+    url: `/api/v1/student/article-practice/${practiceId}`,
+    headers: authHeaders(tokenF),
+  });
+  assert.equal(detail.statusCode, 200);
+  const submittedView = detail.json();
+  assert.equal(submittedView.status, 'SUBMITTED');
+  assert.deepEqual(submittedView.answers, answers);
+  assert.equal(submittedView.grading, null);
+  assert.equal(submittedView.score, null);
+  assert.ok(
+    (submittedView.questions as QuestionJson[]).every((q) => !('answerKey' in q)),
+    'SUBMITTED 态不得下发 answerKey（题目未进入结果态）',
+  );
+
+  // 今日预览：SUBMITTED 态全量返回 practice
+  const preview = await app.inject({
+    method: 'GET',
+    url: '/api/v1/student/article-practice/today',
+    headers: authHeaders(tokenF),
+  });
+  assert.equal(preview.statusCode, 200);
+  assert.equal(preview.json().status, 'SUBMITTED');
+  assert.equal(preview.json().practice.status, 'SUBMITTED');
+
+  // SUBMITTED 态重复 submit → 409（现有码，reason 语义不变）
+  const resubmit = await app.inject({
+    method: 'POST',
+    url: `/api/v1/student/article-practice/${practiceId}/submit`,
+    headers: authHeaders(tokenF),
+    payload: { answers },
+  });
+  assert.equal(resubmit.statusCode, 409);
+  assert.equal(resubmit.json().error.code, 'ARTICLE_PRACTICE_ALREADY_SUBMITTED');
+  assert.equal(resubmit.json().error.details.status, 'SUBMITTED');
+
+  // grade 重试（供应商已删除 → 离线回退批改）：读已落库作答，成功转 GRADED
+  const grade = await app.inject({
+    method: 'POST',
+    url: `/api/v1/student/article-practice/${practiceId}/grade`,
+    headers: authHeaders(tokenF),
+  });
+  assert.equal(grade.statusCode, 200);
+  const graded = grade.json();
+  assert.equal(graded.status, 'GRADED');
+  assert.equal(graded.score, 71); // round(5/7×100)，与 submit 成功路径口径一致
+  assert.equal(graded.answers.length, 7);
+  assert.equal(graded.grading.results.length, 7);
+  assert.equal(graded.grading.score, 71);
+  assert.ok(graded.grading.overallComment.length > 0);
+  assert.ok((graded.questions as QuestionJson[]).every((q) => typeof q.answerKey === 'string'));
+
+  // LearningEvent 恰好一条（重试成功才闭环），payload 语义不变
+  const events = await prisma.learningEvent.findMany({
+    where: { userId: studentF.id, type: 'ARTICLE_PRACTICE_SUBMITTED' },
+  });
+  assert.equal(events.length, 1);
+  const payload = JSON.parse(events[0].payload);
+  assert.equal(payload.practiceId, practiceId);
+  assert.equal(payload.score, 71);
+
+  // GRADED 行再 grade → 409 ARTICLE_PRACTICE_NOT_SUBMITTED
+  const regrade = await app.inject({
+    method: 'POST',
+    url: `/api/v1/student/article-practice/${practiceId}/grade`,
+    headers: authHeaders(tokenF),
+  });
+  assert.equal(regrade.statusCode, 409);
+  assert.equal(regrade.json().error.code, 'ARTICLE_PRACTICE_NOT_SUBMITTED');
+  assert.equal(regrade.json().error.details.status, 'GRADED');
+
+  // 越权：学生 B 对 F 的练习 grade → 统一 404（不泄露他人数据）
+  const gradeByB = await app.inject({
+    method: 'POST',
+    url: `/api/v1/student/article-practice/${practiceId}/grade`,
+    headers: authHeaders(tokenB),
+  });
+  assert.equal(gradeByB.statusCode, 404);
+  assert.equal(gradeByB.json().error.code, 'ARTICLE_PRACTICE_NOT_FOUND');
+});
+
+test('grade 守卫与 durationSec 缺省（POLA-103-4）：GENERATED 态 409 / 不传 durationSec 落 null', async () => {
+  // 新学生 G：GENERATED 态调 grade → 409 ARTICLE_PRACTICE_NOT_SUBMITTED
+  studentG = await prisma.user.create({
+    data: {
+      username: 'Estudiante Artículo G',
+      email: 'article-g@example.com',
+      passwordHash: await bcrypt.hash('article-g-123', 10),
+    },
+  });
+  const loginG = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/student-login',
+    payload: { identifier: 'article-g@example.com', password: 'article-g-123' },
+  });
+  assert.equal(loginG.statusCode, 200);
+  tokenG = loginG.json().token as string;
+
+  const gen = await postPractice(tokenG);
+  assert.equal(gen.statusCode, 200);
+  const practiceId = gen.json().id as number;
+
+  const earlyGrade = await app.inject({
+    method: 'POST',
+    url: `/api/v1/student/article-practice/${practiceId}/grade`,
+    headers: authHeaders(tokenG),
+  });
+  assert.equal(earlyGrade.statusCode, 409);
+  assert.equal(earlyGrade.json().error.code, 'ARTICLE_PRACTICE_NOT_SUBMITTED');
+  assert.equal(earlyGrade.json().error.details.status, 'GENERATED');
+  assert.equal(earlyGrade.json().error.details.practiceId, practiceId);
+
+  // 不传 durationSec：提交成功后落 null（可选字段缺省口径）
+  const submit = await app.inject({
+    method: 'POST',
+    url: `/api/v1/student/article-practice/${practiceId}/submit`,
+    headers: authHeaders(tokenG),
+    payload: {
+      answers: Array.from({ length: 15 }, (_, i) => ({ questionId: i + 1, answer: 'x' })),
+    },
+  });
+  assert.equal(submit.statusCode, 200);
+  assert.equal(submit.json().status, 'GRADED');
+  const gradedRow = await prisma.articlePractice.findUniqueOrThrow({ where: { id: practiceId } });
+  assert.equal(gradedRow.durationSec, null);
 });
