@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   createStudent,
+  deleteStudent,
   fetchLearningReport,
   fetchStudents,
   fetchStudentDetail,
@@ -21,15 +22,18 @@ import {
   Skeleton,
   StatCard,
   SuccessNotice,
+  dangerButtonClass,
   dangerButtonSmClass,
   inputClass,
   primaryButtonClass,
+  secondaryButtonClass,
   secondaryButtonSmClass,
 } from './ui';
 
 /**
  * 学生管理页（§8 /admin/students）：
- * 列表（搜索 / 状态 / at-risk 过滤打标）、新建账号、详情编辑
+ * 列表（搜索 / 状态 / at-risk 过滤打标）、新建账号、行内编辑 / 删除
+ * （POLA-84-5：删除级联清理该生全部数据，确认后执行）、详情
  * （级别干预 / 冻结）、重置密码、重置进度、学习诊断报告（§9.4）。
  */
 
@@ -124,6 +128,13 @@ export default function AdminStudentsPage() {
   // 新建表单（默认收起，点顶部「新建账号」展开，减少常态滚动）
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState({ email: '', username: '', password: '', currentLevel: 'A1' });
+
+  // 行内编辑（POLA-84-5）：与新建一致的表单，预填当前值；密码留空 = 不改
+  const [editing, setEditing] = useState<AdminStudent | null>(null);
+  const [editForm, setEditForm] = useState({ email: '', username: '', password: '', currentLevel: 'A1' });
+
+  // 删除确认（POLA-84-5）：确认后才调 DELETE（后端级联清理该生全部数据）
+  const [deleting, setDeleting] = useState<AdminStudent | null>(null);
 
   // 详情面板
   const [detail, setDetail] = useState<AdminStudentDetail | null>(null);
@@ -230,6 +241,55 @@ export default function AdminStudentsPage() {
     }
   }
 
+  function openEdit(s: AdminStudent) {
+    setEditing(s);
+    setEditForm({ email: s.email, username: s.username, password: '', currentLevel: s.currentLevel });
+  }
+
+  async function handleEditSave() {
+    if (!editing) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await updateStudent(editing.id, {
+        email: editForm.email.trim(),
+        username: editForm.username.trim(),
+        currentLevel: editForm.currentLevel,
+        // 密码留空 = 不修改；填了才提交（后端 min(8) 校验）
+        ...(editForm.password ? { password: editForm.password } : {}),
+      });
+      setNotice(t('admin.students.updated'));
+      setEditing(null);
+      await reload();
+      if (detail?.id === editing.id) await openDetail(editing.id);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteConfirmed() {
+    if (!deleting) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await deleteStudent(deleting.id);
+      setNotice(t('admin.students.deleted', { name: deleting.username }));
+      // 该生详情面板若开着，一并收起
+      if (detail?.id === deleting.id) {
+        setDetail(null);
+        setReport(null);
+      }
+      setDeleting(null);
+      await reload();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       <PageHeader
@@ -293,9 +353,17 @@ export default function AdminStudentsPage() {
                   </p>
                   <RiskBadges flags={s.riskFlags} />
                 </div>
-                <button type="button" className={secondaryButtonSmClass} onClick={() => openDetail(s.id)}>
-                  {t('admin.students.detail')}
-                </button>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  <button type="button" className={secondaryButtonSmClass} onClick={() => openDetail(s.id)}>
+                    {t('admin.students.detail')}
+                  </button>
+                  <button type="button" className={secondaryButtonSmClass} onClick={() => openEdit(s)}>
+                    {t('admin.common.edit')}
+                  </button>
+                  <button type="button" className={dangerButtonSmClass} onClick={() => setDeleting(s)}>
+                    {t('admin.common.delete')}
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -347,6 +415,91 @@ export default function AdminStudentsPage() {
             </div>
           </div>
         </Card>
+      )}
+
+      {/* 行内编辑（POLA-84-5）：与新建一致的表单，预填当前值 */}
+      {editing && (
+        <Card
+          title={t('admin.students.editTitle', { name: editing.username })}
+          actions={
+            <button type="button" className={secondaryButtonSmClass} onClick={() => setEditing(null)}>
+              {t('common.cancel')}
+            </button>
+          }
+        >
+          <div className="grid gap-3 md:grid-cols-2">
+            <input
+              className={inputClass}
+              placeholder={t('login.email')}
+              value={editForm.email}
+              onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+            />
+            <input
+              className={inputClass}
+              placeholder={t('admin.students.username')}
+              value={editForm.username}
+              onChange={(e) => setEditForm({ ...editForm, username: e.target.value })}
+            />
+            <input
+              className={inputClass}
+              type="password"
+              placeholder={t('admin.students.newPasswordOptional')}
+              value={editForm.password}
+              onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
+              minLength={8}
+            />
+            <div className="flex gap-2">
+              <select
+                className={`${inputClass} max-w-24`}
+                value={editForm.currentLevel}
+                onChange={(e) => setEditForm({ ...editForm, currentLevel: e.target.value })}
+              >
+                {LEVELS.map((l) => (
+                  <option key={l} value={l}>{l}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className={primaryButtonClass}
+                onClick={handleEditSave}
+                disabled={busy || !editForm.email.trim() || !editForm.username.trim() || (editForm.password.length > 0 && editForm.password.length < 8)}
+              >
+                {t('admin.common.save')}
+              </button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {/* 删除确认（POLA-84-5）：列明级联删除范围，确认后才调 DELETE */}
+      {deleting && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/30 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-soft">
+            <h3 className="text-base font-semibold text-neutral-800">
+              {t('admin.students.deleteConfirmTitle', { name: deleting.username })}
+            </h3>
+            <p className="mt-2 text-sm text-neutral-600">{t('admin.students.deleteConfirmBody')}</p>
+            <p className="mt-2 text-xs text-red-600">{t('admin.students.deleteConfirmNote')}</p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={() => setDeleting(null)}
+                disabled={busy}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                className={dangerButtonClass}
+                onClick={handleDeleteConfirmed}
+                disabled={busy}
+              >
+                {t('admin.common.delete')}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* 详情 + 学习诊断报告 */}
