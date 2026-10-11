@@ -30,7 +30,17 @@ async function seedAdmin(prisma: PrismaClient): Promise<void> {
   });
 }
 
-async function seedAgents(prisma: PrismaClient): Promise<void> {
+/**
+ * 7 大内置 Agent 默认配置（POLA-100：默认 Agent，禁止删除，仅允许修改 prompt 与配置）。
+ *
+ * 幂等 upsert 语义：
+ * - 已存在的行只补打 `isDefault` 标记，绝不覆盖 systemPrompt / temperature /
+ *   llmConfigId / timeoutMs / promptVersion（管理员改动全部保留）；
+ * - 缺失的 Agent（升级后缺行）以完整默认配置重建。
+ *
+ * 导出供 server 进程启动时补齐复用（POLA-100-1）。
+ */
+export async function seedAgents(prisma: PrismaClient): Promise<void> {
   const agents = [
     {
       agentKey: 'PLANNER',
@@ -148,9 +158,10 @@ async function seedAgents(prisma: PrismaClient): Promise<void> {
   for (const agent of agents) {
     await prisma.agentConfig.upsert({
       where: { agentKey: agent.agentKey },
-      update: {},
+      // POLA-100：已存在行仅补 isDefault 标记，不覆盖管理员改过的 prompt / 绑定 / 超时
+      update: { isDefault: true },
       // POLA-84-1：timeoutMs 默认 null = 跟随 env LLM_TIMEOUT_MS 全局默认（不写死业务默认值）
-      create: { ...agent, promptVersion: 1, timeoutMs: null },
+      create: { ...agent, promptVersion: 1, timeoutMs: null, isDefault: true },
     });
   }
 }
