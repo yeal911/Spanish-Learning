@@ -137,7 +137,17 @@
       "copyContextHeader": "The content below is my daily article practice from a Spanish-learning app (article, questions, and my answers). I'd like to ask you questions about it — please help me.",
       "copyContextTopic": "Topic",
       "copyContextLevel": "Level",
-      "copyContextTitle": "Title"
+      "copyContextTitle": "Title",
+      "submittedNote": "Your answers have been saved, but grading is not finished. Click \"Re-grade\" to retry — your answers won't be lost.",
+      "regrade": "Re-grade",
+      "summarize": "Summarize",
+      "summarizing": "Summarizing…",
+      "knowledgePointsTitle": "Knowledge Points",
+      "vocabularyTitle": "Vocabulary",
+      "removeVocabAriaLabel": "Remove vocabulary word: {{word}}",
+      "saveKnowledge": "Save to Library",
+      "saveKnowledgeDone": "Saved",
+      "saveKnowledgeSuccess": "Knowledge points and vocabulary have been saved to your library."
     },
     "practiceHistory": {
       "title": "Practice history",
@@ -591,6 +601,8 @@
     "TOPIC_NOT_FOUND": "Topic not found.",
     "ARTICLE_PRACTICE_NOT_FOUND": "Article practice not found.",
     "ARTICLE_PRACTICE_ALREADY_SUBMITTED": "This practice has already been submitted for grading.",
+    "ARTICLE_PRACTICE_NOT_SUBMITTED": "This practice does not need re-grading right now.",
+    "ARTICLE_PRACTICE_SUMMARY_NOT_READY": "The summary is available only after grading is complete.",
     "VOCAB_TRANSLATION_REQUIRED": "Add both Chinese and English translations to save this word.",
     "VOCAB_WORD_INVALID": "The word is empty or too long.",
     "CONTENT_GENERATION_FAILED": "Content generation failed. Please try again later.",

@@ -374,6 +374,28 @@ export interface ArticlePracticeGrading {
   score: number;
 }
 
+/** REFLECTOR 结构化知识点（POLA-103-5，summary.knowledgePoints 元素）。 */
+export interface ArticleKnowledgePoint {
+  title: string;
+  explanation: string;
+  /** 西语例句（可选）。 */
+  example?: string;
+}
+
+/** REFLECTOR 总结生词（summary.vocabulary 元素；入库走 vocab-book 复用链）。 */
+export interface ArticleSummaryVocabularyItem {
+  word: string;
+  translationZh: string;
+  translationEn: string;
+  wordType: 'NOUN' | 'VERB' | 'ADJ' | 'PHRASE';
+}
+
+/** 批改总结（POLA-103-5）：GRADED 后由「总结」触发 REFLECTOR 生成并全量沉淀。 */
+export interface ArticlePracticeSummary {
+  knowledgePoints: ArticleKnowledgePoint[];
+  vocabulary: ArticleSummaryVocabularyItem[];
+}
+
 export interface ArticlePractice {
   id: number;
   topicId: number;
@@ -381,7 +403,8 @@ export interface ArticlePractice {
   level: string;
   title: string;
   article: string;
-  status: 'GENERATED' | 'GRADED';
+  /** SUBMITTED（POLA-103-4）：作答已落库、批改未完成，可由 grade 端点重试。 */
+  status: 'GENERATED' | 'SUBMITTED' | 'GRADED';
   practiceDate: string;
   createdAt: string;
   submittedAt: string | null;
@@ -389,11 +412,13 @@ export interface ArticlePractice {
   questions: ArticlePracticeQuestion[];
   answers: ArticlePracticeAnswer[] | null;
   grading: ArticlePracticeGrading | null;
+  summary: ArticlePracticeSummary | null;
+  summarizedAt: string | null;
 }
 
 /** 今日文章练习预览（POLA-84-2）：NONE 态只含 topic + level，绝不触发 LLM 生成。 */
 export interface ArticlePracticeTodayPreview {
-  status: 'NONE' | 'GENERATED' | 'GRADED';
+  status: 'NONE' | 'GENERATED' | 'SUBMITTED' | 'GRADED';
   practice: ArticlePractice | null;
   /** topicDescription 由 POLA-94 后端随 locale 解析返回（可为 null）；前端容忍式渲染。 */
   topic: { topicId: number; topicTitle: string; topicDescription?: string | null } | null;
@@ -421,13 +446,38 @@ export function submitArticlePractice(
   });
 }
 
+/** 批改失败重试（POLA-103-4）：读已落库作答重新批改，仅 SUBMITTED 态可重试。 */
+export function gradeArticlePractice(id: number): Promise<ArticlePractice> {
+  return apiFetch<ArticlePractice>(`/student/article-practice/${id}/grade`, {
+    method: 'POST',
+  });
+}
+
+/** 知识点总结（POLA-103-5）：REFLECTOR 结构化总结并沉淀 summary / summarizedAt。 */
+export function summarizeArticlePractice(id: number): Promise<ArticlePractice> {
+  return apiFetch<ArticlePractice>(`/student/article-practice/${id}/summary`, {
+    method: 'POST',
+  });
+}
+
+/** 总结入库（POLA-103-5）：知识点写 UserKnowledgePoint + 生词复用 vocab-book 入本链。 */
+export function saveArticleKnowledge(
+  id: number,
+  vocabWords: string[],
+): Promise<{ savedKnowledgePointCount: number; savedVocabCount: number }> {
+  return apiFetch<{ savedKnowledgePointCount: number; savedVocabCount: number }>(
+    `/student/article-practice/${id}/knowledge/save`,
+    { method: 'POST', json: { vocabWords } },
+  );
+}
+
 /** 练习记录列表项（不含正文与题目，POLA-79-1）。 */
 export interface ArticlePracticeHistoryItem {
   id: number;
   topicTitle: string;
   level: string;
   title: string;
-  status: 'GENERATED' | 'GRADED';
+  status: 'GENERATED' | 'SUBMITTED' | 'GRADED';
   score: number | null;
   practiceDate: string;
   createdAt: string;
