@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import ArticleSummarySection from './ArticleSummarySection';
+import ArticleVocabularyPanel from './ArticleVocabularyPanel';
 import type {
   ArticlePractice,
   ArticlePracticeAnswer,
@@ -15,6 +17,8 @@ import type {
  * 「正确 {{correct}}/{{total}}」（分母为已作答数，与后端 score 口径一致）；
  * 未作答的题目显示「未作答」徽标，不显示 ✓/✗、不计入小结。
  * GENERATED（未作答）渲染文章与题目、无批改徽标/得分/总评。
+ * GRADED 且已生成总结（POLA-103-7）时底部渲染知识点与生词区——
+ * 「每日文章」结果态传入 onRemoveVocab 提供红 X 移除，详情页只读。
  * 时间展示走 Intl（ISO-8601 UTC 入参）。
  */
 
@@ -100,7 +104,16 @@ function GradedQuestion({
   );
 }
 
-export default function ArticlePracticeView({ practice }: { practice: ArticlePractice }) {
+export default function ArticlePracticeView({
+  practice,
+  removedVocab,
+  onRemoveVocab,
+}: {
+  practice: ArticlePractice;
+  /** 已被红 X 移除的词（仅「每日文章」结果态传入）。 */
+  removedVocab?: ReadonlySet<string>;
+  onRemoveVocab?: (word: string) => void;
+}) {
   const { t, i18n } = useTranslation();
 
   const dateFormatter = useMemo(
@@ -140,25 +153,31 @@ export default function ArticlePracticeView({ practice }: { practice: ArticlePra
 
   return (
     <div className="space-y-5">
-      {/* 文章卡片 */}
-      <div className="rounded-2xl bg-white p-4 shadow-soft md:p-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
-            {practice.level}
-          </span>
-          <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs text-neutral-500">
-            {practice.topicTitle}
-          </span>
-          <span className="text-xs text-neutral-400">
-            {dateFormatter.format(new Date(practice.practiceDate))}
-          </span>
+      {/* 文章卡片 + 生词面板（POLA-103-6）：结果态同样双栏展示；
+          vocabulary 为空/缺失时整框不渲染（兼容旧数据）。 */}
+      <div className="lg:grid lg:grid-cols-[1fr_320px] lg:items-start lg:gap-4">
+        <div className="rounded-2xl bg-white p-4 shadow-soft md:p-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
+              {practice.level}
+            </span>
+            <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs text-neutral-500">
+              {practice.topicTitle}
+            </span>
+            <span className="text-xs text-neutral-400">
+              {dateFormatter.format(new Date(practice.practiceDate))}
+            </span>
+          </div>
+          <h2 className="mt-2 text-xl font-bold text-neutral-800">{practice.title}</h2>
+          <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-neutral-700">
+            {practice.article.split(/\n+/).map((paragraph, i) => (
+              <p key={i}>{paragraph}</p>
+            ))}
+          </div>
         </div>
-        <h2 className="mt-2 text-xl font-bold text-neutral-800">{practice.title}</h2>
-        <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-neutral-700">
-          {practice.article.split(/\n+/).map((paragraph, i) => (
-            <p key={i}>{paragraph}</p>
-          ))}
-        </div>
+        {practice.vocabulary && practice.vocabulary.length > 0 && (
+          <ArticleVocabularyPanel vocabulary={practice.vocabulary} />
+        )}
       </div>
 
       {/* 得分卡 */}
@@ -225,6 +244,15 @@ export default function ArticlePracticeView({ practice }: { practice: ArticlePra
           </h3>
           <p className="mt-1.5 text-sm leading-relaxed text-neutral-700">{practice.grading.overallComment}</p>
         </div>
+      )}
+
+      {/* 知识点总结（POLA-103-7）：GRADED 且已生成时渲染，「练习记录」详情页共用（只读） */}
+      {practice.summary && (
+        <ArticleSummarySection
+          summary={practice.summary}
+          removedVocab={removedVocab}
+          onRemoveVocab={onRemoveVocab}
+        />
       )}
     </div>
   );

@@ -374,6 +374,38 @@ export interface ArticlePracticeGrading {
   score: number;
 }
 
+/** AUTHOR 同次调用生成的文章生词（POLA-103-3，ArticlePractice.vocabulary 元素）。 */
+export interface ArticlePracticeVocab {
+  word: string;
+  translationZh: string;
+  translationEn: string;
+  wordType: 'NOUN' | 'VERB' | 'ADJ' | 'PHRASE';
+  /** 文章内原句（可选）。 */
+  exampleSentence?: string | null;
+}
+
+/** REFLECTOR 结构化知识点（POLA-103-5，summary.knowledgePoints 元素；渲染由 POLA-103-7 承载）。 */
+export interface ArticlePracticeSummaryKnowledgePoint {
+  title: string;
+  explanation: string;
+  /** 西语例句（可选）。 */
+  example?: string;
+}
+
+/** REFLECTOR 总结生词（summary.vocabulary 元素；展示用，入库走 vocab-book 复用链）。 */
+export interface ArticlePracticeSummaryVocab {
+  word: string;
+  translationZh: string;
+  translationEn: string;
+  wordType: 'NOUN' | 'VERB' | 'ADJ' | 'PHRASE';
+}
+
+/** 批改总结（POLA-103-5）：GRADED 后由「总结」触发 REFLECTOR 生成并全量沉淀；渲染由 POLA-103-7 承载。 */
+export interface ArticlePracticeSummary {
+  knowledgePoints: ArticlePracticeSummaryKnowledgePoint[];
+  vocabulary: ArticlePracticeSummaryVocab[];
+}
+
 export interface ArticlePractice {
   id: number;
   topicId: number;
@@ -381,19 +413,28 @@ export interface ArticlePractice {
   level: string;
   title: string;
   article: string;
-  status: 'GENERATED' | 'GRADED';
+  /** POLA-103-4 两阶段提交：SUBMITTED = 作答已落库、批改未完成，可由 grade 端点重试。 */
+  status: 'GENERATED' | 'SUBMITTED' | 'GRADED';
   practiceDate: string;
   createdAt: string;
   submittedAt: string | null;
   score: number | null;
   questions: ArticlePracticeQuestion[];
+  /** AUTHOR 同次生成的生词（POLA-103-3）；列为空 → null（旧数据兼容）。 */
+  vocabulary: ArticlePracticeVocab[] | null;
   answers: ArticlePracticeAnswer[] | null;
   grading: ArticlePracticeGrading | null;
+  /** 作答耗时秒数（POLA-103-4，提交时随 payload 落库）。 */
+  durationSec: number | null;
+  /** REFLECTOR 总结输出（GRADED 且已总结时返回，POLA-103-5；渲染由 POLA-103-7 承载）。 */
+  summary: ArticlePracticeSummary | null;
+  /** 最近一次总结生成时间（UTC；未总结为 null）。 */
+  summarizedAt: string | null;
 }
 
 /** 今日文章练习预览（POLA-84-2）：NONE 态只含 topic + level，绝不触发 LLM 生成。 */
 export interface ArticlePracticeTodayPreview {
-  status: 'NONE' | 'GENERATED' | 'GRADED';
+  status: 'NONE' | 'GENERATED' | 'SUBMITTED' | 'GRADED';
   practice: ArticlePractice | null;
   /** topicDescription 由 POLA-94 后端随 locale 解析返回（可为 null）；前端容忍式渲染。 */
   topic: { topicId: number; topicTitle: string; topicDescription?: string | null } | null;
@@ -410,15 +451,50 @@ export function getOrGenerateTodayArticlePractice(): Promise<ArticlePractice> {
   return apiFetch<ArticlePractice>('/student/article-practice', { method: 'POST' });
 }
 
-/** 提交作答并批改（须恰覆盖全部题目；已批改 → ARTICLE_PRACTICE_ALREADY_SUBMITTED）。 */
+/** 提交作答并批改（须恰覆盖全部题目；已批改 → ARTICLE_PRACTICE_ALREADY_SUBMITTED）。
+ * durationSec 为作答耗时秒数（POLA-103-4，可选，随第一阶段落库）。 */
 export function submitArticlePractice(
   id: number,
   answers: ArticlePracticeAnswer[],
+  durationSec?: number,
 ): Promise<ArticlePractice> {
   return apiFetch<ArticlePractice>(`/student/article-practice/${id}/submit`, {
     method: 'POST',
-    json: { answers },
+    json: durationSec != null ? { answers, durationSec } : { answers },
   });
+}
+
+/** 重新生成文章（POLA-103-3）：仅 GENERATED 态可调（否则 409），原地替换
+ * 文章/题目/生词并清空作答/批改/耗时/总结字段。 */
+export function regenerateArticlePractice(id: number): Promise<ArticlePractice> {
+  return apiFetch<ArticlePractice>(`/student/article-practice/${id}/regenerate`, {
+    method: 'POST',
+  });
+}
+
+/** 批改失败重试（POLA-103-4）：读已落库作答重新批改，仅 SUBMITTED 态可重试。 */
+export function gradeArticlePractice(id: number): Promise<ArticlePractice> {
+  return apiFetch<ArticlePractice>(`/student/article-practice/${id}/grade`, {
+    method: 'POST',
+  });
+}
+
+/** 知识点总结（POLA-103-5）：REFLECTOR 结构化总结并沉淀 summary / summarizedAt。 */
+export function summarizeArticlePractice(id: number): Promise<ArticlePractice> {
+  return apiFetch<ArticlePractice>(`/student/article-practice/${id}/summary`, {
+    method: 'POST',
+  });
+}
+
+/** 总结入库（POLA-103-5）：知识点写 UserKnowledgePoint + 生词复用 vocab-book 入本链。 */
+export function saveArticleKnowledge(
+  id: number,
+  vocabWords: string[],
+): Promise<{ savedKnowledgePointCount: number; savedVocabCount: number }> {
+  return apiFetch<{ savedKnowledgePointCount: number; savedVocabCount: number }>(
+    `/student/article-practice/${id}/knowledge/save`,
+    { method: 'POST', json: { vocabWords } },
+  );
 }
 
 /** 练习记录列表项（不含正文与题目，POLA-79-1）。 */
@@ -427,7 +503,7 @@ export interface ArticlePracticeHistoryItem {
   topicTitle: string;
   level: string;
   title: string;
-  status: 'GENERATED' | 'GRADED';
+  status: 'GENERATED' | 'SUBMITTED' | 'GRADED';
   score: number | null;
   practiceDate: string;
   createdAt: string;

@@ -4,27 +4,44 @@ import { Link } from 'react-router-dom';
 import { ApiError } from '../lib/api';
 import { Skeleton } from '../components/ui';
 import ArticlePracticeView from '../components/ArticlePracticeView';
+import ArticleVocabularyPanel from '../components/ArticleVocabularyPanel';
+import StudyTimer from '../components/StudyTimer';
 import WordSelectionAssistant from '../components/WordSelectionAssistant';
 import {
   fetchTodayArticlePracticePreview,
   getOrGenerateTodayArticlePractice,
+  regenerateArticlePractice,
+  gradeArticlePractice,
+  saveArticleKnowledge,
   submitArticlePractice,
+  summarizeArticlePractice,
   type ArticlePractice,
   type ArticlePracticeQuestion,
   type ArticlePracticeQuestionType,
 } from '../lib/student';
 
 /**
- * 每日文章练习页（POLA-79-2 / POLA-84-2 / POLA-93 / POLA-99，/article-practice）：
- * 挂载先调预览端点（不触发 LLM）——已有练习直接进入 GENERATED 作答 /
- * GRADED 结果态；无练习停留在今日 Topic 卡片，仅用户点击「生成文章」
- * 才调 POST 生成（POLA-93 去掉 3 秒自动生成）。作答态单题滚动式作答
- * （POLA-99：一次只显示一题，上一题/下一题导航，选择题选中自动前进）+
- * 部分提交（提交剥离未作答题目）；批改中显示「AI 批改中…」横幅并禁用
- * 输入。作答态与结果态均提供「复制上下文」：把文章、题目、本人作答与
- * 批改组装成文本，方便粘贴给外部 AI 求助。文章与题目区域接入划词助手
- * （POLA-84 需求点 4）；文案全部走 i18n 键。
+ * 每日文章练习页（POLA-79-2 / POLA-84-2 / POLA-93 / POLA-99 / POLA-103-7，
+ * /article-practice）：挂载先调预览端点（不触发 LLM）——已有练习直接进入
+ * GENERATED 作答 / GRADED 结果态；无练习停留在今日 Topic 卡片，仅用户点击
+ * 「生成文章」才调 POST 生成（POLA-93 去掉 3 秒自动生成）。作答态单题滚动
+ * 式作答（POLA-99：一次只显示一题，上一题/下一题导航，选择题选中自动前进）
+ * + 部分提交（提交剥离未作答题目）；批改中显示「AI 批改中…」横幅并禁用输入。
+ * 两阶段提交（POLA-103-4）：submit 的 LLM 失败不丢作答——自动重拉预览命中
+ * SUBMITTED 态时渲染「作答已保存，批改未完成」提示 + 「重新批改」按钮
+ * （grade 端点重试；刷新后命中 SUBMITTED 同样渲染，作答只读回显）。
+ * 批改总结流（POLA-103-7）：GRADED 后「总结」按钮触发 REFLECTOR 结构化
+ * 总结（知识点 + 生词）；每个生词后红色 X 纯前端移除，「入库」把知识点与
+ * 保留生词落库（本次会话内置灰标记）。作答态与结果态均提供「复制上下文」。
+ * 文章与题目区域接入划词助手（POLA-84 需求点 4）；文案全部走 i18n 键。
  */
+
+/** submit/grade 阶段 LLM 失败码（POLA-103-4）：作答已落库，可重试批改。 */
+const LLM_RETRYABLE_CODES = new Set([
+  'LLM_TIMEOUT',
+  'LLM_PROVIDER_UNAVAILABLE',
+  'CONTENT_GENERATION_FAILED',
+]);
 
 const QUESTION_SECTIONS: { type: ArticlePracticeQuestionType; key: string }[] = [
   { type: 'MULTIPLE_CHOICE', key: 'student.articlePractice.sectionChoice' },
@@ -171,22 +188,28 @@ function AnswerForm({
 
   return (
     <div className="space-y-5">
-      {/* 文章卡片（常驻题目区之上） */}
-      <div className="rounded-2xl bg-white p-4 shadow-soft md:p-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
-            {practice.level}
-          </span>
-          <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs text-neutral-500">
-            {practice.topicTitle}
-          </span>
+      {/* 文章卡片 + 生词面板（POLA-103-6）：md 及以上文章在左、生词框在右；
+          移动端生词框折叠显示在文章下方。vocabulary 为空/缺失时整框不渲染。 */}
+      <div className="lg:grid lg:grid-cols-[1fr_320px] lg:items-start lg:gap-4">
+        <div className="rounded-2xl bg-white p-4 shadow-soft md:p-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
+              {practice.level}
+            </span>
+            <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs text-neutral-500">
+              {practice.topicTitle}
+            </span>
+          </div>
+          <h2 className="mt-2 text-xl font-bold text-neutral-800">{practice.title}</h2>
+          <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-neutral-700">
+            {practice.article.split(/\n+/).map((paragraph, i) => (
+              <p key={i}>{paragraph}</p>
+            ))}
+          </div>
         </div>
-        <h2 className="mt-2 text-xl font-bold text-neutral-800">{practice.title}</h2>
-        <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-neutral-700">
-          {practice.article.split(/\n+/).map((paragraph, i) => (
-            <p key={i}>{paragraph}</p>
-          ))}
-        </div>
+        {practice.vocabulary && practice.vocabulary.length > 0 && (
+          <ArticleVocabularyPanel vocabulary={practice.vocabulary} />
+        )}
       </div>
 
       {/* AI 批改中横幅（POLA-93）：置于题目区上方，同时禁用所有输入控件 */}
@@ -280,8 +303,10 @@ function buildContextText(
   t: (key: string, options?: Record<string, unknown>) => string,
 ): string {
   const graded = practice.status === 'GRADED';
+  // SUBMITTED 态作答已落库：同样回显保存的作答（而非空白草稿）
+  const useSavedAnswers = practice.status !== 'GENERATED';
   const answerByQuestion = new Map(
-    (graded ? (practice.answers ?? []) : []).map((a) => [a.questionId, a.answer]),
+    (useSavedAnswers ? (practice.answers ?? []) : []).map((a) => [a.questionId, a.answer]),
   );
   const gradingByQuestion = new Map((practice.grading?.results ?? []).map((r) => [r.questionId, r]));
 
@@ -305,7 +330,9 @@ function buildContextText(
       for (const option of q.options ?? []) {
         lines.push(`- ${option}`);
       }
-      const answer = graded ? (answerByQuestion.get(q.questionId) ?? '') : (draftAnswers[q.questionId] ?? '');
+      const answer = useSavedAnswers
+        ? (answerByQuestion.get(q.questionId) ?? '')
+        : (draftAnswers[q.questionId] ?? '');
       lines.push(`${t('student.articlePractice.yourAnswer')}: ${answer}`);
       if (graded) {
         if (q.answerKey) {
@@ -341,7 +368,20 @@ export default function ArticlePracticePage() {
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
   const [toast, setToast] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  // 学习计时（POLA-103-6）：作答态起点，提交时用同一起点计算 durationSec
+  const studyStartedAtRef = useRef<number | null>(null);
+  const [studyStartedAt, setStudyStartedAt] = useState(0);
+  const [timerRunning, setTimerRunning] = useState(false);
+  // 重新批改（SUBMITTED 态，POLA-103-4）
+  const [regrading, setRegrading] = useState(false);
+  // 总结流（POLA-103-7）
+  const [summarizing, setSummarizing] = useState(false);
+  const [savingKnowledge, setSavingKnowledge] = useState(false);
+  const [knowledgeSaved, setKnowledgeSaved] = useState(false);
+  /** 红X 移除的生词（纯前端 state；重新进入页面按已落库 summary 全量恢复）。 */
+  const [removedVocab, setRemovedVocab] = useState<ReadonlySet<string>>(() => new Set());
 
   // 挂载先调预览端点（不触发 LLM）：有记录直接进入作答/结果态，无记录进 Topic 卡片
   useEffect(() => {
@@ -389,24 +429,143 @@ export default function ArticlePracticePage() {
   }, [toast]);
 
   const graded = useMemo(() => practice?.status === 'GRADED', [practice]);
+  const submitted = useMemo(() => practice?.status === 'SUBMITTED', [practice]);
+
+  /** 错误码 → toast 文案（复用 error.* 键，未知码回退 error.UNKNOWN）。 */
+  function errorMessage(err: unknown): string {
+    const code = err instanceof ApiError ? err.code : 'UNKNOWN';
+    return t(`error.${code}`, { defaultValue: t('error.UNKNOWN') });
+  }
+
+  // 学习计时（POLA-103-6）：进入作答态（GENERATED practice 渲染 AnswerForm）
+  // 时启动；practice 离开 GENERATED（提交完成 / 重新生成中替换）时停止。
+  // 重新生成成功会拿到新的 GENERATED practice → 计时从头起算。
+  useEffect(() => {
+    if (practice && practice.status === 'GENERATED') {
+      studyStartedAtRef.current = Date.now();
+      setStudyStartedAt(studyStartedAtRef.current);
+      setTimerRunning(true);
+    } else {
+      setTimerRunning(false);
+    }
+  }, [practice]);
 
   async function handleSubmit() {
     if (!practice) return;
     setSubmitting(true);
+    setTimerRunning(false);
     setErrorKey(null);
     try {
-      // 部分提交（POLA-93）：剥离未作答题目（trim 后为空的不进 payload）
+      // 部分提交（POLA-93）：剥离未作答题目（trim 后为空的不进 payload）；
+      // durationSec（POLA-103-6/103-4）：作答态起点起算的耗时秒数随 payload 落库
+      const durationSec =
+        studyStartedAtRef.current != null
+          ? Math.max(1, Math.round((Date.now() - studyStartedAtRef.current) / 1000))
+          : undefined;
       const res = await submitArticlePractice(
         practice.id,
         practice.questions
           .filter((q) => (answers[q.questionId] ?? '').trim() !== '')
           .map((q) => ({ questionId: q.questionId, answer: answers[q.questionId] })),
+        durationSec,
       );
       setPractice(res);
     } catch (err) {
-      setErrorKey(err instanceof ApiError ? err.code : 'UNKNOWN');
+      // 两阶段提交（POLA-103-4）：LLM 失败作答已落库（SUBMITTED）——自动重拉
+      // 预览进入「作答已保存」态，提供重新批改入口（计时由 practice effect 停止）；
+      // 预览异常则按原错误渲染
+      const code = err instanceof ApiError ? err.code : 'UNKNOWN';
+      if (err instanceof ApiError && LLM_RETRYABLE_CODES.has(code)) {
+        try {
+          const preview = await fetchTodayArticlePracticePreview();
+          if (preview.practice?.status === 'SUBMITTED') {
+            setPractice(preview.practice);
+            return;
+          }
+        } catch {
+          // 预览失败 → 按原错误码渲染错误态
+        }
+      }
+      setErrorKey(code);
+      // 提交失败仍停留在作答态：计时从原起点继续
+      setTimerRunning(true);
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  // 重新生成（POLA-103-6 / 后端 POLA-103-3）：仅 GENERATED 态显示与可调；
+  // 确认后调 regenerate 端点，成功用新 practice 替换并清空本地作答草稿
+  async function handleRegenerate() {
+    if (!practice || regenerating) return;
+    if (!window.confirm(t('student.articlePractice.regenerateConfirm'))) return;
+    setRegenerating(true);
+    setErrorKey(null);
+    try {
+      const res = await regenerateArticlePractice(practice.id);
+      setPractice(res);
+      setAnswers({});
+    } catch (err) {
+      setErrorKey(err instanceof ApiError ? err.code : 'UNKNOWN');
+    } finally {
+      setRegenerating(false);
+    }
+  }
+
+  /** 重新批改（SUBMITTED 态）：读已落库作答重试；失败保留提示态可再试。 */
+  async function handleRegrade() {
+    if (!practice || regrading) return;
+    setRegrading(true);
+    try {
+      const res = await gradeArticlePractice(practice.id);
+      setPractice(res);
+    } catch (err) {
+      setToast({ kind: 'error', message: errorMessage(err) });
+    } finally {
+      setRegrading(false);
+    }
+  }
+
+  /** 生成总结（GRADED 态）：REFLECTOR 结构化总结并全量沉淀（刷新不丢）。 */
+  async function handleSummarize() {
+    if (!practice || summarizing) return;
+    setSummarizing(true);
+    try {
+      const res = await summarizeArticlePractice(practice.id);
+      setPractice(res);
+      // 新总结全量恢复生词列表（清空本地移除标记）
+      setRemovedVocab(new Set());
+    } catch (err) {
+      setToast({ kind: 'error', message: errorMessage(err) });
+    } finally {
+      setSummarizing(false);
+    }
+  }
+
+  /** 生词红X 移除：纯前端 state，不调接口（重新进入页面按落库 summary 恢复）。 */
+  function handleRemoveVocab(word: string) {
+    setRemovedVocab((prev) => {
+      const next = new Set(prev);
+      next.add(word);
+      return next;
+    });
+  }
+
+  /** 入库：知识点全量 + 红X 移除后保留的生词（一个不剩传空数组，知识点仍入库）。 */
+  async function handleSaveKnowledge() {
+    if (!practice?.summary || savingKnowledge || knowledgeSaved) return;
+    setSavingKnowledge(true);
+    try {
+      const keptWords = practice.summary.vocabulary
+        .filter((v) => !removedVocab.has(v.word))
+        .map((v) => v.word);
+      await saveArticleKnowledge(practice.id, keptWords);
+      setKnowledgeSaved(true);
+      setToast({ kind: 'success', message: t('student.articlePractice.saveKnowledgeSuccess') });
+    } catch (err) {
+      setToast({ kind: 'error', message: errorMessage(err) });
+    } finally {
+      setSavingKnowledge(false);
     }
   }
 
@@ -500,14 +659,41 @@ export default function ArticlePracticePage() {
           <h1 className="text-lg font-bold text-neutral-800">{t('student.articlePractice.title')}</h1>
           <p className="mt-0.5 text-sm text-neutral-500">{t('student.articlePractice.description')}</p>
         </div>
-        {/* 复制上下文（POLA-84-2 需求点 2b）：作答态与结果态均可用 */}
-        <button type="button" onClick={() => void handleCopyContext()} className={secondaryButtonClass}>
-          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-4 w-4">
-            <path d="M7 3.5A1.5 1.5 0 018.5 2h5A1.5 1.5 0 0115 3.5v9A1.5 1.5 0 0113.5 14h-5A1.5 1.5 0 017 12.5v-9zM8.5 3a.5.5 0 00-.5.5v9a.5.5 0 00.5.5h5a.5.5 0 00.5-.5v-9a.5.5 0 00-.5-.5h-5z" />
-            <path d="M5 5.5A.5.5 0 004.5 5h-.75A1.75 1.75 0 002 6.75v9.5A1.75 1.75 0 003.75 18h6.5A1.75 1.75 0 0012 16.25v-.75a.5.5 0 00-1 0v.75a.75.75 0 01-.75.75h-6.5a.75.75 0 01-.75-.75v-9.5A.75.75 0 013.75 6h.75a.5.5 0 00.5-.5z" />
-          </svg>
-          {t('student.articlePractice.copyContext')}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {/* 学习计时（POLA-103-6）：仅作答态展示，参考用不阻塞操作。
+              studyStartedAt 由 effect 在进入作答态时写入，>0 守卫避免首帧
+              用未初始化起点渲染出错误时长 */}
+          {practice.status === 'GENERATED' && studyStartedAt > 0 && (
+            <StudyTimer
+              startedAt={studyStartedAt}
+              running={timerRunning}
+              labelKey="student.articlePractice.timerLabel"
+            />
+          )}
+          {/* 重新生成（POLA-103-6）：仅 GENERATED 态显示（SUBMITTED / GRADED
+              隐藏，与后端 409 守卫一致） */}
+          {practice.status === 'GENERATED' && (
+            <button
+              type="button"
+              onClick={() => void handleRegenerate()}
+              disabled={regenerating}
+              className={secondaryButtonClass}
+            >
+              {regenerating && <Spinner />}
+              {regenerating
+                ? t('student.articlePractice.regenerating')
+                : t('student.articlePractice.regenerate')}
+            </button>
+          )}
+          {/* 复制上下文（POLA-84-2 需求点 2b）：作答态与结果态均可用 */}
+          <button type="button" onClick={() => void handleCopyContext()} className={secondaryButtonClass}>
+            <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-4 w-4">
+              <path d="M7 3.5A1.5 1.5 0 018.5 2h5A1.5 1.5 0 0115 3.5v9A1.5 1.5 0 0113.5 14h-5A1.5 1.5 0 017 12.5v-9zM8.5 3a.5.5 0 00-.5.5v9a.5.5 0 00.5.5h5a.5.5 0 00.5-.5v-9a.5.5 0 00-.5-.5h-5z" />
+              <path d="M5 5.5A.5.5 0 004.5 5h-.75A1.75 1.75 0 002 6.75v9.5A1.75 1.75 0 003.75 18h6.5A1.75 1.75 0 0012 16.25v-.75a.5.5 0 00-1 0v.75a.75.75 0 01-.75.75h-6.5a.75.75 0 01-.75-.75v-9.5A.75.75 0 013.75 6h.75a.5.5 0 00.5-.5z" />
+            </svg>
+            {t('student.articlePractice.copyContext')}
+          </button>
+        </div>
       </div>
 
       {/* 当日练习已批改：直接只读结果态（同日幂等，后端不重复生成） */}
@@ -517,10 +703,33 @@ export default function ArticlePracticePage() {
         </p>
       )}
 
+      {/* 作答已保存、批改未完成（SUBMITTED 态，POLA-103-4）：提示 + 重新批改入口 */}
+      {submitted && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 px-4 py-3">
+          <p className="text-sm text-amber-700">{t('student.articlePractice.submittedNote')}</p>
+          <button
+            type="button"
+            onClick={() => void handleRegrade()}
+            disabled={regrading}
+            className={primaryButtonClass}
+          >
+            {regrading && <Spinner />}
+            {t('student.articlePractice.regrade')}
+          </button>
+        </div>
+      )}
+
       {/* 划词助手（POLA-84 需求点 4）：覆盖文章与题目区域 */}
       <WordSelectionAssistant topicId={practice.topicId}>
-        <div key={graded ? 'graded' : 'answering'} className="animate-fade-in-up">
+        <div key={practice.status} className="animate-fade-in-up">
           {graded ? (
+            <ArticlePracticeView
+              practice={practice}
+              removedVocab={removedVocab}
+              onRemoveVocab={handleRemoveVocab}
+            />
+          ) : submitted ? (
+            /* 作答从后端 answers 只读回显（无批改徽标/得分/总评） */
             <ArticlePracticeView practice={practice} />
           ) : (
             <AnswerForm
@@ -533,6 +742,34 @@ export default function ArticlePracticePage() {
           )}
         </div>
       </WordSelectionAssistant>
+
+      {/* 总结流动作区（POLA-103-7）：未总结 → 「总结」；已总结 → 「入库」 */}
+      {graded && practice.summary == null && (
+        <button
+          type="button"
+          onClick={() => void handleSummarize()}
+          disabled={summarizing}
+          className={primaryButtonClass}
+        >
+          {summarizing && <Spinner />}
+          {summarizing
+            ? t('student.articlePractice.summarizing')
+            : t('student.articlePractice.summarize')}
+        </button>
+      )}
+      {graded && practice.summary != null && (
+        <button
+          type="button"
+          onClick={() => void handleSaveKnowledge()}
+          disabled={savingKnowledge || knowledgeSaved}
+          className={primaryButtonClass}
+        >
+          {savingKnowledge && <Spinner />}
+          {knowledgeSaved
+            ? t('student.articlePractice.saveKnowledgeDone')
+            : t('student.articlePractice.saveKnowledge')}
+        </button>
+      )}
 
       {/* 练习记录入口（POLA-79-3 页面） */}
       <Link
