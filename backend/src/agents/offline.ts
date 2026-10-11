@@ -11,6 +11,8 @@
 import type {
   ArticleAnswer,
   ArticleQuestion,
+  ArticleVocabularyItem,
+  ArticleVocabularyWordType,
   GraderOutput,
   InputCardVocab,
   ScenarioCorrection,
@@ -195,6 +197,34 @@ function offlineMeaning(entry: Pick<VocabEntry, 'translationZh' | 'translationEn
   return locale === 'zh-CN' ? entry.translationZh : entry.translationEn;
 }
 
+const VOCABULARY_WORD_TYPES: ArticleVocabularyWordType[] = ['NOUN', 'VERB', 'ADJ', 'PHRASE'];
+
+/** 兜底生词（Topic 词条不足 3 个时补足 vocabulary 下限；例句同步补进文章，
+ * 保证「word 出现在文章中」口径。占位释义，仅离线/测试闭环使用）。 */
+const OFFLINE_VOCAB_FALLBACK: (Omit<ArticleVocabularyItem, 'exampleSentence'> & { exampleSentence: string })[] = [
+  {
+    word: 'el día',
+    translationZh: '天；白天',
+    translationEn: 'day',
+    wordType: 'NOUN',
+    exampleSentence: 'Es un buen día para aprender.',
+  },
+  {
+    word: 'el tema',
+    translationZh: '话题；主题',
+    translationEn: 'topic',
+    wordType: 'NOUN',
+    exampleSentence: 'Es un tema muy interesante.',
+  },
+  {
+    word: 'practicar',
+    translationZh: '练习',
+    translationEn: 'to practice',
+    wordType: 'VERB',
+    exampleSentence: 'Queremos practicar cada día.',
+  },
+];
+
 /** 兜底词条（Topic 无任何 TopicVocab 时保证 15 题可拼装）。 */
 const PLACEHOLDER_ENTRY: VocabEntry = {
   id: 0,
@@ -214,8 +244,10 @@ const PLACEHOLDER_ENTRY: VocabEntry = {
 
 /**
  * AUTHOR 离线回退：由 Topic 标题 + TopicVocab 词条 + 字典变位表确定性拼装
- * 模板文章与 15 题（5 选择 + 5 填空 + 5 造句）。词条释义/例句/变位一律
- * verbatim 取自字典，不造释义（口径参照 offlineTutor / offlineSummarizer）。
+ * 模板文章、15 题（5 选择 + 5 填空 + 5 造句）与文章生词（POLA-103-3）。
+ * 词条释义/例句/变位一律 verbatim 取自字典，不造释义（口径参照
+ * offlineTutor / offlineSummarizer）；词条不足 3 个时用固定占位生词补足
+ * （例句同步补进文章，保证 word 出现在文章中）。
  */
 export function offlineAuthor(ctx: {
   topicTitle: string;
@@ -223,7 +255,7 @@ export function offlineAuthor(ctx: {
   level: string;
   locale: string;
   vocab: VocabEntry[];
-}): { title: string; article: string; questions: AuthorQuestionDraft[] } {
+}): { title: string; article: string; questions: AuthorQuestionDraft[]; vocabulary: ArticleVocabularyItem[] } {
   const vocab = ctx.vocab.length > 0 ? ctx.vocab : [PLACEHOLDER_ENTRY];
   const pick = (i: number): VocabEntry => vocab[i % vocab.length];
   const locale = ctx.locale;
@@ -236,9 +268,39 @@ export function offlineAuthor(ctx: {
     const sentence = vocab[i].exampleSentence;
     if (sentence && !examples.includes(sentence)) examples.push(sentence);
   }
+
+  // ---- 生词（POLA-103-3）：取文章例句来源词条（前 4 个，word 去重） ----
+  const vocabulary: ArticleVocabularyItem[] = [];
+  const seenWords = new Set<string>();
+  for (let i = 0; i < Math.min(4, vocab.length); i++) {
+    const entry = vocab[i];
+    const key = entry.word.trim().toLowerCase();
+    if (!key || seenWords.has(key)) continue;
+    seenWords.add(key);
+    vocabulary.push({
+      word: entry.word,
+      translationZh: entry.translationZh,
+      translationEn: entry.translationEn,
+      wordType: VOCABULARY_WORD_TYPES.includes(entry.wordType as ArticleVocabularyWordType)
+        ? (entry.wordType as ArticleVocabularyWordType)
+        : 'NOUN',
+      ...(entry.exampleSentence ? { exampleSentence: entry.exampleSentence } : {}),
+    });
+  }
+  // 词条不足 3 个 → 固定占位生词补足，例句补进文章（保证 word 出现在文章中）
+  const fallbackSentences: string[] = [];
+  for (const fallback of OFFLINE_VOCAB_FALLBACK) {
+    if (vocabulary.length >= 3) break;
+    if (seenWords.has(fallback.word)) continue;
+    seenWords.add(fallback.word);
+    vocabulary.push(fallback);
+    fallbackSentences.push(fallback.exampleSentence);
+  }
+
   const article = [
     `Hoy hablamos de "${ctx.topicTitle}".`,
     ...examples,
+    ...fallbackSentences,
     `Es un tema muy útil para practicar${ctx.grammarFocus ? ` ${ctx.grammarFocus}` : ''}.`,
   ].join(' ');
 
@@ -324,7 +386,7 @@ export function offlineAuthor(ctx: {
     });
   }
 
-  return { title, article, questions };
+  return { title, article, questions, vocabulary };
 }
 
 /** GRADER 反馈模板（按 locale；西语引用保持西语）。 */

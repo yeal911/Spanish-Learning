@@ -1,9 +1,11 @@
 /**
- * AUTHOR（每日文章生成 Agent，POLA-79 / POLA-80）。
+ * AUTHOR（每日文章生成 Agent，POLA-79 / POLA-80 / POLA-103-3）。
  *
  * 职责：按当前 Topic + 学生级别生成一篇西语学习文章，并同步生成
- * 5 选择 + 5 填空 + 5 造句共 15 题。输出经 zod 强校验 + 服务端后置校验
- * （三种题型各恰 5 道、MULTIPLE_CHOICE 的 answerKey ∈ options），
+ * 5 选择 + 5 填空 + 5 造句共 15 题，以及 3-15 个文章生词（双语释义 +
+ * 词性，POLA-103-3，随文章同次调用输出，省一次独立 LLM 调用）。
+ * 输出经 zod 强校验 + 服务端后置校验（三种题型各恰 5 道、
+ * MULTIPLE_CHOICE 的 answerKey ∈ options、生词数量在界内且 word 去重），
  * 不满足 → CONTENT_GENERATION_FAILED。questionId 由服务端按题型分段
  * 确定性分配（1-5 / 6-10 / 11-15），不依赖 LLM 输出顺序。
  * 调用/回退/日志口径与其他 Agent 一致（runner 统一落 LlmCallLog）。
@@ -13,7 +15,7 @@ import type { Topic, User, VocabEntry } from '@prisma/client';
 import { AppError } from '../lib/errors';
 import { offlineAuthor } from './offline';
 import { runAgent } from './runner';
-import type { ArticleQuestion, ArticleQuestionType } from './types';
+import type { ArticleQuestion, ArticleQuestionType, ArticleVocabularyItem } from './types';
 
 /** LLM 输出的题目草稿（无 questionId，服务端分配）。 */
 export interface AuthorQuestionDraft {
@@ -28,6 +30,8 @@ export interface AuthorOutput {
   title: string;
   article: string;
   questions: AuthorQuestionDraft[];
+  /** 文章生词（3-15 个，word 去重后落库，POLA-103-3） */
+  vocabulary: ArticleVocabularyItem[];
 }
 
 const authorOutputSchema = z.object({
@@ -44,6 +48,18 @@ const authorOutputSchema = z.object({
       }),
     )
     .length(15),
+  vocabulary: z
+    .array(
+      z.object({
+        word: z.string().min(1), // 西语生词/短语（须出现在文章中）
+        translationZh: z.string().min(1),
+        translationEn: z.string().min(1),
+        wordType: z.enum(['NOUN', 'VERB', 'ADJ', 'PHRASE']),
+        exampleSentence: z.string().min(1).optional(), // 文章内原句可选
+      }),
+    )
+    .min(3)
+    .max(15),
 });
 
 /** zod 推导的原始输出（options 可缺省，落库前归一为 null）。 */
@@ -107,11 +123,37 @@ export function finalizeAuthorQuestions(drafts: AuthorQuestionDraft[]): ArticleQ
   return questions;
 }
 
+/**
+ * 生词后置校验（纯函数，POLA-103-3）：word 归一化去重（大小写不敏感），
+ * 去重后数量超界（< 3 或 > 15，含空）→ CONTENT_GENERATION_FAILED。
+ * zod 已保证原始数量在界内，此处兜底去重后越界与脏数据。
+ */
+export function finalizeAuthorVocabulary(items: ArticleVocabularyItem[]): ArticleVocabularyItem[] {
+  const deduped: ArticleVocabularyItem[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const word = item.word.trim();
+    const key = word.toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    deduped.push({ ...item, word });
+  }
+  if (deduped.length < 3 || deduped.length > 15) {
+    throw new AppError('CONTENT_GENERATION_FAILED', {
+      agentKey: 'AUTHOR',
+      reason: 'VOCABULARY_OUT_OF_RANGE',
+      count: deduped.length,
+      allowedRange: [3, 15],
+    });
+  }
+  return deduped;
+}
+
 export async function runAuthor(
   user: User,
   topic: Topic,
   topicVocab: VocabEntry[],
-): Promise<{ title: string; article: string; questions: ArticleQuestion[] }> {
+): Promise<{ title: string; article: string; questions: ArticleQuestion[]; vocabulary: ArticleVocabularyItem[] }> {
   const vars = {
     username: user.username,
     currentLevel: user.currentLevel,
@@ -137,9 +179,13 @@ export async function runAuthor(
     '5 FILL_IN_BLANK (mark the blank with "___", answerKey = the exact missing form),',
     '5 SENTENCE (ask the learner to build a Spanish sentence, answerKey = a reference answer),',
     'in this order. Each question needs an assessmentPoint tied to the article content and the topic.',
+    `Also pick 3 to 15 words or phrases FROM the article that are most valuable for a CEFR ${vars.currentLevel} learner,`,
+    'and give each a bilingual gloss and its word type (exampleSentence = the sentence from the article, optional).',
+    'Never use raw double quotes inside JSON string values; when quoting Spanish text inside a string, use «» instead.',
     'Respond ONLY with a JSON object: { "title": string, "article": string, "questions": [{ "type":'
       + ' "MULTIPLE_CHOICE" | "FILL_IN_BLANK" | "SENTENCE", "prompt": string, "options": string[] | null,'
-      + ' "answerKey": string, "assessmentPoint": string }] }.',
+      + ' "answerKey": string, "assessmentPoint": string }], "vocabulary": [{ "word": string, "translationZh": string,'
+      + ' "translationEn": string, "wordType": "NOUN" | "VERB" | "ADJ" | "PHRASE", "exampleSentence": string }] }.',
     `Article, prompts and options stay in Spanish; assessmentPoint may be written in ${vars.locale}.`,
   ].join('\n');
 
@@ -168,5 +214,6 @@ export async function runAuthor(
     assessmentPoint: q.assessmentPoint,
   }));
   const questions = finalizeAuthorQuestions(drafts);
-  return { title: result.title, article: result.article, questions };
+  const vocabulary = finalizeAuthorVocabulary(result.vocabulary);
+  return { title: result.title, article: result.article, questions, vocabulary };
 }

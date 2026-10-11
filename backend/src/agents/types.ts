@@ -113,6 +113,18 @@ export interface ArticleQuestionView {
   assessmentPoint: string;
 }
 
+/** AUTHOR 生词词性（与 VocabEntry.wordType / 生词本口径一致）。 */
+export type ArticleVocabularyWordType = 'NOUN' | 'VERB' | 'ADJ' | 'PHRASE';
+
+/** AUTHOR 同次调用输出的生词（ArticlePractice.vocabulary JSON 元素，POLA-103）。 */
+export interface ArticleVocabularyItem {
+  word: string; // 西语生词/短语（须出现在文章中）
+  translationZh: string;
+  translationEn: string;
+  wordType: ArticleVocabularyWordType;
+  exampleSentence?: string; // 文章内原句（可选）
+}
+
 /** 学生作答（ArticlePractice.answers JSON 元素）。 */
 export interface ArticleAnswer {
   questionId: number;
