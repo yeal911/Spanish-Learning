@@ -27,6 +27,7 @@ import type {
   GraderOutput,
 } from '../agents/types';
 import { localDayStartUtc, utcNow } from '../utils/datetime';
+import { resolveLocalized } from '../utils/localized';
 
 /** 题目客户端视角（GENERATED 态剥离 answerKey）。 */
 function toQuestionView(q: ArticleQuestion): ArticleQuestionView {
@@ -118,7 +119,8 @@ async function pickTopic(user: User) {
 export interface ArticlePracticeTodayPreview {
   status: 'NONE' | 'GENERATED' | 'GRADED';
   practice: ArticlePracticeView | null;
-  topic: { topicId: number; topicTitle: string } | null;
+  /** NONE 态供前端先渲染 Topic 卡片；topicDescription 按 User.locale 解析（POLA-94） */
+  topic: { topicId: number; topicTitle: string; topicDescription: string | null } | null;
   level: string;
 }
 
@@ -149,7 +151,11 @@ export async function getTodayPracticePreview(user: User): Promise<ArticlePracti
   return {
     status: 'NONE',
     practice: null,
-    topic: { topicId: topic.id, topicTitle: topic.title },
+    topic: {
+      topicId: topic.id,
+      topicTitle: topic.title,
+      topicDescription: resolveLocalized(topic.descriptionLocal, user.locale),
+    },
     level: user.currentLevel,
   };
 }

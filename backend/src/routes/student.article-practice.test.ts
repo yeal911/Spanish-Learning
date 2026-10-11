@@ -489,6 +489,11 @@ test('今日预览（POLA-84-2）：无记录只返回 topic + level 且零 LLM 
   assert.equal(body.practice, null);
   assert.equal(body.topic.topicId, fallbackTopicId); // 无进度记录 → A1 sortOrder 最小
   assert.ok(body.topic.topicTitle.length > 0);
+  // POLA-94：预览 topic 携带按 locale 解析的 Topic 说明（供每日文章 Topic 卡片显示）
+  assert.ok(
+    typeof body.topic.topicDescription === 'string' && body.topic.topicDescription.length > 0,
+    '预览 topic 应含非空 topicDescription',
+  );
   assert.equal(body.level, 'A1');
   assert.equal(await authorLogCount(studentE.id), 0, '预览端点零 LLM 调用');
   assert.equal(await prisma.articlePractice.count({ where: { userId: studentE.id } }), 0, '预览不落库');

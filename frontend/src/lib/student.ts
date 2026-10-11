@@ -36,6 +36,8 @@ export interface DailyTask {
   catchUpMode: boolean;
   topicId: number;
   topicTitle: string;
+  /** Topic 多语说明（POLA-94）：服务端按 locale 解析，缺失为 null */
+  topicDescription: string | null;
   grammarFocus: string | null;
   inputCard: InputCard;
   srsReview: SrsReviewExercise[];
@@ -393,7 +395,7 @@ export interface ArticlePractice {
 export interface ArticlePracticeTodayPreview {
   status: 'NONE' | 'GENERATED' | 'GRADED';
   practice: ArticlePractice | null;
-  topic: { topicId: number; topicTitle: string } | null;
+  topic: { topicId: number; topicTitle: string; topicDescription: string | null } | null;
   level: string;
 }
 

@@ -70,6 +70,7 @@ model Topic {
   sortOrder    Int // 排序序号
   title        String // Topic 名称（如 "En el restaurante"）
   titleLocal   String? // JSON: {"zh-CN": "在餐厅", "en": "At the restaurant"} 多语标题
+  descriptionLocal String? // JSON: {"zh-CN": "在餐厅点餐、询问推荐与结账的常用表达", "en": "Ordering food, asking for recommendations and paying at a restaurant"} 多语说明（POLA-94）
   grammarFocus String? // 语法重点（如 "Presente de Indicativo"）
   errorTagKeys String? // JSON: 该 Topic 训练的错误标签 key 列表，供弱点匹配调度
   createdAt    DateTime            @default(now())

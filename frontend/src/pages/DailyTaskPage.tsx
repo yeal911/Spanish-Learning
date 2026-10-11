@@ -105,6 +105,29 @@ function StageIndicator({ stage }: { stage: Stage }) {
   );
 }
 
+/** 今日 Topic 常驻卡（POLA-94）：置于步骤指示条之上，四个阶段切换时始终可见。 */
+function TodayTopicCard({ task }: { task: DailyTask }) {
+  const { t } = useTranslation();
+  return (
+    <div className="rounded-2xl border border-brand-100 bg-brand-50/60 p-4 shadow-soft">
+      <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">
+        {t('student.dailyTask.todayTopicLabel')}
+      </p>
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <h2 className="text-base font-bold text-neutral-800">{task.topicTitle}</h2>
+        {task.grammarFocus && (
+          <span className="rounded-full bg-white px-2.5 py-0.5 text-xs text-brand-700 shadow-soft">
+            {task.grammarFocus}
+          </span>
+        )}
+      </div>
+      {task.topicDescription && (
+        <p className="mt-1.5 text-sm leading-relaxed text-neutral-600">{task.topicDescription}</p>
+      )}
+    </div>
+  );
+}
+
 /** 阶段 1：输入卡片（词条释义/变位取自字典，§3.1）。catch-up 日不学新内容，仅展示补课说明。 */
 function InputStage({ task, onContinue }: { task: DailyTask; onContinue: () => void }) {
   const { t, i18n } = useTranslation();
@@ -577,6 +600,8 @@ export default function DailyTaskPage() {
 
   return (
     <div className="mt-8 space-y-5">
+      {/* 今日 Topic 常驻卡：步骤指示条之上，四阶段始终可见（POLA-94） */}
+      <TodayTopicCard task={task} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <h1 className="text-lg font-bold text-neutral-800">{t('student.dailyTask.title')}</h1>

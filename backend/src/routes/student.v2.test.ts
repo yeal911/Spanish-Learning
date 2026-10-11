@@ -49,6 +49,7 @@ interface DailyTaskResponse {
   catchUpMode: boolean;
   topicId: number;
   topicTitle: string;
+  topicDescription: string | null;
   inputCard: { vocab: unknown[]; conjugation: unknown; goldenPhrase: string };
   srsReview: { vocabId: number; exerciseType: string }[];
   scenarioQuestion: string;
@@ -93,12 +94,33 @@ async function getDailyTask(): Promise<{ status: number; body: DailyTaskResponse
   return { status: res.statusCode, body: res.json() as DailyTaskResponse };
 }
 
+// -------------------- 0. seed 数据（POLA-94）--------------------
+
+test('seed 后 88 个 Topic 的 descriptionLocal 均非空', async () => {
+  assert.equal(await prisma.topic.count(), 88, 'Topic 总数应为 88');
+  assert.equal(
+    await prisma.topic.count({ where: { descriptionLocal: null } }),
+    0,
+    '存在 descriptionLocal 为 NULL 的 Topic',
+  );
+  // 抽检：A1 第 1 课说明可按 locale 解析出 zh-CN / en 两种语言
+  const a1s1 = await prisma.topic.findFirstOrThrow({ where: { level: 'A1', sortOrder: 1 } });
+  const desc = JSON.parse(a1s1.descriptionLocal!) as Record<string, string>;
+  assert.ok(desc['zh-CN'].trim(), 'A1-1 descriptionLocal.zh-CN 为空');
+  assert.ok(desc.en.trim(), 'A1-1 descriptionLocal.en 为空');
+});
+
 // -------------------- 1. ContentCache（§7） --------------------
 
 test('daily-task 缓存：二次请求命中（cacheHit=true、零 LLM 调用），Prompt 热更新后失效', async () => {
   const first = await getDailyTask();
   assert.equal(first.status, 200);
   assert.equal(first.body.catchUpMode, false);
+  // POLA-94：常态日响应携带按 locale 解析的 Topic 说明（学生 locale 默认 zh-CN）
+  assert.ok(
+    typeof first.body.topicDescription === 'string' && first.body.topicDescription.length > 0,
+    'daily-task 响应应含非空 topicDescription',
+  );
 
   // 首次：真实生成（离线回退），cacheHit=false
   const genLogs1 = await prisma.llmCallLog.findMany({
@@ -258,6 +280,11 @@ test('超过 3 天未学：进入 catch-up，daily-task 只含复习、不学新
   const task = await getDailyTask();
   assert.equal(task.status, 200);
   assert.equal(task.body.catchUpMode, true, 'absent > 3 days → catch-up mode');
+  // POLA-94：catch-up 日同样有 Topic，说明照常透出
+  assert.ok(
+    typeof task.body.topicDescription === 'string' && task.body.topicDescription.length > 0,
+    'catch-up 日 daily-task 响应应含非空 topicDescription',
+  );
   assert.deepEqual(task.body.inputCard.vocab, [], 'catch-up teaches no new topic vocab');
   assert.equal(task.body.scenarioQuestion, '');
   assert.ok(task.body.srsReview.length >= 1, 'catch-up schedules due reviews only');

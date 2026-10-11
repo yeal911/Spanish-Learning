@@ -34,7 +34,7 @@ const adminAuth = [authenticate, requireRole('SUPER_ADMIN')];
 const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
 const WORD_TYPES = ['NOUN', 'VERB', 'ADJ', 'PHRASE'] as const;
 
-/** 本地化 JSON 字段（titleLocal / labelLocal）：任意语言键 → 文案。 */
+/** 本地化 JSON 字段（titleLocal / descriptionLocal / labelLocal）：任意语言键 → 文案。 */
 const localizedStringSchema = z.record(z.string().min(1));
 
 const topicSchema = z.object({
@@ -42,6 +42,7 @@ const topicSchema = z.object({
   sortOrder: z.number().int().min(0),
   title: z.string().min(1),
   titleLocal: localizedStringSchema.optional(),
+  descriptionLocal: localizedStringSchema.optional(),
   grammarFocus: z.string().optional(),
   errorTagKeys: z.array(z.string()).optional(),
   vocabEntryIds: z.array(z.number().int().positive()).optional(),
@@ -137,6 +138,7 @@ async function topicView(topic: {
   sortOrder: number;
   title: string;
   titleLocal: string | null;
+  descriptionLocal: string | null;
   grammarFocus: string | null;
   errorTagKeys: string | null;
 }) {
@@ -425,6 +427,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         sortOrder: input.sortOrder,
         title: input.title,
         titleLocal: input.titleLocal ? JSON.stringify(input.titleLocal) : null,
+        descriptionLocal: input.descriptionLocal ? JSON.stringify(input.descriptionLocal) : null,
         grammarFocus: input.grammarFocus ?? null,
         errorTagKeys: input.errorTagKeys ? JSON.stringify(input.errorTagKeys) : null,
       },
@@ -452,6 +455,9 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           ...(input.title !== undefined ? { title: input.title } : {}),
           ...(input.titleLocal !== undefined
             ? { titleLocal: input.titleLocal ? JSON.stringify(input.titleLocal) : null }
+            : {}),
+          ...(input.descriptionLocal !== undefined
+            ? { descriptionLocal: input.descriptionLocal ? JSON.stringify(input.descriptionLocal) : null }
             : {}),
           ...(input.grammarFocus !== undefined ? { grammarFocus: input.grammarFocus ?? null } : {}),
           ...(input.errorTagKeys !== undefined
@@ -513,6 +519,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           sortOrder: t.sortOrder,
           title: t.title,
           titleLocal: t.titleLocal ? JSON.parse(t.titleLocal) : undefined,
+          descriptionLocal: t.descriptionLocal ? JSON.parse(t.descriptionLocal) : undefined,
           grammarFocus: t.grammarFocus ?? undefined,
           errorTagKeys: t.errorTagKeys ? JSON.parse(t.errorTagKeys) : undefined,
           vocab: t.topicVocabs.map((tv) => ({
@@ -541,6 +548,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         sortOrder: t.sortOrder,
         title: t.title,
         titleLocal: t.titleLocal ? JSON.stringify(t.titleLocal) : null,
+        descriptionLocal: t.descriptionLocal ? JSON.stringify(t.descriptionLocal) : null,
         grammarFocus: t.grammarFocus ?? null,
         errorTagKeys: t.errorTagKeys ? JSON.stringify(t.errorTagKeys) : null,
       };

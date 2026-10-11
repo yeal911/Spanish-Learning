@@ -75,6 +75,13 @@ describe('Topic 数据契约（§3 / §6.1）', () => {
     }
   });
 
+  it('description(zh-CN, en) 全量非空（POLA-94，88 个 Topic 均有说明）', () => {
+    for (const topic of CURRICULUM) {
+      assert.ok(topic.description['zh-CN'].trim(), `${topic.title} description.zh-CN 为空`);
+      assert.ok(topic.description.en.trim(), `${topic.title} description.en 为空`);
+    }
+  });
+
   it('errorTagKeys 非空且取自 §6.1 十项字典', () => {
     for (const topic of CURRICULUM) {
       assert.ok(topic.errorTagKeys.length > 0, `${topic.title} errorTagKeys 为空`);

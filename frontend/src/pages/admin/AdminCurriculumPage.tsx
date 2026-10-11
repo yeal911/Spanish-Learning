@@ -37,18 +37,34 @@ interface TopicForm {
   level: string;
   sortOrder: number;
   title: string;
+  descriptionZh: string;
+  descriptionEn: string;
   grammarFocus: string;
   errorTagKeys: string;
   vocabEntryIds: string;
 }
 
-const emptyForm: TopicForm = { level: 'A1', sortOrder: 1, title: '', grammarFocus: '', errorTagKeys: '', vocabEntryIds: '' };
+const emptyForm: TopicForm = {
+  level: 'A1',
+  sortOrder: 1,
+  title: '',
+  descriptionZh: '',
+  descriptionEn: '',
+  grammarFocus: '',
+  errorTagKeys: '',
+  vocabEntryIds: '',
+};
 
 function parseForm(form: TopicForm) {
+  // Topic 说明（中文/英文）→ descriptionLocal JSON（POLA-94）；两者均空则不传（保持原值/置空由后端口径决定）
+  const descriptionLocal: Record<string, string> = {};
+  if (form.descriptionZh.trim()) descriptionLocal['zh-CN'] = form.descriptionZh.trim();
+  if (form.descriptionEn.trim()) descriptionLocal.en = form.descriptionEn.trim();
   return {
     level: form.level,
     sortOrder: Number(form.sortOrder) || 0,
     title: form.title.trim(),
+    ...(Object.keys(descriptionLocal).length > 0 ? { descriptionLocal } : {}),
     grammarFocus: form.grammarFocus.trim() || undefined,
     errorTagKeys: form.errorTagKeys
       .split(/[,，]/)
@@ -98,6 +114,8 @@ export default function AdminCurriculumPage() {
       level: topic.level,
       sortOrder: topic.sortOrder,
       title: topic.title,
+      descriptionZh: topic.descriptionLocal ? (JSON.parse(topic.descriptionLocal)['zh-CN'] ?? '') : '',
+      descriptionEn: topic.descriptionLocal ? (JSON.parse(topic.descriptionLocal).en ?? '') : '',
       grammarFocus: topic.grammarFocus ?? '',
       errorTagKeys: topic.errorTagKeys ? JSON.parse(topic.errorTagKeys).join(', ') : '',
       vocabEntryIds: topic.vocabEntryIds.join(', '),
@@ -310,6 +328,22 @@ export default function AdminCurriculumPage() {
                 className={inputClass}
                 value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-xs text-neutral-500">{t('admin.curriculum.descriptionZh')}</span>
+              <input
+                className={inputClass}
+                value={form.descriptionZh}
+                onChange={(e) => setForm({ ...form, descriptionZh: e.target.value })}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-xs text-neutral-500">{t('admin.curriculum.descriptionEn')}</span>
+              <input
+                className={inputClass}
+                value={form.descriptionEn}
+                onChange={(e) => setForm({ ...form, descriptionEn: e.target.value })}
               />
             </label>
             <label className="space-y-1">

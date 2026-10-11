@@ -59,6 +59,7 @@
     },
     "dailyTask": {
       "title": "今日学习",
+      "todayTopicLabel": "今日 Topic",
       "stage1": "定向输入",
       "stage2": "温故微练",
       "stage3": "情景输出",
@@ -292,6 +293,8 @@
       "level": "级别",
       "sortOrder": "排序",
       "topicTitle": "Topic 标题",
+      "descriptionZh": "Topic 说明（中文）",
+      "descriptionEn": "Topic 说明（英文）",
       "grammarFocus": "语法重点",
       "errorTagKeys": "错误标签（逗号分隔）",
       "vocabEntryIds": "关联词条 ID（逗号分隔）",
