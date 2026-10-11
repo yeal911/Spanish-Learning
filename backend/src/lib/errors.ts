@@ -24,6 +24,8 @@ export const ERROR_CODES = {
   // 每日文章练习（POLA-79 / POLA-80）
   ARTICLE_PRACTICE_NOT_FOUND: 404,
   ARTICLE_PRACTICE_ALREADY_SUBMITTED: 409,
+  // 总结/入库前置条件不满足（未批改或未总结，POLA-103-5）
+  ARTICLE_PRACTICE_SUMMARY_NOT_READY: 409,
   // 管理端删除守卫（POLA-84-5）：目标是管理员账号 → 拒删
   ADMIN_CANNOT_DELETE_ADMIN: 403,
   // 管理端删除守卫（POLA-100）：目标是内置默认 Agent → 拒删

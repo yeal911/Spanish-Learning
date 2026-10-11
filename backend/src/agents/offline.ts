@@ -13,6 +13,9 @@ import type {
   ArticleQuestion,
   GraderOutput,
   InputCardVocab,
+  ReflectorKnowledgePoint,
+  ReflectorOutput,
+  ReflectorVocabularyItem,
   ScenarioCorrection,
   SummarizerOutput,
   TutorLlmOutput,
@@ -388,4 +391,102 @@ export function offlineGrader(ctx: {
 
   const overall = (GRADER_OVERALL[locale] ?? GRADER_OVERALL.en)(correctCount);
   return { results, overallComment: overall };
+}
+
+// -------------------- REFLECTOR 知识点总结（POLA-103-5） --------------------
+
+/** REFLECTOR 知识点讲解模板（按 locale；西语引用保持西语）。 */
+const REFLECTOR_KP_EXPLANATION: Record<string, (q: ArticleQuestion, feedback: string) => string> = {
+  'zh-CN': (q, feedback) =>
+    `本题考查 ${q.assessmentPoint}。参考答案：«${q.answerKey}»。${feedback}`,
+  en: (q, feedback) =>
+    `This question tests ${q.assessmentPoint}. Reference answer: «${q.answerKey}». ${feedback}`,
+  es: (q, feedback) =>
+    `Esta pregunta evalúa ${q.assessmentPoint}. Respuesta de referencia: «${q.answerKey}». ${feedback}`,
+};
+const REFLECTOR_KP_ALL_CORRECT_TITLE: Record<string, string> = {
+  'zh-CN': '整体回顾',
+  en: 'Overall review',
+  es: 'Repaso general',
+};
+/** 全对兜底讲解（overallComment 为空时使用，保证 explanation 非空）。 */
+const REFLECTOR_KP_ALL_CORRECT_EXPLANATION: Record<string, string> = {
+  'zh-CN': '全部题目作答正确，继续保持每天一篇的练习节奏。',
+  en: 'All answers are correct. Keep up the daily practice routine.',
+  es: 'Todas las respuestas son correctas. Sigue con la práctica diaria.',
+};
+
+/**
+ * REFLECTOR 离线回退：确定性总结（占位口径，保证离线/测试闭环）。
+ * - 知识点：取批改错误题目（上限 5），title = 考核点 + 题号（保证唯一，
+ *   与入库 (userId, practiceId, title) 幂等键对齐），explanation 按 locale
+ *   模板引用参考答案与批改反馈；全对时给一条基于总评的整体回顾；
+ * - 生词：从错误（其次全部）填空/造句题的西语参考答案提取首个实词
+ *   （≥4 字符），释义为占位标记（与 offlineLexicographer 同口径），
+ *   兜底 'palabra' 保证 vocabulary 非空。
+ */
+export function offlineReflector(ctx: {
+  questions: ArticleQuestion[];
+  grading: GraderOutput;
+  locale: string;
+}): ReflectorOutput {
+  const locale = ctx.locale;
+  const explain =
+    REFLECTOR_KP_EXPLANATION[locale] ?? REFLECTOR_KP_EXPLANATION.en;
+  const byId = new Map(ctx.questions.map((q) => [q.questionId, q]));
+  const wrongQuestions = ctx.grading.results
+    .filter((r) => !r.correct)
+    .map((r) => ({ question: byId.get(r.questionId), feedback: r.feedback }))
+    .filter((r): r is { question: ArticleQuestion; feedback: string } => r.question !== undefined);
+
+  const knowledgePoints: ReflectorKnowledgePoint[] = wrongQuestions.slice(0, 5).map(({ question, feedback }) => ({
+    title: `${question.assessmentPoint} — pregunta ${question.questionId}`,
+    explanation: explain(question, feedback),
+    ...(question.type === 'SENTENCE' ? { example: question.answerKey } : {}),
+  }));
+  if (knowledgePoints.length === 0) {
+    knowledgePoints.push({
+      title: REFLECTOR_KP_ALL_CORRECT_TITLE[locale] ?? REFLECTOR_KP_ALL_CORRECT_TITLE.en,
+      explanation:
+        ctx.grading.overallComment ||
+        REFLECTOR_KP_ALL_CORRECT_EXPLANATION[locale] ||
+        REFLECTOR_KP_ALL_CORRECT_EXPLANATION.en,
+    });
+  }
+
+  // 生词提取：错误填空/造句题参考答案 → 全部造句题参考答案 → 兜底 'palabra'
+  const firstContentWord = (s: string): string | null => {
+    const word = s
+      .toLowerCase()
+      .replace(/[¿¡.,!?;:()"“”'’-]/g, ' ')
+      .split(/\s+/)
+      .find((w) => w.length >= 4);
+    return word ?? null;
+  };
+  const spanishQuestions = (wrongOnly: boolean) =>
+    ctx.questions.filter(
+      (q) =>
+        (q.type === 'FILL_IN_BLANK' || q.type === 'SENTENCE') &&
+        (!wrongOnly || wrongQuestions.some(({ question }) => question.questionId === q.questionId)),
+    );
+  const seen = new Set<string>();
+  const words: string[] = [];
+  for (const q of [...spanishQuestions(true), ...spanishQuestions(false)]) {
+    const word = firstContentWord(q.answerKey);
+    if (word && !seen.has(word)) {
+      seen.add(word);
+      words.push(word);
+    }
+    if (words.length >= 5) break;
+  }
+  if (words.length === 0) words.push('palabra');
+
+  const vocabulary: ReflectorVocabularyItem[] = words.map((word) => ({
+    word,
+    translationZh: `【离线】${word}`,
+    translationEn: `[offline] ${word}`,
+    wordType: /(ar|er|ir)$/.test(word) ? 'VERB' : 'NOUN',
+  }));
+
+  return { knowledgePoints, vocabulary };
 }
