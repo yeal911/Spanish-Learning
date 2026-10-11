@@ -248,7 +248,13 @@
       "nextPage": "Next",
       "pageIndicator": "Page {{page}} / {{total}}",
       "queryMeaningShort": "Meaning",
-      "queryConjugationShort": "Conjugation"
+      "queryConjugationShort": "Conjugation",
+      "filterMasteredLabel": "Mastered",
+      "filterMastered": "Mastered",
+      "filterUnmastered": "Unmastered",
+      "markMastered": "Master",
+      "markUnmastered": "Unmaster",
+      "masteredBadge": "Mastered"
     }
   },
   "admin": {

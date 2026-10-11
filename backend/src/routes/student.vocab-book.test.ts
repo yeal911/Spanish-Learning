@@ -561,3 +561,163 @@ test('参数与 RBAC：VOCAB_WORD_INVALID / VOCAB_TRANSLATION_REQUIRED / 管理�
   assert.equal(noAuth.statusCode, 401);
   assert.equal(noAuth.json().error.code, 'AUTH_INVALID_TOKEN');
 });
+
+test('掌握标记（POLA-84-3）：PATCH 切换 + 幂等 + 列表过滤两态 + 越权/校验', async () => {
+  // 准备：学生 A 入本两个词（初始 isMastered=false）
+  const add1 = await app.inject({
+    method: 'POST',
+    url: '/api/v1/student/vocab-book',
+    headers: authHeaders(tokenA),
+    payload: { word: 'el libro' },
+  });
+  assert.equal(add1.statusCode, 200);
+  const vocabId1 = add1.json().vocabId as number;
+
+  const add2 = await app.inject({
+    method: 'POST',
+    url: '/api/v1/student/vocab-book',
+    headers: authHeaders(tokenA),
+    payload: { word: 'hablo', topicId },
+  });
+  assert.equal(add2.statusCode, 200);
+  const vocabId2 = add2.json().vocabId as number;
+
+  // 列表默认含 isMastered=false
+  const listAll = await app.inject({
+    method: 'GET',
+    url: '/api/v1/student/vocab-book',
+    headers: authHeaders(tokenA),
+  });
+  const item1 = listAll.json().items.find((i: { vocabId: number }) => i.vocabId === vocabId1);
+  assert.ok(item1);
+  assert.equal(item1.isMastered, false);
+
+  // PATCH 标记掌握：返回更新后的条目视图
+  const mark = await app.inject({
+    method: 'PATCH',
+    url: `/api/v1/student/vocab-book/${vocabId1}/mastered`,
+    headers: authHeaders(tokenA),
+    payload: { isMastered: true },
+  });
+  assert.equal(mark.statusCode, 200);
+  assert.equal(mark.json().vocabId, vocabId1);
+  assert.equal(mark.json().word, 'el libro');
+  assert.equal(mark.json().isMastered, true);
+
+  // 幂等：重复设置同值直接返回当前值
+  const markAgain = await app.inject({
+    method: 'PATCH',
+    url: `/api/v1/student/vocab-book/${vocabId1}/mastered`,
+    headers: authHeaders(tokenA),
+    payload: { isMastered: true },
+  });
+  assert.equal(markAgain.statusCode, 200);
+  assert.equal(markAgain.json().isMastered, true);
+
+  // 来回切换：true → false
+  const unmark = await app.inject({
+    method: 'PATCH',
+    url: `/api/v1/student/vocab-book/${vocabId1}/mastered`,
+    headers: authHeaders(tokenA),
+    payload: { isMastered: false },
+  });
+  assert.equal(unmark.statusCode, 200);
+  assert.equal(unmark.json().isMastered, false);
+
+  // 过滤两态：mastered=true 只含已掌握，mastered=false 只含未掌握
+  await app.inject({
+    method: 'PATCH',
+    url: `/api/v1/student/vocab-book/${vocabId1}/mastered`,
+    headers: authHeaders(tokenA),
+    payload: { isMastered: true },
+  });
+
+  const listMastered = await app.inject({
+    method: 'GET',
+    url: '/api/v1/student/vocab-book?mastered=true',
+    headers: authHeaders(tokenA),
+  });
+  assert.equal(listMastered.statusCode, 200);
+  assert.ok(listMastered.json().items.length > 0);
+  for (const i of listMastered.json().items) {
+    assert.equal(i.isMastered, true);
+  }
+  assert.ok(listMastered.json().items.some((i: { vocabId: number }) => i.vocabId === vocabId1));
+  assert.equal(
+    listMastered.json().items.some((i: { vocabId: number }) => i.vocabId === vocabId2),
+    false,
+  );
+
+  const listUnmastered = await app.inject({
+    method: 'GET',
+    url: '/api/v1/student/vocab-book?mastered=false',
+    headers: authHeaders(tokenA),
+  });
+  assert.equal(listUnmastered.statusCode, 200);
+  for (const i of listUnmastered.json().items) {
+    assert.equal(i.isMastered, false);
+  }
+  assert.ok(listUnmastered.json().items.some((i: { vocabId: number }) => i.vocabId === vocabId2));
+  assert.equal(
+    listUnmastered.json().items.some((i: { vocabId: number }) => i.vocabId === vocabId1),
+    false,
+  );
+
+  // 非法过滤参数：mastered 只接受 true/false
+  const badFilter = await app.inject({
+    method: 'GET',
+    url: '/api/v1/student/vocab-book?mastered=yes',
+    headers: authHeaders(tokenA),
+  });
+  assert.equal(badFilter.statusCode, 400);
+  assert.equal(badFilter.json().error.code, 'VALIDATION_INVALID_PARAM');
+
+  // body 校验：isMastered 必填 boolean
+  const missingBody = await app.inject({
+    method: 'PATCH',
+    url: `/api/v1/student/vocab-book/${vocabId1}/mastered`,
+    headers: authHeaders(tokenA),
+    payload: {},
+  });
+  assert.equal(missingBody.statusCode, 400);
+  assert.equal(missingBody.json().error.code, 'VALIDATION_INVALID_PARAM');
+
+  const badType = await app.inject({
+    method: 'PATCH',
+    url: `/api/v1/student/vocab-book/${vocabId1}/mastered`,
+    headers: authHeaders(tokenA),
+    payload: { isMastered: 'yes' },
+  });
+  assert.equal(badType.statusCode, 400);
+  assert.equal(badType.json().error.code, 'VALIDATION_INVALID_PARAM');
+
+  // 越权：学生 B 切换学生 A 的生词 → 404（不泄露存在性）
+  const byB = await app.inject({
+    method: 'PATCH',
+    url: `/api/v1/student/vocab-book/${vocabId1}/mastered`,
+    headers: authHeaders(tokenB),
+    payload: { isMastered: true },
+  });
+  assert.equal(byB.statusCode, 404);
+  assert.equal(byB.json().error.code, 'SRS_VOCAB_NOT_FOUND');
+
+  // 不存在的记录 → 404
+  const notFound = await app.inject({
+    method: 'PATCH',
+    url: '/api/v1/student/vocab-book/999999/mastered',
+    headers: authHeaders(tokenA),
+    payload: { isMastered: true },
+  });
+  assert.equal(notFound.statusCode, 404);
+  assert.equal(notFound.json().error.code, 'SRS_VOCAB_NOT_FOUND');
+
+  // 非法 vocabId → 400
+  const badVocabId = await app.inject({
+    method: 'PATCH',
+    url: '/api/v1/student/vocab-book/abc/mastered',
+    headers: authHeaders(tokenA),
+    payload: { isMastered: true },
+  });
+  assert.equal(badVocabId.statusCode, 400);
+  assert.equal(badVocabId.json().error.code, 'VALIDATION_INVALID_PARAM');
+});

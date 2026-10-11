@@ -3,11 +3,13 @@ import { useTranslation } from 'react-i18next';
 import {
   deleteVocabBookEntry,
   fetchVocabBook,
+  setVocabBookMastered,
   type VocabBookItem,
 } from '../lib/student';
 import { WR_CONJ_URL, WR_ES_EN_URL, openReference } from '../lib/wordreference';
 import {
   Card,
+  DotBadge,
   EmptyState,
   ErrorBanner,
   PageHeader,
@@ -15,13 +17,15 @@ import {
   SuccessNotice,
   dangerButtonSmClass,
   inputClass,
+  primaryButtonSmClass,
   secondaryButtonSmClass,
 } from './admin/ui';
 
 /**
  * 学生生词本（POLA-72-4，/vocab-book）：
  * 划词加入的词按来源 Topic 分组展示，含中英释义、熟练度与下次复习时间；
- * 支持按来源 Topic 筛选、分页与删除。时间展示走 Intl（ISO-8601 UTC 入参）。
+ * 支持按来源 Topic / 是否掌握筛选（平铺 chip，单选互斥、再点取消）、分页、
+ * 删除与掌握标记切换（POLA-84-3）。时间展示走 Intl（ISO-8601 UTC 入参）。
  */
 
 const PAGE_SIZE = 15;
@@ -37,8 +41,11 @@ export default function VocabBookPage() {
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [topicFilter, setTopicFilter] = useState<number | ''>('');
+  // 掌握筛选：null = 不过滤；true/false 单选互斥，再点取消选中（POLA-84-3）
+  const [masteredFilter, setMasteredFilter] = useState<boolean | null>(null);
   const [page, setPage] = useState(1);
   const [removingId, setRemovingId] = useState<number | null>(null);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
   const [topicOptions, setTopicOptions] = useState<TopicOption[]>([]);
 
   const dateFormatter = useMemo(
@@ -52,6 +59,7 @@ export default function VocabBookPage() {
         page,
         limit: PAGE_SIZE,
         topicId: topicFilter === '' ? undefined : topicFilter,
+        mastered: masteredFilter ?? undefined,
       });
       setBook(res);
       setError(null);
@@ -68,7 +76,7 @@ export default function VocabBookPage() {
     } catch (err) {
       setError(err);
     }
-  }, [page, topicFilter]);
+  }, [page, topicFilter, masteredFilter]);
 
   useEffect(() => {
     void reload();
@@ -85,6 +93,29 @@ export default function VocabBookPage() {
     }
     return [...byTopic.values()];
   }, [book]);
+
+  // 掌握筛选 chip：单选互斥（选中另一项即切换），再点当前项取消选中
+  function toggleMasteredFilter(value: boolean) {
+    setPage(1);
+    setMasteredFilter((prev) => (prev === value ? null : value));
+  }
+
+  // 掌握标记切换：成功后就地更新行数据（不整页刷新）
+  async function handleToggleMastered(vocabId: number, isMastered: boolean) {
+    setTogglingId(vocabId);
+    setNotice(null);
+    try {
+      const updated = await setVocabBookMastered(vocabId, isMastered);
+      setBook((prev) =>
+        prev ? { ...prev, items: prev.items.map((i) => (i.vocabId === vocabId ? updated : i)) } : prev,
+      );
+      setError(null);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setTogglingId(null);
+    }
+  }
 
   async function handleRemove(vocabId: number) {
     setRemovingId(vocabId);
@@ -134,6 +165,24 @@ export default function VocabBookPage() {
               </option>
             ))}
           </select>
+
+          {/* 掌握筛选：平铺 chip（单选互斥，再点取消选中） */}
+          <span className="ml-2 text-xs font-medium text-neutral-500">
+            {t('student.vocabBook.filterMasteredLabel')}
+          </span>
+          {([true, false] as const).map((value) => (
+            <button
+              key={String(value)}
+              type="button"
+              className={masteredFilter === value ? primaryButtonSmClass : secondaryButtonSmClass}
+              aria-pressed={masteredFilter === value}
+              onClick={() => toggleMasteredFilter(value)}
+            >
+              {value
+                ? t('student.vocabBook.filterMastered')
+                : t('student.vocabBook.filterUnmastered')}
+            </button>
+          ))}
         </div>
 
         {!book ? (
@@ -179,6 +228,11 @@ export default function VocabBookPage() {
                             <span className="ml-1.5 text-xs text-neutral-400">
                               {t(`student.vocabBook.type${item.wordType}`, { defaultValue: item.wordType })}
                             </span>
+                            {item.isMastered && (
+                              <span className="ml-1.5">
+                                <DotBadge tone="green">{t('student.vocabBook.masteredBadge')}</DotBadge>
+                              </span>
+                            )}
                           </td>
                           <td className="py-1.5 pr-3 text-[13px] text-neutral-600">{item.translationZh}</td>
                           <td className="py-1.5 pr-3 text-[13px] text-neutral-600">{item.translationEn}</td>
@@ -188,6 +242,17 @@ export default function VocabBookPage() {
                           </td>
                           <td className="py-1.5 pr-3 text-right">
                             <div className="flex justify-end gap-1.5">
+                              {/* 掌握标记切换：按当前状态显示对应操作（POLA-84-3） */}
+                              <button
+                                type="button"
+                                className={secondaryButtonSmClass}
+                                disabled={togglingId === item.vocabId}
+                                onClick={() => void handleToggleMastered(item.vocabId, !item.isMastered)}
+                              >
+                                {item.isMastered
+                                  ? t('student.vocabBook.markUnmastered')
+                                  : t('student.vocabBook.markMastered')}
+                              </button>
                               <button
                                 type="button"
                                 className={secondaryButtonSmClass}

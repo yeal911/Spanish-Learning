@@ -55,6 +55,7 @@ export interface VocabBookItem {
   topicId: number | null;
   topicTitle: string | null;
   masteryLevel: number;
+  isMastered: boolean;
   nextReviewAt: Date;
   createdAt: Date;
 }
@@ -322,17 +323,20 @@ export async function addVocabToBook(user: User, input: AddVocabToBookInput): Pr
 
 /**
  * 生词本列表（GET /student/vocab-book）：按 createdAt 倒序、分页信封与管理端一致；
- * 可按来源 Topic 过滤。词条释义 join 取自 VocabEntry，不复制。
+ * 可按来源 Topic / 是否掌握过滤（mastered 缺省 = 不过滤）。词条释义 join 取自
+ * VocabEntry，不复制。
  */
 export async function listVocabBook(
   user: User,
   page: number,
   limit: number,
   topicId?: number,
+  mastered?: boolean,
 ): Promise<VocabBookListResult> {
   const where = {
     userId: user.id,
     ...(topicId !== undefined ? { topicId } : {}),
+    ...(mastered !== undefined ? { isMastered: mastered } : {}),
     vocabEntry: visibleVocabWhere(user.id),
   };
   const [total, rows] = await Promise.all([
@@ -356,10 +360,54 @@ export async function listVocabBook(
     topicId: uv.topicId,
     topicTitle: uv.topic?.title ?? null,
     masteryLevel: uv.masteryLevel,
+    isMastered: uv.isMastered,
     nextReviewAt: uv.nextReviewAt,
     createdAt: uv.createdAt,
   }));
   return { items, page, limit, total };
+}
+
+/**
+ * 切换掌握标记（PATCH /student/vocab-book/:vocabId/mastered，POLA-84-3）。
+ *
+ * - 不存在或非本人 → SRS_VOCAB_NOT_FOUND（复用现有码，不泄露他人行是否存在）；
+ * - 幂等：重复设置同值直接返回当前视图，不产生额外写入；
+ * - 与 SRS masteryLevel 自动推导无关，仅更新手动标记口径。
+ */
+export async function setVocabBookMastered(
+  user: User,
+  vocabId: number,
+  isMastered: boolean,
+): Promise<VocabBookItem> {
+  const uv = await prisma.userVocabulary.findFirst({
+    where: { id: vocabId, userId: user.id },
+    include: { vocabEntry: true, topic: true },
+  });
+  if (!uv) {
+    throw new AppError('SRS_VOCAB_NOT_FOUND', { vocabId });
+  }
+
+  if (uv.isMastered !== isMastered) {
+    await prisma.userVocabulary.update({
+      where: { id: uv.id },
+      data: { isMastered },
+    });
+  }
+
+  return {
+    vocabId: uv.id,
+    word: uv.vocabEntry.word,
+    translationZh: uv.vocabEntry.translationZh,
+    translationEn: uv.vocabEntry.translationEn,
+    wordType: uv.vocabEntry.wordType,
+    gender: uv.vocabEntry.gender,
+    topicId: uv.topicId,
+    topicTitle: uv.topic?.title ?? null,
+    masteryLevel: uv.masteryLevel,
+    isMastered,
+    nextReviewAt: uv.nextReviewAt,
+    createdAt: uv.createdAt,
+  };
 }
 
 /**

@@ -144,6 +144,8 @@ model UserVocabulary {
   nextReviewAt   DateTime  @default(now()) // 下次复习时间 (UTC)
   lastReviewedAt DateTime?
   masteryLevel   Int       @default(1) // 熟练度等级 (1-5)，由间隔里程碑推导
+  // 学生手动标记是否已掌握（与 SRS masteryLevel 自动推导无关，独立口径）
+  isMastered     Boolean   @default(false)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 

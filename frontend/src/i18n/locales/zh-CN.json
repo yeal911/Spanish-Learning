@@ -248,7 +248,13 @@
       "nextPage": "下一页",
       "pageIndicator": "{{page}} / {{total}} 页",
       "queryMeaningShort": "查词义",
-      "queryConjugationShort": "查变位"
+      "queryConjugationShort": "查变位",
+      "filterMasteredLabel": "掌握筛选",
+      "filterMastered": "已掌握",
+      "filterUnmastered": "未掌握",
+      "markMastered": "掌握",
+      "markUnmastered": "未掌握",
+      "masteredBadge": "已掌握"
     }
   },
   "admin": {

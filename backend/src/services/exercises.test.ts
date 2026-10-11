@@ -82,6 +82,7 @@ function uv(id: number): UserVocabulary {
     nextReviewAt: new Date(),
     lastReviewedAt: null,
     masteryLevel: 1,
+    isMastered: false,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
