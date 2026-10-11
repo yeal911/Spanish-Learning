@@ -299,6 +299,8 @@ model AgentConfig {
   llmConfig     LlmProviderConfig? @relation(fields: [llmConfigId], references: [id])
   // 每次调用的超时毫秒数；null = 跟随 env LLM_TIMEOUT_MS 全局默认
   timeoutMs     Int?
+  // POLA-100：内置默认 Agent（种子数据播种）；禁止删除，仅允许修改 prompt 与配置
+  isDefault     Boolean            @default(false)
   updatedAt     DateTime           @updatedAt
 }
 

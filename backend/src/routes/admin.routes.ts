@@ -4,7 +4,8 @@
  * 覆盖模块（§8）：
  * - 大纲配置   GET/POST/PUT/DELETE /admin/curriculum*（含拖拽排序、TopicVocab 勾选、JSON 导入导出）
  * - 词汇字典   GET/POST/PUT/DELETE /admin/vocab*（双释义必填、§3.1 变位表、批量导入导出）
- * - Agent 配置 GET/PUT /admin/agents*（Prompt 热更新 → promptVersion+1 → 缓存失效）
+ * - Agent 配置 GET/PUT/DELETE /admin/agents*（Prompt 热更新 → promptVersion+1 → 缓存失效；
+ *              DELETE 内置默认 Agent 拒删 403，POLA-100）
  * - LLM 供应   GET/POST/PUT /admin/llm-providers*（Key 脱敏返回）
  * - LLM 日志   GET /admin/llm-logs（分页 + agentKey/username/cacheHit 过滤，审计含 cacheHit）
  *              GET /admin/llm-logs/:id（调用详情：输入/输出全量不截断，POLA-68-3）
@@ -747,6 +748,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         llmConfigId: a.llmConfigId,
         // POLA-84-1：Agent 级超时毫秒数；null = 跟随 env 全局默认
         timeoutMs: a.timeoutMs,
+        // POLA-100：内置默认 Agent 标记（默认 Agent 禁止删除，仅允许修改配置）
+        isDefault: a.isDefault,
         // POLA-70：实际生效的 LLM（与 runner 共用 resolveEffectiveLlm，直接回答
         // "这个 agent 实际调用哪个 LLM"；绑定失效回退时 source ≠ AGENT，UI 据此提示）
         effectiveLlm: resolveEffectiveLlm(a.llmConfigId, providers, envFallback).effective,
@@ -805,6 +808,26 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         cacheInvalidated: promptChanged,
         updatedAt: updated.updatedAt,
       };
+    },
+  );
+
+  // 删除 Agent（POLA-100）：内置默认 Agent 服务端拒删（403），非默认 Agent 可删。
+  // 当前系统只有默认 Agent，但端点必须存在——使「默认 Agent 不可删」成为服务端
+  // 强制、可测试的约束，也为后续自定义 Agent 的完整 CRUD 留好接口。
+  app.delete<{ Params: { agentKey: string } }>(
+    '/api/v1/admin/agents/:agentKey',
+    { preHandler: adminAuth },
+    async (req) => {
+      const { agentKey } = req.params;
+      const config = await prisma.agentConfig.findUnique({ where: { agentKey } });
+      if (!config) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'AGENT_CONFIG', agentKey, reason: 'NOT_FOUND' });
+      }
+      if (config.isDefault) {
+        throw new AppError('AGENT_CANNOT_DELETE_DEFAULT', { agentKey });
+      }
+      await prisma.agentConfig.delete({ where: { agentKey } });
+      return { agentKey, deleted: true };
     },
   );
 
