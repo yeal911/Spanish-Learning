@@ -25,6 +25,7 @@ import {
  * 查看 4 大 Agent 配置，编辑 systemPrompt / temperature；
  * Prompt 变更保存后 promptVersion+1 → 内容缓存失效（§7）。
  * POLA-70：按 Agent 绑定调用 LLM（llmConfigId），列表显性化实际生效来源（effectiveLlm）。
+ * POLA-84-1：Agent 级超时（timeoutMs）可配置；空值 = 跟随 env 全局默认。
  */
 
 /** 生效来源 → i18n key（显式映射，避免动态拼接 key）。 */
@@ -69,6 +70,8 @@ export default function AdminAgentSettingsPage() {
   const [temperature, setTemperature] = useState(0);
   // 下拉本地值：'' = 跟随全局默认（llmConfigId=null），否则为供应商 id
   const [llmConfigId, setLlmConfigId] = useState('');
+  // 超时本地值（秒）：'' = 跟随全局默认（提交 timeoutMs=null），否则为 3–300 的整数秒
+  const [timeoutSec, setTimeoutSec] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -85,9 +88,13 @@ export default function AdminAgentSettingsPage() {
     setPrompt(agent.systemPrompt);
     setTemperature(agent.temperature);
     setLlmConfigId(agent.llmConfigId == null ? '' : String(agent.llmConfigId));
+    setTimeoutSec(agent.timeoutMs == null ? '' : String(agent.timeoutMs / 1000));
     setNotice(null);
     setError(null);
   }
+
+  /** 超时输入是否合法：空 = 跟随默认；非空须为 3–300 的整数秒（与后端 3000–300000ms 同口径）。 */
+  const timeoutValid = timeoutSec === '' || (Number.isInteger(Number(timeoutSec)) && Number(timeoutSec) >= 3 && Number(timeoutSec) <= 300);
 
   async function handleSave() {
     if (!selectedKey) return;
@@ -98,6 +105,7 @@ export default function AdminAgentSettingsPage() {
         systemPrompt: prompt,
         temperature,
         llmConfigId: llmConfigId === '' ? null : Number(llmConfigId),
+        timeoutMs: timeoutSec === '' ? null : Number(timeoutSec) * 1000,
       });
       setNotice(
         res.cacheInvalidated
@@ -205,11 +213,24 @@ export default function AdminAgentSettingsPage() {
                 ))}
               </select>
             </label>
+            <label className="space-y-1">
+              <span className="text-xs text-neutral-500">{t('admin.agents.timeoutLabel')}</span>
+              <input
+                className={`${inputClass} w-28`}
+                type="number"
+                min={3}
+                max={300}
+                step={1}
+                placeholder={t('admin.agents.timeoutFollowDefault')}
+                value={timeoutSec}
+                onChange={(e) => setTimeoutSec(e.target.value)}
+              />
+            </label>
             <button
               type="button"
               className={primaryButtonClass}
               onClick={handleSave}
-              disabled={busy || !prompt.trim()}
+              disabled={busy || !prompt.trim() || !timeoutValid}
             >
               {busy ? t('common.loading') : t('admin.common.save')}
             </button>
@@ -219,6 +240,7 @@ export default function AdminAgentSettingsPage() {
           </div>
           <p className="mt-2 text-xs text-neutral-400">{t('admin.agents.hotUpdateNotice')}</p>
           <p className="mt-1 text-xs text-neutral-400">{t('admin.agents.llmBindingNotice')}</p>
+          <p className="mt-1 text-xs text-neutral-400">{t('admin.agents.timeoutHint')}</p>
         </Card>
       )}
     </>

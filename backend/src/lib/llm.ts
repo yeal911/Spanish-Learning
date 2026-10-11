@@ -248,15 +248,19 @@ interface AnthropicMessagesResponse {
  *
  * 仅负责"调通模型、拿到原始文本"；JSON 解析与业务 Schema 校验由 Agent Runner 做。
  * 失败时抛 AppError（LLM_TIMEOUT / LLM_PROVIDER_UNAVAILABLE），调用方负责落日志。
+ *
+ * POLA-84-1：`opts.timeoutMs` 支持 Agent 级超时（Admin 可配置）；
+ * null / 缺省 = 跟随 env LLM_TIMEOUT_MS 全局默认（历史行为不变）。
  */
 export async function callLlmJson(
   provider: LlmProvider,
   systemPrompt: string,
   userPrompt: string,
+  opts?: { timeoutMs?: number | null },
 ): Promise<LlmJsonResult> {
   const startedAt = Date.now();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), env.llmTimeoutMs);
+  const timer = setTimeout(() => controller.abort(), opts?.timeoutMs ?? env.llmTimeoutMs);
 
   let response: Response;
   try {

@@ -149,7 +149,8 @@ async function seedAgents(prisma: PrismaClient): Promise<void> {
     await prisma.agentConfig.upsert({
       where: { agentKey: agent.agentKey },
       update: {},
-      create: { ...agent, promptVersion: 1 },
+      // POLA-84-1：timeoutMs 默认 null = 跟随 env LLM_TIMEOUT_MS 全局默认（不写死业务默认值）
+      create: { ...agent, promptVersion: 1, timeoutMs: null },
     });
   }
 }

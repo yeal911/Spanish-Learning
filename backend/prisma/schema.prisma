@@ -294,6 +294,8 @@ model AgentConfig {
   promptVersion Int                @default(1) // Prompt 热更新时递增，触发 ContentCache 失效
   llmConfigId   Int?
   llmConfig     LlmProviderConfig? @relation(fields: [llmConfigId], references: [id])
+  // 每次调用的超时毫秒数；null = 跟随 env LLM_TIMEOUT_MS 全局默认
+  timeoutMs     Int?
   updatedAt     DateTime           @updatedAt
 }
 

@@ -185,3 +185,52 @@ test('ENV 回退：无 DB 供应商但 env 有 Key，providerName 记 ENV', asyn
   assert.equal(logs[0].providerName, 'ENV');
   assert.equal(logs[0].modelName, 'gpt-4o-mini'); // env.llmModel 默认值（未设 LLM_MODEL）
 });
+
+test('POLA-84-1：AgentConfig.timeoutMs 透传 callLlmJson；null 跟随 env 全局默认', async () => {
+  await reset();
+  await seedProvider();
+  // fetch 永不 resolve，仅在中止信号上拒绝 AbortError（与 llm.test.ts 超时用例同口径）
+  globalThis.fetch = (async (_url: string, init?: RequestInit) =>
+    new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => {
+        const err = new Error('The operation was aborted');
+        err.name = 'AbortError';
+        reject(err);
+      });
+    })) as typeof fetch;
+
+  // 1) Agent 级 100ms：远小于 env 默认 30s——若未透传，耗时 ~30s 会使下方耗时断言失败
+  await prisma.agentConfig.upsert({
+    where: { agentKey: 'TUTOR' },
+    update: { timeoutMs: 100 },
+    create: {
+      agentKey: 'TUTOR',
+      agentName: 'Tutor',
+      systemPrompt: 'You are TUTOR, the teaching agent. Respond ONLY with JSON.',
+      temperature: 0.7,
+      promptVersion: 1,
+      timeoutMs: 100,
+    },
+  });
+  let startedAt = Date.now();
+  await assert.rejects(runAgent(agentOptions()), /LLM_TIMEOUT/);
+  assert.ok(Date.now() - startedAt < 5000); // 用的是 Agent 级 100ms，而非 env 默认 30s
+
+  // 2) timeoutMs=null：跟随 env.llmTimeoutMs（临时降为 3s 与 Agent 级取值区分）
+  await prisma.agentConfig.update({ where: { agentKey: 'TUTOR' }, data: { timeoutMs: null } });
+  const originalEnvTimeoutMs = env.llmTimeoutMs;
+  env.llmTimeoutMs = 3000;
+  try {
+    startedAt = Date.now();
+    await assert.rejects(runAgent(agentOptions()), /LLM_TIMEOUT/);
+    assert.ok(Date.now() - startedAt >= 2500); // 等满 env 3s，而非沿用 Agent 级 100ms 立即中止
+  } finally {
+    env.llmTimeoutMs = originalEnvTimeoutMs;
+    await prisma.agentConfig.update({ where: { agentKey: 'TUTOR' }, data: { timeoutMs: null } });
+  }
+
+  const logs = await prisma.llmCallLog.findMany();
+  assert.equal(logs.length, 2);
+  assert.ok(logs.every((l: { status: string; errorMessage: string | null }) => l.status === 'ERROR'));
+  assert.ok(logs.every((l: { errorMessage: string | null }) => l.errorMessage?.includes('LLM_TIMEOUT')));
+});

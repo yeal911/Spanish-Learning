@@ -333,7 +333,10 @@
       "bindingFallbackNotice": "绑定供应商不可用，已回退",
       "llmLabel": "调用 LLM",
       "llmFollowGlobal": "跟随全局默认",
-      "llmBindingNotice": "选择后该 Agent 的调用路由到所选供应商；绑定供应商不可用时按 全局 → 环境变量 → 离线 顺序回退。"
+      "llmBindingNotice": "选择后该 Agent 的调用路由到所选供应商；绑定供应商不可用时按 全局 → 环境变量 → 离线 顺序回退。",
+      "timeoutLabel": "超时（秒）",
+      "timeoutFollowDefault": "跟随全局默认",
+      "timeoutHint": "超时范围 3–300 秒，留空跟随全局默认（LLM_TIMEOUT_MS）；仅影响该 Agent 的真实 LLM 调用。"
     },
     "llm": {
       "providersTitle": "LLM 供应商",

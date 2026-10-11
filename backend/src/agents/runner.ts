@@ -132,7 +132,8 @@ export async function runAgent<T>(options: RunAgentOptions<T>): Promise<T> {
   let completionTokens = 0;
   let latencyMs = 0;
   try {
-    const result = await callLlmJson(provider, systemPrompt, userPrompt);
+    // POLA-84-1：Agent 级超时（Admin 可配置）；null = 跟随 env 全局默认
+    const result = await callLlmJson(provider, systemPrompt, userPrompt, { timeoutMs: config?.timeoutMs ?? null });
     content = result.content;
     promptTokens = result.promptTokens;
     completionTokens = result.completionTokens;

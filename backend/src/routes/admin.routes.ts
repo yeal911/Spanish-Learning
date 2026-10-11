@@ -74,6 +74,8 @@ const agentUpdateSchema = z.object({
   systemPrompt: z.string().min(1).optional(),
   temperature: z.number().min(0).max(2).optional(),
   llmConfigId: z.number().int().positive().nullable().optional(),
+  // POLA-84-1：Agent 级超时毫秒数；null = 恢复跟随 env 全局默认（范围校验见 PUT 处前置检查）
+  timeoutMs: z.number().int().min(3000).max(300000).nullable().optional(),
 });
 
 const llmProviderSchema = z.object({
@@ -726,6 +728,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         temperature: a.temperature,
         promptVersion: a.promptVersion,
         llmConfigId: a.llmConfigId,
+        // POLA-84-1：Agent 级超时毫秒数；null = 跟随 env 全局默认
+        timeoutMs: a.timeoutMs,
         // POLA-70：实际生效的 LLM（与 runner 共用 resolveEffectiveLlm，直接回答
         // "这个 agent 实际调用哪个 LLM"；绑定失效回退时 source ≠ AGENT，UI 据此提示）
         effectiveLlm: resolveEffectiveLlm(a.llmConfigId, providers, envFallback).effective,
@@ -743,6 +747,15 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       if (!config) {
         throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'AGENT_CONFIG', agentKey, reason: 'NOT_FOUND' });
       }
+      // POLA-84-1：timeoutMs 范围前置校验（3s–5min 整数；null = 恢复全局默认，跳过）。
+      // 置于 parseBody 之前，保证错误 details 用 field + allowedRange 口径而非 zod issues
+      const rawTimeoutMs = (req.body as Record<string, unknown> | null)?.timeoutMs;
+      if (rawTimeoutMs !== undefined && rawTimeoutMs !== null &&
+          (typeof rawTimeoutMs !== 'number' || !Number.isInteger(rawTimeoutMs) ||
+           rawTimeoutMs < 3000 || rawTimeoutMs > 300000)) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { field: 'timeoutMs', allowedRange: [3000, 300000] });
+      }
+
       const input = parseBody(agentUpdateSchema, req.body);
 
       // POLA-70：绑定供应商存在性前置校验（否则裸抛 Prisma FK 错误）；null = 解绑，跳过
@@ -765,6 +778,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           ...(input.systemPrompt !== undefined ? { systemPrompt: input.systemPrompt } : {}),
           ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
           ...(input.llmConfigId !== undefined ? { llmConfigId: input.llmConfigId } : {}),
+          ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
           ...(promptChanged ? { promptVersion: { increment: 1 } } : {}),
         },
       });

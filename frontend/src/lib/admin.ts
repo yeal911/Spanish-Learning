@@ -166,6 +166,8 @@ export interface AgentConfig {
   temperature: number;
   promptVersion: number;
   llmConfigId: number | null;
+  /** 每次调用的超时毫秒数；null = 跟随 env 全局默认（POLA-84-1）。 */
+  timeoutMs: number | null;
   effectiveLlm: EffectiveLlm;
   updatedAt: string;
 }
@@ -176,7 +178,13 @@ export function fetchAgents(): Promise<{ agents: AgentConfig[] }> {
 
 export function updateAgent(
   agentKey: string,
-  input: { systemPrompt?: string; temperature?: number; llmConfigId?: number | null },
+  input: {
+    systemPrompt?: string;
+    temperature?: number;
+    llmConfigId?: number | null;
+    /** null = 恢复跟随 env 全局默认（POLA-84-1）。 */
+    timeoutMs?: number | null;
+  },
 ): Promise<{ agentKey: string; promptVersion: number; cacheInvalidated: boolean; updatedAt: string }> {
   return apiFetch<{ agentKey: string; promptVersion: number; cacheInvalidated: boolean; updatedAt: string }>(
     `/admin/agents/${agentKey}`,

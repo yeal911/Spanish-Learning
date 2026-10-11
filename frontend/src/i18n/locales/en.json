@@ -333,7 +333,10 @@
       "bindingFallbackNotice": "Bound provider unavailable — fell back",
       "llmLabel": "LLM",
       "llmFollowGlobal": "Follow global default",
-      "llmBindingNotice": "Once selected, this agent's calls route to the chosen provider; if it is unavailable, fallback order is global → environment → offline."
+      "llmBindingNotice": "Once selected, this agent's calls route to the chosen provider; if it is unavailable, fallback order is global → environment → offline.",
+      "timeoutLabel": "Timeout (s)",
+      "timeoutFollowDefault": "Follow global default",
+      "timeoutHint": "Timeout range 3–300 seconds; leave empty to follow the global default (LLM_TIMEOUT_MS). Applies only to this agent’s real LLM calls."
     },
     "llm": {
       "providersTitle": "LLM providers",

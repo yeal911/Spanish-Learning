@@ -376,6 +376,33 @@ test('agents：effectiveLlm 生效来源 + llmConfigId 绑定校验（POLA-70）
   assert.equal(bad.json().error.code, 'VALIDATION_INVALID_PARAM');
 });
 
+// -------------------- Agent 级超时配置（POLA-84-1） --------------------
+
+test('agents：timeoutMs 接受 / 范围校验 / 清空恢复默认（POLA-84-1）', async () => {
+  const findTutor = (res: { json: () => { agents: { agentKey: string; timeoutMs: number | null }[] } }) =>
+    res.json().agents.find((a) => a.agentKey === 'TUTOR')!;
+
+  // 接受：120000ms（2 分钟），GET 回显
+  const saved = await inject('PUT', '/api/v1/admin/agents/TUTOR', { timeoutMs: 120000 });
+  assert.equal(saved.statusCode, 200);
+  let list = await inject('GET', '/api/v1/admin/agents');
+  assert.equal(findTutor(list).timeoutMs, 120000);
+
+  // 越界 / 非整数 → VALIDATION_INVALID_PARAM，details 携带 field + allowedRange
+  for (const badValue of [2500, 301000, 5000.5]) {
+    const res = await inject('PUT', '/api/v1/admin/agents/TUTOR', { timeoutMs: badValue });
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.json().error.code, 'VALIDATION_INVALID_PARAM');
+    assert.deepEqual(res.json().error.details, { field: 'timeoutMs', allowedRange: [3000, 300000] });
+  }
+
+  // 清空：null → 恢复跟随 env 全局默认
+  const cleared = await inject('PUT', '/api/v1/admin/agents/TUTOR', { timeoutMs: null });
+  assert.equal(cleared.statusCode, 200);
+  list = await inject('GET', '/api/v1/admin/agents');
+  assert.equal(findTutor(list).timeoutMs, null);
+});
+
 // -------------------- LLM 供应商与日志 --------------------
 
 test('llm-providers：供应商 CRUD，API Key 脱敏返回', async () => {
