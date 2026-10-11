@@ -15,10 +15,11 @@ import {
 } from '../lib/student';
 
 /**
- * 每日文章练习页（POLA-79-2 / POLA-84-2 / POLA-93，/article-practice）：
+ * 每日文章练习页（POLA-79-2 / POLA-84-2 / POLA-93 / POLA-99，/article-practice）：
  * 挂载先调预览端点（不触发 LLM）——已有练习直接进入 GENERATED 作答 /
  * GRADED 结果态；无练习停留在今日 Topic 卡片，仅用户点击「生成文章」
- * 才调 POST 生成（POLA-93 去掉 3 秒自动生成）。作答态三题型 Tab 化 +
+ * 才调 POST 生成（POLA-93 去掉 3 秒自动生成）。作答态单题滚动式作答
+ * （POLA-99：一次只显示一题，上一题/下一题导航，选择题选中自动前进）+
  * 部分提交（提交剥离未作答题目）；批改中显示「AI 批改中…」横幅并禁用
  * 输入。作答态与结果态均提供「复制上下文」：把文章、题目、本人作答与
  * 批改组装成文本，方便粘贴给外部 AI 求助。文章与题目区域接入划词助手
@@ -94,11 +95,13 @@ function ChoiceQuestion({
 }
 
 /**
- * 作答态（POLA-93 三题型 Tab + 部分提交）：文章卡片常驻 tab 之上；当前
- * tab 只渲染该题型题目，tab 标题旁显示完成度徽标。当前题型最后一题填入
- * 非空作答时自动切换到下一个仍有未答题的 tab（只向前推进；用户手动点
- * tab 后本次作答会话内不再自动切换，避免抢操作）。提交按钮始终可点
- * （仅 submitting 禁用），未作答题目由页面层剥离出 payload。
+ * 作答态（POLA-99 单题滚动式 + POLA-93 部分提交）：题目按 QUESTION_SECTIONS
+ * 顺序扁平化，一次只渲染当前一题。题目卡头部显示题型徽标、当前位置与已答
+ * 进度；卡下方常驻「上一题 / 提交答案 / 下一题」三按钮（首题/末题对应导航
+ * 置灰，submitting 期间全部禁用）。选择题选中后延迟约 400ms 自动前进到下
+ * 一题（让用户看到选中高亮；手动翻题或卸载时清掉定时器），最后一题与前
+ * 回改选同样适用；填空/造句不自动前进。提交按钮始终可点（仅 submitting
+ * 禁用），未作答题目由页面层剥离出 payload。
  */
 function AnswerForm({
   practice,
@@ -115,39 +118,60 @@ function AnswerForm({
 }) {
   const { t } = useTranslation();
 
-  const tabs = useMemo(
-    () => QUESTION_SECTIONS.filter(({ type }) => practice.questions.some((q) => q.type === type)),
+  // 题目扁平化：按 QUESTION_SECTIONS 顺序（选择题 → 填空题 → 造句题），
+  // 同题型内保持原数组顺序
+  const flatQuestions = useMemo(
+    () =>
+      QUESTION_SECTIONS.flatMap(({ type }) => practice.questions.filter((q) => q.type === type)),
     [practice.questions],
   );
-  const [activeType, setActiveType] = useState<ArticlePracticeQuestionType>(
-    tabs[0]?.type ?? 'MULTIPLE_CHOICE',
+  const [currentIndex, setCurrentIndex] = useState(0);
+  // 选择题自动前进定时器（手动翻题 / 卸载时清理，避免抢操作）
+  const advanceTimerRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (advanceTimerRef.current !== null) window.clearTimeout(advanceTimerRef.current);
+    },
+    [],
   );
-  // 用户手动点 tab 后置 false：本次作答会话内不再自动切换
-  const autoAdvanceRef = useRef(true);
 
-  const questionsOfType = (type: ArticlePracticeQuestionType) =>
-    practice.questions.filter((q) => q.type === type);
-  const isAnswered = (drafts: Record<number, string>, questionId: number) =>
-    (drafts[questionId] ?? '').trim() !== '';
+  const total = flatQuestions.length;
+  const current = flatQuestions[currentIndex];
+  const answeredCount = flatQuestions.filter(
+    (q) => (answers[q.questionId] ?? '').trim() !== '',
+  ).length;
 
-  function handleAnswer(questionId: number, answer: string) {
-    onAnswer(questionId, answer);
-    if (!autoAdvanceRef.current) return;
-    // 完成自动切换：当前题型全部非空作答时，向前推进到下一个仍有未答题的 tab
-    const next = { ...answers, [questionId]: answer };
-    if (!questionsOfType(activeType).every((q) => isAnswered(next, q.questionId))) return;
-    const activeIndex = tabs.findIndex((tab) => tab.type === activeType);
-    const nextTab = tabs
-      .slice(activeIndex + 1)
-      .find((tab) => questionsOfType(tab.type).some((q) => !isAnswered(next, q.questionId)));
-    if (nextTab) setActiveType(nextTab.type);
+  function clearAdvanceTimer() {
+    if (advanceTimerRef.current !== null) {
+      window.clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
   }
 
-  const activeQuestions = questionsOfType(activeType);
+  function goToIndex(index: number) {
+    clearAdvanceTimer();
+    setCurrentIndex(index);
+  }
+
+  function handleChoiceAnswer(questionId: number, answer: string) {
+    onAnswer(questionId, answer);
+    // 选中高亮停留约 400ms 后自动前进；最后一题不前进
+    if (currentIndex >= total - 1) return;
+    clearAdvanceTimer();
+    advanceTimerRef.current = window.setTimeout(() => {
+      advanceTimerRef.current = null;
+      setCurrentIndex((prev) => Math.min(prev + 1, total - 1));
+    }, 400);
+  }
+
+  const sectionKey =
+    QUESTION_SECTIONS.find(({ type }) => type === current?.type)?.key ??
+    'student.articlePractice.sectionChoice';
 
   return (
     <div className="space-y-5">
-      {/* 文章卡片（常驻 tab 之上） */}
+      {/* 文章卡片（常驻题目区之上） */}
       <div className="rounded-2xl bg-white p-4 shadow-soft md:p-6">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
@@ -177,88 +201,72 @@ function AnswerForm({
         </div>
       )}
 
-      {/* 三题型 Tab（标题旁完成度徽标） */}
-      <div className="flex flex-wrap gap-2" role="tablist">
-        {tabs.map(({ type, key }) => {
-          const questions = questionsOfType(type);
-          const answered = questions.filter((q) => isAnswered(answers, q.questionId)).length;
-          const active = type === activeType;
-          return (
-            <button
-              key={type}
-              type="button"
-              role="tab"
-              aria-selected={active}
+      {/* 单题渲染（POLA-99）：题目卡头部 = 题型徽标 + 当前位置 + 已答进度 */}
+      {current && (
+        <section className="rounded-xl border border-neutral-200 bg-white p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
+              {t(sectionKey)}
+            </span>
+            <span className="text-xs font-medium text-neutral-500">
+              {t('student.articlePractice.questionProgress', { index: currentIndex + 1, total })}
+            </span>
+            <span className="text-xs text-neutral-400">
+              {t('student.articlePractice.answeredCount', { answered: answeredCount, total })}
+            </span>
+          </div>
+          <p className="mt-2.5 font-medium leading-relaxed text-neutral-800">
+            <span className="mr-1.5 text-neutral-400">{current.questionId}.</span>
+            {current.prompt}
+          </p>
+          {current.type === 'MULTIPLE_CHOICE' ? (
+            <ChoiceQuestion
+              question={current}
+              value={answers[current.questionId] ?? ''}
               disabled={submitting}
-              onClick={() => {
-                autoAdvanceRef.current = false;
-                setActiveType(type);
-              }}
-              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all duration-150 ease-out-fast disabled:cursor-not-allowed disabled:opacity-60 ${
-                active
-                  ? 'bg-brand-600 text-white shadow-soft'
-                  : 'border border-neutral-200 bg-white text-neutral-600 hover:border-brand-400 hover:text-brand-700'
-              }`}
-            >
-              {t(key)}
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-xs font-semibold ${
-                  active ? 'bg-white/20 text-white' : 'bg-neutral-100 text-neutral-500'
-                }`}
-              >
-                {t('student.articlePractice.tabProgress', { answered, total: questions.length })}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* 当前 tab 只渲染该题型的题目 */}
-      {activeQuestions.length > 0 && (
-        <section className="space-y-2.5">
-          <ul className="space-y-3">
-            {activeQuestions.map((q) => {
-              const value = answers[q.questionId] ?? '';
-              return (
-                <li key={q.questionId} className="rounded-xl border border-neutral-200 bg-white p-4">
-                  <p className="font-medium leading-relaxed text-neutral-800">
-                    <span className="mr-1.5 text-neutral-400">{q.questionId}.</span>
-                    {q.prompt}
-                  </p>
-                  {q.type === 'MULTIPLE_CHOICE' ? (
-                    <ChoiceQuestion
-                      question={q}
-                      value={value}
-                      disabled={submitting}
-                      onChange={(answer) => handleAnswer(q.questionId, answer)}
-                    />
-                  ) : q.type === 'FILL_IN_BLANK' ? (
-                    <input
-                      className={`${inputClass} mt-2.5`}
-                      value={value}
-                      disabled={submitting}
-                      onChange={(e) => handleAnswer(q.questionId, e.target.value)}
-                    />
-                  ) : (
-                    <textarea
-                      className={`${inputClass} mt-2.5 min-h-24`}
-                      value={value}
-                      disabled={submitting}
-                      onChange={(e) => handleAnswer(q.questionId, e.target.value)}
-                    />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+              onChange={(answer) => handleChoiceAnswer(current.questionId, answer)}
+            />
+          ) : current.type === 'FILL_IN_BLANK' ? (
+            <input
+              className={`${inputClass} mt-2.5`}
+              value={answers[current.questionId] ?? ''}
+              disabled={submitting}
+              onChange={(e) => onAnswer(current.questionId, e.target.value)}
+            />
+          ) : (
+            <textarea
+              className={`${inputClass} mt-2.5 min-h-24`}
+              value={answers[current.questionId] ?? ''}
+              disabled={submitting}
+              onChange={(e) => onAnswer(current.questionId, e.target.value)}
+            />
+          )}
         </section>
       )}
 
-      {/* 提交批改：始终可点（部分提交，仅 submitting 禁用） */}
-      <div>
+      {/* 底部三按钮（POLA-99）：上一题（左）｜提交答案（中）｜下一题（右）。
+          首题/末题对应导航置灰；submitting 期间全部禁用；提交始终可点
+          （部分提交，未作答题目由页面层剥离） */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          disabled={currentIndex === 0 || submitting}
+          onClick={() => goToIndex(currentIndex - 1)}
+          className={secondaryButtonClass}
+        >
+          {t('student.articlePractice.prevQuestion')}
+        </button>
         <button type="button" onClick={onSubmit} disabled={submitting} className={primaryButtonClass}>
           {submitting && <Spinner />}
           {submitting ? t('student.articlePractice.submitting') : t('student.articlePractice.submit')}
+        </button>
+        <button
+          type="button"
+          disabled={currentIndex >= total - 1 || submitting}
+          onClick={() => goToIndex(currentIndex + 1)}
+          className={secondaryButtonClass}
+        >
+          {t('student.articlePractice.nextQuestion')}
         </button>
       </div>
     </div>
