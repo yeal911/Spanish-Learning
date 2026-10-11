@@ -5,6 +5,10 @@
  * → 学生作答（部分提交，POLA-93）→ GRADER 只批改已作答题目（客观题正误
  * 由服务端按 answerKey 确定性复核，防 LLM 误判）→ 文章/题目/作答/批改
  * 全量沉淀 ArticlePractice。
+ * 批改后（POLA-103-5）：用户点击「总结」→ REFLECTOR 结合作答与批改结构化
+ * 总结知识点与生词（summary 全量沉淀，可重复覆盖）→ 「入库」把知识点写
+ * UserKnowledgePoint（(userId, practiceId, title) 幂等）、生词复用 vocab-book
+ * 的 addVocabToBook 入本（不加新表）。
  *
  * 口径：
  * - 每日一篇：practiceDate = localDayStartUtc(now, User.timezone)（与
@@ -14,7 +18,12 @@
  *   grading.results 只覆盖已作答题目；
  * - score = round(正确数 / 已作答数 × 100)，下限 1（未作答题目不进分母，
  *   确定性计算，可解释）；
- * - 不改 SRS 与 UserTopicProgress（文章练习是独立练习形态，不并入四阶段闭环）。
+ * - 不改 SRS 与 UserTopicProgress（文章练习是独立练习形态，不并入四阶段闭环）；
+ * - 重新生成（POLA-103-3）：仅 GENERATED 态，沿用该行 Topic 与 level 快照在
+ *   (userId, practiceDate) 唯一行上原地更新（含 vocabulary），防破坏已提交历史。
+ * - 两阶段提交（POLA-103-4）：submit 先落库（answers + status=SUBMITTED +
+ *   submittedAt + durationSec + User.lastStudyAt）再调 GRADER——LLM 失败时
+ *   作答不丢失，行停留 SUBMITTED，由 grade 端点读已落库作答重试批改。
  */
 import { Prisma } from '@prisma/client';
 import type { User } from '@prisma/client';
@@ -23,15 +32,19 @@ import { AppError } from '../lib/errors';
 import { isAnswerCorrect } from '../agents/examiner';
 import { runAuthor } from '../agents/author';
 import { runGrader } from '../agents/grader';
+import { runReflector } from '../agents/reflector';
 import type {
   ArticleAnswer,
   ArticleGradingResult,
   ArticleQuestion,
   ArticleQuestionView,
+  ArticleVocabularyItem,
   GraderOutput,
+  ReflectorOutput,
 } from '../agents/types';
 import { localDayStartUtc, utcNow } from '../utils/datetime';
 import { resolveLocalized } from '../utils/localized';
+import { addVocabToBook, normalizeVocabWord } from './vocab-book';
 
 /** 题目客户端视角（GENERATED 态剥离 answerKey）。 */
 function toQuestionView(q: ArticleQuestion): ArticleQuestionView {
@@ -68,18 +81,27 @@ export interface ArticlePracticeView {
   score: number | null;
   /** GENERATED 态剥离 answerKey；GRADED 态完整返回 */
   questions: ArticleQuestionView[] | ArticleQuestion[];
+  /** AUTHOR 同次调用生成的文章生词（POLA-103-3）；列为空 → null */
+  vocabulary: ArticleVocabularyItem[] | null;
   /** 只含提交的作答（空串已在服务端剥离） */
   answers: ArticleAnswer[] | null;
   /** grading.results 允许是题目全集的子集（部分提交，POLA-93） */
   grading: ArticlePracticeGrading | null;
+  /** REFLECTOR 总结输出原样（GRADED 且已总结时返回，POLA-103-5） */
+  summary: ReflectorOutput | null;
+  /** 最近一次总结生成时间（UTC；未总结为 null） */
+  summarizedAt: Date | null;
 }
 
 type ArticlePracticeRow = Prisma.ArticlePracticeGetPayload<{ include: { topic: true } }>;
 
-/** 落库行 → 响应视图（GENERATED 剥离 answerKey / answers / grading）。 */
+/** 落库行 → 响应视图（GENERATED 剥离 answerKey / answers / grading）。
+ * SUBMITTED 态（POLA-103-4）：answers 已落库须回显（本人作答），但题目
+ * 未进入结果态——answerKey 仍剥离，grading / score 仍为 null。 */
 function toView(row: ArticlePracticeRow): ArticlePracticeView {
   const questions = parseQuestions(row.questions);
   const graded = row.status === 'GRADED';
+  const answered = (graded || row.status === 'SUBMITTED') && row.answers;
   return {
     id: row.id,
     topicId: row.topicId,
@@ -93,8 +115,11 @@ function toView(row: ArticlePracticeRow): ArticlePracticeView {
     submittedAt: row.submittedAt,
     score: row.score,
     questions: graded ? questions : questions.map(toQuestionView),
-    answers: graded && row.answers ? (JSON.parse(row.answers) as ArticleAnswer[]) : null,
+    vocabulary: row.vocabulary ? (JSON.parse(row.vocabulary) as ArticleVocabularyItem[]) : null,
+    answers: answered ? (JSON.parse(row.answers as string) as ArticleAnswer[]) : null,
     grading: graded && row.grading ? (JSON.parse(row.grading) as ArticlePracticeGrading) : null,
+    summary: graded && row.summary ? (JSON.parse(row.summary) as ReflectorOutput) : null,
+    summarizedAt: graded ? row.summarizedAt : null,
   };
 }
 
@@ -123,7 +148,7 @@ async function pickTopic(user: User) {
 }
 
 export interface ArticlePracticeTodayPreview {
-  status: 'NONE' | 'GENERATED' | 'GRADED';
+  status: 'NONE' | 'GENERATED' | 'SUBMITTED' | 'GRADED';
   practice: ArticlePracticeView | null;
   /** NONE 态供前端先渲染 Topic 卡片；topicDescription 按 User.locale 解析（POLA-94） */
   topic: { topicId: number; topicTitle: string; topicDescription: string | null } | null;
@@ -199,6 +224,7 @@ export async function getOrCreateTodayPractice(user: User): Promise<ArticlePract
         title: authored.title,
         article: authored.article,
         questions: JSON.stringify(authored.questions),
+        vocabulary: JSON.stringify(authored.vocabulary),
         status: 'GENERATED',
         practiceDate,
       },
@@ -216,6 +242,65 @@ export async function getOrCreateTodayPractice(user: User): Promise<ArticlePract
     }
     throw err;
   }
+}
+
+/**
+ * 重新生成文章（POST /student/article-practice/:id/regenerate，POLA-103-3）：
+ * 仅 GENERATED 态允许——已提交的作答/批改历史不可破坏（SUBMITTED / GRADED
+ * → ARTICLE_PRACTICE_ALREADY_SUBMITTED）。Topic 沿用该行 topicId、级别沿用
+ * 该行 level 快照（不随 User.currentLevel 漂移），重新调 AUTHOR 后在
+ * (userId, practiceDate) 唯一行上原地更新 title / article / questions /
+ * vocabulary，并清空作答/批改/耗时/总结字段，status 保持 GENERATED。
+ */
+export async function regenerateArticlePractice(user: User, practiceId: number): Promise<ArticlePracticeView> {
+  const record = await prisma.articlePractice.findFirst({
+    where: { id: practiceId, userId: user.id },
+    include: { topic: true },
+  });
+  if (!record) {
+    throw new AppError('ARTICLE_PRACTICE_NOT_FOUND', { practiceId });
+  }
+  if (record.status !== 'GENERATED') {
+    throw new AppError('ARTICLE_PRACTICE_ALREADY_SUBMITTED', {
+      practiceId,
+      status: record.status,
+      reason: 'STATUS_NOT_GENERATED',
+    });
+  }
+
+  const topic = await prisma.topic.findUniqueOrThrow({ where: { id: record.topicId } });
+  const topicVocabs = await prisma.topicVocab.findMany({
+    where: { topicId: topic.id, vocabEntry: { isActive: true } },
+    include: { vocabEntry: true },
+    orderBy: { vocabEntryId: 'asc' },
+  });
+
+  // 级别沿用该行 level 快照（覆盖 User.currentLevel），其余上下文同生成主路径
+  const authored = await runAuthor(
+    { ...user, currentLevel: record.level },
+    topic,
+    topicVocabs.map((tv) => tv.vocabEntry),
+  );
+
+  const updated = await prisma.articlePractice.update({
+    where: { id: record.id },
+    data: {
+      title: authored.title,
+      article: authored.article,
+      questions: JSON.stringify(authored.questions),
+      vocabulary: JSON.stringify(authored.vocabulary),
+      answers: null,
+      grading: null,
+      score: null,
+      submittedAt: null,
+      durationSec: null,
+      summary: null,
+      summarizedAt: null,
+      status: 'GENERATED',
+    },
+    include: { topic: true },
+  });
+  return toView(updated);
 }
 
 /**
@@ -284,15 +369,57 @@ function applyDeterministicRecheck(
 }
 
 /**
+ * 第二阶段（再批改，POLA-103-4）：读行内已落库的 answers → GRADER → 客观题
+ * 确定性复核 → 写 grading / score / status='GRADED' → 沉淀 LearningEvent
+ * （事件语义与 score 绑定，批改成功才算闭环——失败不写）。submit 第二阶段
+ * 与 grade 重试共用本函数；LLM 错误原样上抛，行停留 SUBMITTED。
+ */
+async function gradeAndPersist(user: User, row: ArticlePracticeRow): Promise<ArticlePracticeView> {
+  const questions = parseQuestions(row.questions);
+  const answers = JSON.parse(row.answers as string) as ArticleAnswer[];
+
+  const graded = await runGrader(user, row.title, row.article, questions, answers);
+  const { results, score } = applyDeterministicRecheck(questions, answers, graded);
+  const grading: ArticlePracticeGrading = {
+    results,
+    overallComment: graded.overallComment,
+    score,
+  };
+
+  const updated = await prisma.articlePractice.update({
+    where: { id: row.id },
+    data: {
+      grading: JSON.stringify(grading),
+      score,
+      status: 'GRADED',
+    },
+    include: { topic: true },
+  });
+
+  await prisma.learningEvent.create({
+    data: {
+      userId: user.id,
+      type: 'ARTICLE_PRACTICE_SUBMITTED',
+      payload: JSON.stringify({ practiceId: row.id, topicId: row.topicId, score }),
+    },
+  });
+
+  return toView(updated);
+}
+
+/**
  * 提交作答并批改（POST /student/article-practice/:id/submit，部分提交 POLA-93）：
- * 剥离空串作答 → GRADER 只批改已作答题目 → 客观题确定性复核 → 写 answers /
- * grading / score / status='GRADED' / submittedAt；沉淀 LearningEvent 与
- * User.lastStudyAt。不改 SRS 与 UserTopicProgress（独立练习形态）。
+ * 两阶段（POLA-103-4）——第一阶段先落库（剥离空串后的 answers +
+ * status='SUBMITTED' + submittedAt + durationSec，并更新 User.lastStudyAt），
+ * 保证 LLM 批改失败时作答不丢失；第二阶段 gradeAndPersist 批改，失败原样
+ * 上抛、行停留 SUBMITTED（由 grade 端点重试）。不改 SRS 与 UserTopicProgress
+ * （独立练习形态）。
  */
 export async function submitArticlePractice(
   user: User,
   practiceId: number,
   answers: ArticleAnswer[],
+  durationSec: number | null = null,
 ): Promise<ArticlePracticeView> {
   const record = await prisma.articlePractice.findFirst({
     where: { id: practiceId, userId: user.id },
@@ -308,37 +435,42 @@ export async function submitArticlePractice(
   const questions = parseQuestions(record.questions);
   const validAnswers = assertAnswerValidity(questions, answers);
 
-  const graded = await runGrader(user, record.title, record.article, questions, validAnswers);
-  const { results, score } = applyDeterministicRecheck(questions, validAnswers, graded);
-  const grading: ArticlePracticeGrading = {
-    results,
-    overallComment: graded.overallComment,
-    score,
-  };
-
+  // 第一阶段（先落库）：作答持久化 + SUBMITTED，LLM 失败也不丢作答
   const now = utcNow();
-  const updated = await prisma.articlePractice.update({
+  const submitted = await prisma.articlePractice.update({
     where: { id: record.id },
     data: {
       answers: JSON.stringify(validAnswers),
-      grading: JSON.stringify(grading),
-      score,
-      status: 'GRADED',
+      status: 'SUBMITTED',
       submittedAt: now,
+      durationSec,
     },
     include: { topic: true },
   });
-
-  await prisma.learningEvent.create({
-    data: {
-      userId: user.id,
-      type: 'ARTICLE_PRACTICE_SUBMITTED',
-      payload: JSON.stringify({ practiceId: record.id, topicId: record.topicId, score }),
-    },
-  });
   await prisma.user.update({ where: { id: user.id }, data: { lastStudyAt: now } });
 
-  return toView(updated);
+  // 第二阶段（再批改）：失败原样上抛，行停留 SUBMITTED（answers 已持久化）
+  return gradeAndPersist(user, submitted);
+}
+
+/**
+ * 批改重试（POST /student/article-practice/:id/grade，POLA-103-4）：
+ * submit 第二阶段失败（LLM_TIMEOUT / LLM_PROVIDER_UNAVAILABLE /
+ * CONTENT_GENERATION_FAILED）后，读已落库的 answers 重新批改——流程与
+ * submit 第二阶段完全一致。仅 SUBMITTED 态可重试。
+ */
+export async function gradeArticlePractice(user: User, practiceId: number): Promise<ArticlePracticeView> {
+  const record = await prisma.articlePractice.findFirst({
+    where: { id: practiceId, userId: user.id },
+    include: { topic: true },
+  });
+  if (!record) {
+    throw new AppError('ARTICLE_PRACTICE_NOT_FOUND', { practiceId });
+  }
+  if (record.status !== 'SUBMITTED' || !record.answers) {
+    throw new AppError('ARTICLE_PRACTICE_NOT_SUBMITTED', { practiceId, status: record.status });
+  }
+  return gradeAndPersist(user, record);
 }
 
 export interface ArticlePracticeListItem {
@@ -398,4 +530,128 @@ export async function getArticlePractice(user: User, practiceId: number): Promis
     throw new AppError('ARTICLE_PRACTICE_NOT_FOUND', { practiceId });
   }
   return toView(record);
+}
+
+// -------------------- 知识点总结与入库（POLA-103-5） --------------------
+
+/** 取属当前学生的练习行（否则统一 404，不泄露他人数据）。 */
+async function findOwnedPractice(user: User, practiceId: number) {
+  const record = await prisma.articlePractice.findFirst({
+    where: { id: practiceId, userId: user.id },
+    include: { topic: true },
+  });
+  if (!record) {
+    throw new AppError('ARTICLE_PRACTICE_NOT_FOUND', { practiceId });
+  }
+  return record;
+}
+
+/**
+ * 知识点总结（POST /student/article-practice/:id/summary，POLA-103-5）：
+ * 结合作答与批改调用 REFLECTOR 结构化总结知识点与生词，全量沉淀
+ * summary / summarizedAt（刷新不丢）。允许重复调用覆盖——用户明确点击
+ * 即意图明确，无自动重试路径。
+ */
+export async function summarizeArticlePractice(user: User, practiceId: number): Promise<ArticlePracticeView> {
+  const record = await findOwnedPractice(user, practiceId);
+  if (record.status !== 'GRADED') {
+    throw new AppError('ARTICLE_PRACTICE_SUMMARY_NOT_READY', {
+      practiceId,
+      status: record.status,
+      reason: 'STATUS_NOT_GRADED',
+    });
+  }
+
+  const questions = parseQuestions(record.questions);
+  const answers = record.answers ? (JSON.parse(record.answers) as ArticleAnswer[]) : [];
+  const grading = record.grading ? (JSON.parse(record.grading) as ArticlePracticeGrading) : null;
+  // GRADED 行 grading 必非空（提交批改时写入）；防御性兜底保证 REFLECTOR 输入完整
+  const graded: GraderOutput = grading
+    ? { results: grading.results, overallComment: grading.overallComment }
+    : { results: [], overallComment: '' };
+
+  const summary = await runReflector(user, record.title, record.article, questions, answers, graded);
+  const updated = await prisma.articlePractice.update({
+    where: { id: record.id },
+    data: {
+      summary: JSON.stringify(summary),
+      summarizedAt: utcNow(),
+    },
+    include: { topic: true },
+  });
+  return toView(updated);
+}
+
+export interface ArticleKnowledgeSaveResult {
+  savedKnowledgePointCount: number;
+  savedVocabCount: number;
+}
+
+/**
+ * 总结入库（POST /student/article-practice/:id/knowledge/save，POLA-103-5）：
+ * - 知识点：summary.knowledgePoints 逐条写 UserKnowledgePoint（practiceId /
+ *   topicId 关联来源练习），按 (userId, practiceId, title) 幂等——已存在跳过；
+ * - 生词：vocabWords（前端红 X 移除后保留的 word 原文）逐词复用 vocab-book
+ *   的 addVocabToBook（词典命中 / LEXICOGRAPHER 补录 / UserVocabulary upsert），
+ *   不在 summary.vocabulary 白名单内的词忽略（防篡改注入任意词）。
+ */
+export async function saveArticlePracticeKnowledge(
+  user: User,
+  practiceId: number,
+  vocabWords: string[],
+): Promise<ArticleKnowledgeSaveResult> {
+  const record = await findOwnedPractice(user, practiceId);
+  if (record.status !== 'GRADED') {
+    throw new AppError('ARTICLE_PRACTICE_SUMMARY_NOT_READY', {
+      practiceId,
+      status: record.status,
+      reason: 'STATUS_NOT_GRADED',
+    });
+  }
+  if (!record.summary) {
+    throw new AppError('ARTICLE_PRACTICE_SUMMARY_NOT_READY', {
+      practiceId,
+      status: record.status,
+      reason: 'SUMMARY_MISSING',
+    });
+  }
+  const summary = JSON.parse(record.summary) as ReflectorOutput;
+
+  // ---- 知识点：按 (userId, practiceId, title) 查重，已存在则跳过 ----
+  const existing = await prisma.userKnowledgePoint.findMany({
+    where: { userId: user.id, practiceId: record.id },
+    select: { title: true },
+  });
+  const seenTitles = new Set(existing.map((k) => k.title));
+  let savedKnowledgePointCount = 0;
+  for (const kp of summary.knowledgePoints) {
+    if (seenTitles.has(kp.title)) continue;
+    await prisma.userKnowledgePoint.create({
+      data: {
+        userId: user.id,
+        practiceId: record.id,
+        topicId: record.topicId,
+        title: kp.title,
+        explanation: kp.explanation,
+        errorTagKey: null,
+      },
+    });
+    seenTitles.add(kp.title);
+    savedKnowledgePointCount += 1;
+  }
+
+  // ---- 生词：白名单过滤（归一化匹配）后复用 addVocabToBook ----
+  const whitelist = new Set(summary.vocabulary.map((v) => normalizeVocabWord(v.word)).filter(Boolean));
+  const seenWords = new Set<string>();
+  let savedVocabCount = 0;
+  for (const raw of vocabWords) {
+    const normalized = normalizeVocabWord(raw);
+    // 白名单外的词忽略（不报错）；同词重复提交只入本一次
+    if (!normalized || seenWords.has(normalized) || !whitelist.has(normalized)) continue;
+    seenWords.add(normalized);
+    await addVocabToBook(user, { word: raw, topicId: record.topicId });
+    savedVocabCount += 1;
+  }
+
+  return { savedKnowledgePointCount, savedVocabCount };
 }

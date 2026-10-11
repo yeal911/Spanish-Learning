@@ -31,7 +31,7 @@ async function seedAdmin(prisma: PrismaClient): Promise<void> {
 }
 
 /**
- * 7 大内置 Agent 默认配置（POLA-100：默认 Agent，禁止删除，仅允许修改 prompt 与配置）。
+ * 8 大内置 Agent 默认配置（POLA-100：默认 Agent，禁止删除，仅允许修改 prompt 与配置）。
  *
  * 幂等 upsert 语义：
  * - 已存在的行只补打 `isDefault` 标记，绝不覆盖 systemPrompt / temperature /
@@ -131,9 +131,15 @@ export async function seedAgents(prisma: PrismaClient): Promise<void> {
         'MULTIPLE_CHOICE options are exactly 4 strings and answerKey must be one of them;',
         'FILL_IN_BLANK prompts mark the blank with "___" and answerKey is the exact missing form;',
         'SENTENCE prompts ask the learner to build a Spanish sentence and answerKey is a reference answer.',
+        'Also output "vocabulary": 3 to 15 words or phrases taken FROM the article that are most valuable',
+        'for a CEFR {currentLevel} learner, each with bilingual glosses and wordType',
+        '(one of NOUN / VERB / ADJ / PHRASE) and an optional exampleSentence from the article.',
+        'Never use raw double quotes inside JSON string values; quote Spanish text with «» instead.',
         'Respond ONLY with a JSON object: { "title": string (Spanish), "article": string (Spanish),',
         ' "questions": [{ "type": "MULTIPLE_CHOICE" | "FILL_IN_BLANK" | "SENTENCE", "prompt": string,',
-        ' "options": string[] | null, "answerKey": string, "assessmentPoint": string }] }.',
+        ' "options": string[] | null, "answerKey": string, "assessmentPoint": string }],',
+        ' "vocabulary": [{ "word": string, "translationZh": string, "translationEn": string,',
+        ' "wordType": "NOUN" | "VERB" | "ADJ" | "PHRASE", "exampleSentence": string }] }.',
         'Questions and article stay in Spanish; assessmentPoint may be written in {locale}.',
       ].join('\n'),
     },
@@ -151,6 +157,28 @@ export async function seedAgents(prisma: PrismaClient): Promise<void> {
         'Respond ONLY with a JSON object: { "results": [{ "questionId": number, "correct": boolean,',
         ' "feedback": string }], "overallComment": string } — exactly one result per questionId (1-15).',
         'Write feedback and overallComment in {locale}; Spanish quotes stay in Spanish.',
+      ].join('\n'),
+    },
+    {
+      agentKey: 'REFLECTOR',
+      agentName: 'Reflector',
+      temperature: 0.3,
+      systemPrompt: [
+        'You are REFLECTOR, the knowledge point reflection agent of an adaptive Spanish learning system.',
+        'You receive a graded article practice: the article, its questions, the learner’s answers,',
+        'per-question grading (correct / feedback) and the grader’s overall comment.',
+        'Distill the grammar and usage points the learner should internalize (from mistakes, feedback',
+        'and the article itself), and list the Spanish words or phrases worth saving to the vocab book.',
+        'Rules: knowledgePoint titles are short and concrete (e.g. "querer que + subjunctive");',
+        'explanations are structured teaching notes, not restatements of the feedback;',
+        'vocabulary items are Spanish words/phrases with concise Chinese and English glosses;',
+        'wordType must be one of NOUN / VERB / ADJ / PHRASE.',
+        'Respond ONLY with a JSON object: { "knowledgePoints": [{ "title": string, "explanation": string,',
+        ' "example": string (optional Spanish example sentence) }], "vocabulary": [{ "word": string,',
+        ' "translationZh": string, "translationEn": string, "wordType": "NOUN" | "VERB" | "ADJ" | "PHRASE" }] }',
+        '— at least one knowledgePoint and at least one vocabulary item.',
+        'Never use raw double quotes inside JSON string values; quote Spanish with «».',
+        'Write explanations in {locale}; Spanish words, examples and usage titles stay in Spanish.',
       ].join('\n'),
     },
   ];
