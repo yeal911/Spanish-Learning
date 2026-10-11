@@ -120,7 +120,18 @@
       "feedback": "Feedback",
       "alreadyGradedNote": "Today's practice has been graded. The results below are read-only.",
       "viewHistory": "View practice history",
-      "empty": "No practice records yet."
+      "empty": "No practice records yet.",
+      "topicCardTitle": "Today's topic",
+      "topicCardNote": "AI will generate today's article and 15 exercises around this topic and your level.",
+      "countdown": "Auto-generating in {{seconds}}s…",
+      "generateNow": "Generate now",
+      "copyContext": "Copy context",
+      "copyContextDone": "Practice context copied — paste it to an AI assistant for help.",
+      "copyContextFailed": "Copy failed. Please try again.",
+      "copyContextHeader": "The content below is my daily article practice from a Spanish-learning app (article, questions, and my answers). I'd like to ask you questions about it — please help me.",
+      "copyContextTopic": "Topic",
+      "copyContextLevel": "Level",
+      "copyContextTitle": "Title"
     },
     "practiceHistory": {
       "title": "Practice history",

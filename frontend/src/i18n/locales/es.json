@@ -120,7 +120,18 @@
       "feedback": "Corrección",
       "alreadyGradedNote": "La práctica de hoy ya está corregida. Los resultados son de solo lectura.",
       "viewHistory": "Ver historial de prácticas",
-      "empty": "Aún no hay prácticas registradas."
+      "empty": "Aún no hay prácticas registradas.",
+      "topicCardTitle": "Tema de hoy",
+      "topicCardNote": "La IA generará el artículo de hoy y 15 ejercicios según este tema y tu nivel.",
+      "countdown": "La generación comienza en {{seconds}} s…",
+      "generateNow": "Generar ahora",
+      "copyContext": "Copiar contexto",
+      "copyContextDone": "Contexto copiado: pégalo en un asistente de IA para pedir ayuda.",
+      "copyContextFailed": "No se pudo copiar. Inténtalo de nuevo.",
+      "copyContextHeader": "El contenido siguiente es mi práctica de artículo diario de una app de aprendizaje de español (artículo, preguntas y mis respuestas). Quiero hacerte preguntas sobre ello; por favor, ayúdame.",
+      "copyContextTopic": "Tema",
+      "copyContextLevel": "Nivel",
+      "copyContextTitle": "Título"
     },
     "practiceHistory": {
       "title": "Historial de prácticas",

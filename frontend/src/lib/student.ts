@@ -362,6 +362,19 @@ export interface ArticlePractice {
   grading: ArticlePracticeGrading | null;
 }
 
+/** 今日文章练习预览（POLA-84-2）：NONE 态只含 topic + level，绝不触发 LLM 生成。 */
+export interface ArticlePracticeTodayPreview {
+  status: 'NONE' | 'GENERATED' | 'GRADED';
+  practice: ArticlePractice | null;
+  topic: { topicId: number; topicTitle: string } | null;
+  level: string;
+}
+
+/** 今日练习预览（GET，不触发 LLM）：先渲染 Topic 卡片，再由前端倒计时触发生成。 */
+export function fetchTodayArticlePracticePreview(): Promise<ArticlePracticeTodayPreview> {
+  return apiFetch<ArticlePracticeTodayPreview>('/student/article-practice/today');
+}
+
 /** 获取或生成今日文章练习（幂等：同日重复调用不重复生成）。 */
 export function getOrGenerateTodayArticlePractice(): Promise<ArticlePractice> {
   return apiFetch<ArticlePractice>('/student/article-practice', { method: 'POST' });

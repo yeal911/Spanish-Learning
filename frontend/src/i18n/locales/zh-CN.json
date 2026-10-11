@@ -120,7 +120,18 @@
       "feedback": "批改反馈",
       "alreadyGradedNote": "今日练习已完成批改，以下为只读结果。",
       "viewHistory": "查看练习记录",
-      "empty": "暂无练习记录。"
+      "empty": "暂无练习记录。",
+      "topicCardTitle": "今日 Topic",
+      "topicCardNote": "AI 将围绕该 Topic 与你的级别生成今日文章和 15 道练习题。",
+      "countdown": "{{seconds}} 秒后自动开始生成…",
+      "generateNow": "立即生成",
+      "copyContext": "复制上下文",
+      "copyContextDone": "练习上下文已复制，可粘贴给 AI 助手求助。",
+      "copyContextFailed": "复制失败，请重试。",
+      "copyContextHeader": "以下内容来自西语学习应用的每日文章练习（含文章、题目与我的作答），我想就它向你提问，请帮我解答。",
+      "copyContextTopic": "Topic",
+      "copyContextLevel": "级别",
+      "copyContextTitle": "标题"
     },
     "practiceHistory": {
       "title": "练习记录",

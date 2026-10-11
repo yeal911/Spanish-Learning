@@ -115,6 +115,45 @@ async function pickTopic(user: User) {
   return fallback;
 }
 
+export interface ArticlePracticeTodayPreview {
+  status: 'NONE' | 'GENERATED' | 'GRADED';
+  practice: ArticlePracticeView | null;
+  topic: { topicId: number; topicTitle: string } | null;
+  level: string;
+}
+
+/**
+ * 今日练习预览（GET /student/article-practice/today，POLA-84-2）：
+ * 绝不调用 LLM——已有 (userId, practiceDate) 记录 → practice 全量返回
+ * （口径同 GET 详情，GENERATED 态剥离 answerKey）；无记录 → 只返回
+ * pickTopic 选出的 topic + User.currentLevel（快照口径与生成端一致），
+ * 供前端先渲染 Topic 卡片再倒计时触发生成。
+ */
+export async function getTodayPracticePreview(user: User): Promise<ArticlePracticeTodayPreview> {
+  const practiceDate = localDayStartUtc(utcNow(), user.timezone);
+
+  const existing = await prisma.articlePractice.findUnique({
+    where: { userId_practiceDate: { userId: user.id, practiceDate } },
+    include: { topic: true },
+  });
+  if (existing) {
+    return {
+      status: existing.status as ArticlePracticeTodayPreview['status'],
+      practice: toView(existing),
+      topic: null,
+      level: existing.level,
+    };
+  }
+
+  const topic = await pickTopic(user);
+  return {
+    status: 'NONE',
+    practice: null,
+    topic: { topicId: topic.id, topicTitle: topic.title },
+    level: user.currentLevel,
+  };
+}
+
 /**
  * 获取或生成今日练习（POST /student/article-practice，幂等）：
  * 已存在 (userId, practiceDate) 行 → 直接返回，不重复生成、不产生 LLM 调用。
