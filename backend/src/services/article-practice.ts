@@ -2,14 +2,18 @@
  * 每日文章练习（POLA-79 / POLA-80）。
  *
  * 流程：AUTHOR 按 Topic + 级别生成文章与 15 题（5 选择 + 5 填空 + 5 造句）
- * → 学生作答 → GRADER 批改全部 15 题（客观题正误由服务端按 answerKey
- * 确定性复核，防 LLM 误判）→ 文章/题目/作答/批改全量沉淀 ArticlePractice。
+ * → 学生作答（部分提交，POLA-93）→ GRADER 只批改已作答题目（客观题正误
+ * 由服务端按 answerKey 确定性复核，防 LLM 误判）→ 文章/题目/作答/批改
+ * 全量沉淀 ArticlePractice。
  *
  * 口径：
  * - 每日一篇：practiceDate = localDayStartUtc(now, User.timezone)（与
  *   daily-task 日界一致），(userId, practiceDate) 唯一，生成端点幂等；
  * - answerKey 仅服务端持有，GENERATED 态响应一律剥离（防泄题）；
- * - score = round(正确数 / 15 × 100)，下限 1（确定性计算，可解释）；
+ * - 部分提交（POLA-93）：空串作答剥离（与前端口径一致），GRADER 与
+ *   grading.results 只覆盖已作答题目；
+ * - score = round(正确数 / 已作答数 × 100)，下限 1（未作答题目不进分母，
+ *   确定性计算，可解释）；
  * - 不改 SRS 与 UserTopicProgress（文章练习是独立练习形态，不并入四阶段闭环）。
  */
 import { Prisma } from '@prisma/client';
@@ -63,7 +67,9 @@ export interface ArticlePracticeView {
   score: number | null;
   /** GENERATED 态剥离 answerKey；GRADED 态完整返回 */
   questions: ArticleQuestionView[] | ArticleQuestion[];
+  /** 只含提交的作答（空串已在服务端剥离） */
   answers: ArticleAnswer[] | null;
+  /** grading.results 允许是题目全集的子集（部分提交，POLA-93） */
   grading: ArticlePracticeGrading | null;
 }
 
@@ -206,10 +212,16 @@ export async function getOrCreateTodayPractice(user: User): Promise<ArticlePract
   }
 }
 
-/** 作答覆盖校验：须恰覆盖 15 题（每题一答，缺失/多余/未知 → VALIDATION_INVALID_PARAM）。 */
-function assertAnswerCoverage(questions: ArticleQuestion[], answers: ArticleAnswer[]): void {
+/**
+ * 作答合法性校验（部分提交口径，POLA-93）：允许只提交部分题目；
+ * 未知/重复 questionId → VALIDATION_INVALID_PARAM；空串作答在服务端同样
+ * 剥离（防御纵深，与前端剥离口径一致），剥离后为 0 条 → NO_ANSWERS。
+ * 返回剥离后的有效作答，供批改与落库使用。
+ */
+function assertAnswerValidity(questions: ArticleQuestion[], answers: ArticleAnswer[]): ArticleAnswer[] {
   const expectedIds = new Set(questions.map((q) => q.questionId));
   const seen = new Set<number>();
+  const stripped: ArticleAnswer[] = [];
   for (const a of answers) {
     if (!expectedIds.has(a.questionId) || seen.has(a.questionId)) {
       throw new AppError('VALIDATION_INVALID_PARAM', {
@@ -219,18 +231,23 @@ function assertAnswerCoverage(questions: ArticleQuestion[], answers: ArticleAnsw
       });
     }
     seen.add(a.questionId);
+    if (a.answer.trim() !== '') {
+      stripped.push({ questionId: a.questionId, answer: a.answer });
+    }
   }
-  if (seen.size !== expectedIds.size) {
-    const missing = [...expectedIds].filter((id) => !seen.has(id));
-    throw new AppError('VALIDATION_INVALID_PARAM', {
-      field: 'answers',
-      reason: 'MISSING_ANSWERS',
-      missingQuestionIds: missing,
-    });
+  if (stripped.length === 0) {
+    throw new AppError('VALIDATION_INVALID_PARAM', { field: 'answers', reason: 'NO_ANSWERS' });
   }
+  return stripped;
 }
 
-/** 客观题确定性复核：MULTIPLE_CHOICE / FILL_IN_BLANK 以 answerKey 归一化匹配为准。 */
+/**
+ * 客观题确定性复核（部分提交口径，POLA-93）：只对已作答题目生成
+ * grading.results；MULTIPLE_CHOICE / FILL_IN_BLANK 以 answerKey 归一化
+ * 匹配为准。score = max(1, round(正确数 / 已作答数 × 100))——未作答
+ * 题目既不进 results 也不进分母（与前端「正确 {{correct}}/{{total}}」
+ * 小结的展示口径一致）。
+ */
 function applyDeterministicRecheck(
   questions: ArticleQuestion[],
   answers: ArticleAnswer[],
@@ -239,30 +256,32 @@ function applyDeterministicRecheck(
   const answerByQuestion = new Map(answers.map((a) => [a.questionId, a.answer]));
   const correctByQuestion = new Map(graded.results.map((r) => [r.questionId, r]));
 
-  const results = questions.map((q) => {
-    const llm = correctByQuestion.get(q.questionId);
-    const answer = answerByQuestion.get(q.questionId) ?? '';
-    const correct =
-      q.type === 'SENTENCE'
-        ? (llm?.correct ?? false) // 造句题以 GRADER 判定为准
-        : isAnswerCorrect(q.answerKey, answer); // 客观题确定性复核（防 LLM 误判）
-    return {
-      questionId: q.questionId,
-      correct,
-      feedback: llm?.feedback ?? '',
-    };
-  });
+  const results = questions
+    .filter((q) => answerByQuestion.has(q.questionId))
+    .map((q) => {
+      const llm = correctByQuestion.get(q.questionId);
+      const answer = answerByQuestion.get(q.questionId) ?? '';
+      const correct =
+        q.type === 'SENTENCE'
+          ? (llm?.correct ?? false) // 造句题以 GRADER 判定为准
+          : isAnswerCorrect(q.answerKey, answer); // 客观题确定性复核（防 LLM 误判）
+      return {
+        questionId: q.questionId,
+        correct,
+        feedback: llm?.feedback ?? '',
+      };
+    });
 
   const correctCount = results.filter((r) => r.correct).length;
-  const score = Math.max(1, Math.round((correctCount / questions.length) * 100));
+  const score = Math.max(1, Math.round((correctCount / results.length) * 100));
   return { results, score };
 }
 
 /**
- * 提交作答并批改（POST /student/article-practice/:id/submit）：
- * GRADER 批改全部 15 题 → 客观题确定性复核 → 写 answers / grading / score /
- * status='GRADED' / submittedAt；沉淀 LearningEvent 与 User.lastStudyAt。
- * 不改 SRS 与 UserTopicProgress（独立练习形态）。
+ * 提交作答并批改（POST /student/article-practice/:id/submit，部分提交 POLA-93）：
+ * 剥离空串作答 → GRADER 只批改已作答题目 → 客观题确定性复核 → 写 answers /
+ * grading / score / status='GRADED' / submittedAt；沉淀 LearningEvent 与
+ * User.lastStudyAt。不改 SRS 与 UserTopicProgress（独立练习形态）。
  */
 export async function submitArticlePractice(
   user: User,
@@ -281,10 +300,10 @@ export async function submitArticlePractice(
   }
 
   const questions = parseQuestions(record.questions);
-  assertAnswerCoverage(questions, answers);
+  const validAnswers = assertAnswerValidity(questions, answers);
 
-  const graded = await runGrader(user, record.title, record.article, questions, answers);
-  const { results, score } = applyDeterministicRecheck(questions, answers, graded);
+  const graded = await runGrader(user, record.title, record.article, questions, validAnswers);
+  const { results, score } = applyDeterministicRecheck(questions, validAnswers, graded);
   const grading: ArticlePracticeGrading = {
     results,
     overallComment: graded.overallComment,
@@ -295,7 +314,7 @@ export async function submitArticlePractice(
   const updated = await prisma.articlePractice.update({
     where: { id: record.id },
     data: {
-      answers: JSON.stringify(answers),
+      answers: JSON.stringify(validAnswers),
       grading: JSON.stringify(grading),
       score,
       status: 'GRADED',

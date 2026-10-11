@@ -94,16 +94,15 @@ const vocabBookMasteredSchema = z.object({
   isMastered: z.boolean(),
 });
 
-/** POLA-79：文章练习作答提交（须恰覆盖 15 题，覆盖校验在服务层）。 */
+/** POLA-79 / POLA-93：文章练习作答提交（部分提交——空数组放行到服务层，
+ * 剥离空串后为 0 条时以 NO_ANSWERS 拒绝；未知/重复 questionId 也在服务层）。 */
 const articlePracticeSubmitSchema = z.object({
-  answers: z
-    .array(
-      z.object({
-        questionId: z.number().int().positive(),
-        answer: z.string(),
-      }),
-    )
-    .min(1),
+  answers: z.array(
+    z.object({
+      questionId: z.number().int().positive(),
+      answer: z.string(),
+    }),
+  ),
 });
 
 /** POLA-84-4：LLM 日志批量删除 —— ids 非空、每项正整数、单次上限 500。 */
@@ -508,7 +507,7 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
     return getOrCreateTodayPractice(user);
   });
 
-  // 提交作答：GRADER 批改全部 15 题 + 客观题确定性复核 + 全量沉淀
+  // 提交作答（部分提交，POLA-93）：GRADER 只批改已作答题目 + 客观题确定性复核 + 沉淀
   app.post<{ Params: { id: string } }>(
     '/api/v1/student/article-practice/:id/submit',
     { preHandler: studentAuth },
