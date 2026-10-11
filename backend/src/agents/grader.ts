@@ -61,6 +61,7 @@ export async function runGrader(
     'Grade every question listed above: decide correct and write one line of constructive feedback each.',
     'Respond ONLY with a JSON object: { "results": [{ "questionId": number, "correct": boolean,'
       + ' "feedback": string }], "overallComment": string } — exactly one result per questionId.',
+    'Never use raw double quotes inside JSON string values; when quoting Spanish text inside a string, use «» or single quotes instead.',
     `Write feedback and overallComment in ${vars.locale}; Spanish quotes stay in Spanish.`,
   ].join('\n');
 

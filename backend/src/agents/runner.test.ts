@@ -186,6 +186,92 @@ test('ENV 回退：无 DB 供应商但 env 有 Key，providerName 记 ENV', asyn
   assert.equal(logs[0].modelName, 'gpt-4o-mini'); // env.llmModel 默认值（未设 LLM_MODEL）
 });
 
+/** GRADER 批改结果 Schema（POLA-104 容错解析用例复用）。 */
+const gradedResultSchema = z.object({
+  questionId: z.number().int(),
+  correct: z.boolean(),
+  feedback: z.string().min(1),
+});
+
+/** 注入指定 content 的 mock fetch（openai_compatible 成功响应）。 */
+function mockFetchWith(content: string) {
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify(openaiResponse(content)), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+}
+
+test('POLA-104：字符串值内部裸双引号（真实报错样本）→ 保守修复后正确解析原语义', async () => {
+  await reset();
+  await seedProvider();
+  // Issue 描述中的真实报错样本：feedback 内 "sea una buena idea" 为裸双引号，
+  // 修复前 JSON.parse 在 position 162 处失败（SCHEMA_VALIDATION_FAILED）
+  mockFetchWith(
+    '{"questionId":2,"correct":true,"feedback":"回答正确，"sea una buena idea" 与原文一致。"}',
+  );
+
+  const result = await runAgent({
+    agentKey: 'GRADER' as const,
+    userId,
+    vars: {},
+    userPrompt: 'Grade it',
+    schema: gradedResultSchema,
+    offline: () => ({ questionId: 2, correct: true, feedback: 'offline' }),
+  });
+  assert.deepEqual(result, {
+    questionId: 2,
+    correct: true,
+    feedback: '回答正确，"sea una buena idea" 与原文一致。',
+  });
+
+  // 修复成功且 Schema 校验通过 → 正常落 SUCCESS
+  const logs = await prisma.llmCallLog.findMany();
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].status, 'SUCCESS');
+});
+
+test('POLA-104：合法 JSON（含已转义 \\"）不被改动，直接解析成功', async () => {
+  await reset();
+  await seedProvider();
+  mockFetchWith('{"answer":"He said \\"hola\\" to me."}');
+
+  const result = await runAgent(agentOptions());
+  assert.deepEqual(result, { answer: 'He said "hola" to me.' });
+
+  const logs = await prisma.llmCallLog.findMany();
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].status, 'SUCCESS');
+});
+
+test('POLA-104：修复后仍非法的输入照常抛 SCHEMA_VALIDATION_FAILED', async () => {
+  await reset();
+  await seedProvider();
+  // 裸标识符 + 截断：转义引号救不了结构错误
+  mockFetchWith('{"answer": oops "unterminated}');
+
+  await assert.rejects(runAgent(agentOptions()), /CONTENT_GENERATION_FAILED/);
+
+  const logs = await prisma.llmCallLog.findMany();
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].status, 'ERROR');
+  assert.ok(logs[0].errorMessage?.startsWith('SCHEMA_VALIDATION_FAILED'));
+});
+
+test('POLA-104：已有 \\" 转义序列不被二次转义，同串内裸引号仍被修复', async () => {
+  await reset();
+  await seedProvider();
+  // 同一字符串里既有合法 \" 又有裸 "otra"：修复须保留前者、转义后者
+  mockFetchWith('{"answer":"cita \\"hola\\" y "otra" cosa"}');
+
+  const result = await runAgent(agentOptions());
+  assert.deepEqual(result, { answer: 'cita "hola" y "otra" cosa' });
+
+  const logs = await prisma.llmCallLog.findMany();
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].status, 'SUCCESS');
+});
+
 test('POLA-84-1：AgentConfig.timeoutMs 透传 callLlmJson；null 跟随 env 全局默认', async () => {
   await reset();
   await seedProvider();

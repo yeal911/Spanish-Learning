@@ -45,10 +45,61 @@ const FALLBACK_PROMPTS: Record<AgentKey, string> = {
   GRADER: 'You are GRADER, the article practice grading agent. Respond ONLY with JSON.',
 };
 
+/**
+ * 保守修复：把 JSON 字符串值内部未转义的双引号转义为 \"（POLA-104）。
+ *
+ * LLM 偶发在字符串值内部输出裸双引号（如 feedback 内引用西语原文），
+ * 导致 JSON.parse 失败。状态机逐字符扫描（禁止脆弱正则一刀切）：
+ * - 维护 in-string 状态；字符串内已有的 \ 转义序列（含 \"）原样保留；
+ * - 遇到 " 时向前看（跳过空白）：其后紧跟结构字符 , } ] : 之一 →
+ *   判定为字符串边界引号（原样保留）；否则判定为内容引号 → 转义为 \"。
+ */
+function escapeUnescapedQuotesInStrings(text: string): string {
+  let result = '';
+  let inString = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    // 字符串内的转义序列（含 \"）成对原样保留，避免二次转义
+    if (inString && ch === '\\') {
+      result += ch + (text[i + 1] ?? '');
+      i += 1;
+      continue;
+    }
+    if (ch === '"') {
+      if (!inString) {
+        inString = true;
+        result += ch;
+        continue;
+      }
+      // 向前看（跳过空白）区分边界引号 / 内容引号
+      let j = i + 1;
+      while (j < text.length && /\s/.test(text[j])) {
+        j += 1;
+      }
+      const next = text[j];
+      if (next === ',' || next === '}' || next === ']' || next === ':') {
+        inString = false;
+        result += ch;
+      } else {
+        result += '\\"';
+      }
+      continue;
+    }
+    result += ch;
+  }
+  return result;
+}
+
 /** 宽容解析 LLM 输出的 JSON 文本（容忍 ```json 代码围栏与前后空白）。 */
 function parseJsonContent(content: string): unknown {
   const stripped = content.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '');
-  return JSON.parse(stripped);
+  try {
+    return JSON.parse(stripped);
+  } catch {
+    // POLA-104：首次解析失败时做一次保守修复重试（转义字符串内部裸双引号）；
+    // 修复后仍解析失败则照常抛错，走现有 SCHEMA_VALIDATION_FAILED 路径
+    return JSON.parse(escapeUnescapedQuotesInStrings(stripped));
+  }
 }
 
 async function writeLlmLog(entry: {
