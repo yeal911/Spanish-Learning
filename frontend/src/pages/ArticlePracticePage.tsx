@@ -4,10 +4,13 @@ import { Link } from 'react-router-dom';
 import { ApiError } from '../lib/api';
 import { Skeleton } from '../components/ui';
 import ArticlePracticeView from '../components/ArticlePracticeView';
+import ArticleVocabularyPanel from '../components/ArticleVocabularyPanel';
+import StudyTimer from '../components/StudyTimer';
 import WordSelectionAssistant from '../components/WordSelectionAssistant';
 import {
   fetchTodayArticlePracticePreview,
   getOrGenerateTodayArticlePractice,
+  regenerateArticlePractice,
   submitArticlePractice,
   type ArticlePractice,
   type ArticlePracticeQuestion,
@@ -171,22 +174,28 @@ function AnswerForm({
 
   return (
     <div className="space-y-5">
-      {/* 文章卡片（常驻题目区之上） */}
-      <div className="rounded-2xl bg-white p-4 shadow-soft md:p-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
-            {practice.level}
-          </span>
-          <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs text-neutral-500">
-            {practice.topicTitle}
-          </span>
+      {/* 文章卡片 + 生词面板（POLA-103-6）：md 及以上文章在左、生词框在右；
+          移动端生词框折叠显示在文章下方。vocabulary 为空/缺失时整框不渲染。 */}
+      <div className="lg:grid lg:grid-cols-[1fr_320px] lg:items-start lg:gap-4">
+        <div className="rounded-2xl bg-white p-4 shadow-soft md:p-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
+              {practice.level}
+            </span>
+            <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs text-neutral-500">
+              {practice.topicTitle}
+            </span>
+          </div>
+          <h2 className="mt-2 text-xl font-bold text-neutral-800">{practice.title}</h2>
+          <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-neutral-700">
+            {practice.article.split(/\n+/).map((paragraph, i) => (
+              <p key={i}>{paragraph}</p>
+            ))}
+          </div>
         </div>
-        <h2 className="mt-2 text-xl font-bold text-neutral-800">{practice.title}</h2>
-        <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-neutral-700">
-          {practice.article.split(/\n+/).map((paragraph, i) => (
-            <p key={i}>{paragraph}</p>
-          ))}
-        </div>
+        {practice.vocabulary && practice.vocabulary.length > 0 && (
+          <ArticleVocabularyPanel vocabulary={practice.vocabulary} />
+        )}
       </div>
 
       {/* AI 批改中横幅（POLA-93）：置于题目区上方，同时禁用所有输入控件 */}
@@ -341,7 +350,12 @@ export default function ArticlePracticePage() {
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
   const [toast, setToast] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  // 学习计时（POLA-103-6）：作答态起点，提交时用同一起点计算 durationSec
+  const studyStartedAtRef = useRef<number | null>(null);
+  const [studyStartedAt, setStudyStartedAt] = useState(0);
+  const [timerRunning, setTimerRunning] = useState(false);
 
   // 挂载先调预览端点（不触发 LLM）：有记录直接进入作答/结果态，无记录进 Topic 卡片
   useEffect(() => {
@@ -390,23 +404,63 @@ export default function ArticlePracticePage() {
 
   const graded = useMemo(() => practice?.status === 'GRADED', [practice]);
 
+  // 学习计时（POLA-103-6）：进入作答态（GENERATED practice 渲染 AnswerForm）
+  // 时启动；practice 离开 GENERATED（提交完成 / 重新生成中替换）时停止。
+  // 重新生成成功会拿到新的 GENERATED practice → 计时从头起算。
+  useEffect(() => {
+    if (practice && practice.status === 'GENERATED') {
+      studyStartedAtRef.current = Date.now();
+      setStudyStartedAt(studyStartedAtRef.current);
+      setTimerRunning(true);
+    } else {
+      setTimerRunning(false);
+    }
+  }, [practice]);
+
   async function handleSubmit() {
     if (!practice) return;
     setSubmitting(true);
+    setTimerRunning(false);
     setErrorKey(null);
     try {
-      // 部分提交（POLA-93）：剥离未作答题目（trim 后为空的不进 payload）
+      // 部分提交（POLA-93）：剥离未作答题目（trim 后为空的不进 payload）；
+      // durationSec（POLA-103-6/103-4）：作答态起点起算的耗时秒数随 payload 落库
+      const durationSec =
+        studyStartedAtRef.current != null
+          ? Math.max(1, Math.round((Date.now() - studyStartedAtRef.current) / 1000))
+          : undefined;
       const res = await submitArticlePractice(
         practice.id,
         practice.questions
           .filter((q) => (answers[q.questionId] ?? '').trim() !== '')
           .map((q) => ({ questionId: q.questionId, answer: answers[q.questionId] })),
+        durationSec,
       );
       setPractice(res);
     } catch (err) {
       setErrorKey(err instanceof ApiError ? err.code : 'UNKNOWN');
+      // 提交失败仍停留在作答态：计时从原起点继续
+      setTimerRunning(true);
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  // 重新生成（POLA-103-6 / 后端 POLA-103-3）：仅 GENERATED 态显示与可调；
+  // 确认后调 regenerate 端点，成功用新 practice 替换并清空本地作答草稿
+  async function handleRegenerate() {
+    if (!practice || regenerating) return;
+    if (!window.confirm(t('student.articlePractice.regenerateConfirm'))) return;
+    setRegenerating(true);
+    setErrorKey(null);
+    try {
+      const res = await regenerateArticlePractice(practice.id);
+      setPractice(res);
+      setAnswers({});
+    } catch (err) {
+      setErrorKey(err instanceof ApiError ? err.code : 'UNKNOWN');
+    } finally {
+      setRegenerating(false);
     }
   }
 
@@ -500,14 +554,41 @@ export default function ArticlePracticePage() {
           <h1 className="text-lg font-bold text-neutral-800">{t('student.articlePractice.title')}</h1>
           <p className="mt-0.5 text-sm text-neutral-500">{t('student.articlePractice.description')}</p>
         </div>
-        {/* 复制上下文（POLA-84-2 需求点 2b）：作答态与结果态均可用 */}
-        <button type="button" onClick={() => void handleCopyContext()} className={secondaryButtonClass}>
-          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-4 w-4">
-            <path d="M7 3.5A1.5 1.5 0 018.5 2h5A1.5 1.5 0 0115 3.5v9A1.5 1.5 0 0113.5 14h-5A1.5 1.5 0 017 12.5v-9zM8.5 3a.5.5 0 00-.5.5v9a.5.5 0 00.5.5h5a.5.5 0 00.5-.5v-9a.5.5 0 00-.5-.5h-5z" />
-            <path d="M5 5.5A.5.5 0 004.5 5h-.75A1.75 1.75 0 002 6.75v9.5A1.75 1.75 0 003.75 18h6.5A1.75 1.75 0 0012 16.25v-.75a.5.5 0 00-1 0v.75a.75.75 0 01-.75.75h-6.5a.75.75 0 01-.75-.75v-9.5A.75.75 0 013.75 6h.75a.5.5 0 00.5-.5z" />
-          </svg>
-          {t('student.articlePractice.copyContext')}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {/* 学习计时（POLA-103-6）：仅作答态展示，参考用不阻塞操作。
+              studyStartedAt 由 effect 在进入作答态时写入，>0 守卫避免首帧
+              用未初始化起点渲染出错误时长 */}
+          {practice.status === 'GENERATED' && studyStartedAt > 0 && (
+            <StudyTimer
+              startedAt={studyStartedAt}
+              running={timerRunning}
+              labelKey="student.articlePractice.timerLabel"
+            />
+          )}
+          {/* 重新生成（POLA-103-6）：仅 GENERATED 态显示（SUBMITTED / GRADED
+              隐藏，与后端 409 守卫一致） */}
+          {practice.status === 'GENERATED' && (
+            <button
+              type="button"
+              onClick={() => void handleRegenerate()}
+              disabled={regenerating}
+              className={secondaryButtonClass}
+            >
+              {regenerating && <Spinner />}
+              {regenerating
+                ? t('student.articlePractice.regenerating')
+                : t('student.articlePractice.regenerate')}
+            </button>
+          )}
+          {/* 复制上下文（POLA-84-2 需求点 2b）：作答态与结果态均可用 */}
+          <button type="button" onClick={() => void handleCopyContext()} className={secondaryButtonClass}>
+            <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-4 w-4">
+              <path d="M7 3.5A1.5 1.5 0 018.5 2h5A1.5 1.5 0 0115 3.5v9A1.5 1.5 0 0113.5 14h-5A1.5 1.5 0 017 12.5v-9zM8.5 3a.5.5 0 00-.5.5v9a.5.5 0 00.5.5h5a.5.5 0 00.5-.5v-9a.5.5 0 00-.5-.5h-5z" />
+              <path d="M5 5.5A.5.5 0 004.5 5h-.75A1.75 1.75 0 002 6.75v9.5A1.75 1.75 0 003.75 18h6.5A1.75 1.75 0 0012 16.25v-.75a.5.5 0 00-1 0v.75a.75.75 0 01-.75.75h-6.5a.75.75 0 01-.75-.75v-9.5A.75.75 0 013.75 6h.75a.5.5 0 00.5-.5z" />
+            </svg>
+            {t('student.articlePractice.copyContext')}
+          </button>
+        </div>
       </div>
 
       {/* 当日练习已批改：直接只读结果态（同日幂等，后端不重复生成） */}
