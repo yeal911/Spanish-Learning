@@ -393,7 +393,8 @@ export interface ArticlePractice {
 export interface ArticlePracticeTodayPreview {
   status: 'NONE' | 'GENERATED' | 'GRADED';
   practice: ArticlePractice | null;
-  topic: { topicId: number; topicTitle: string } | null;
+  /** topicDescription 由 POLA-92-2 引入，未合入时缺失——前端容忍式渲染。 */
+  topic: { topicId: number; topicTitle: string; topicDescription?: string } | null;
   level: string;
 }
 
