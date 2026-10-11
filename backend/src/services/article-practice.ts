@@ -5,6 +5,10 @@
  * → 学生作答（部分提交，POLA-93）→ GRADER 只批改已作答题目（客观题正误
  * 由服务端按 answerKey 确定性复核，防 LLM 误判）→ 文章/题目/作答/批改
  * 全量沉淀 ArticlePractice。
+ * 批改后（POLA-103-5）：用户点击「总结」→ REFLECTOR 结合作答与批改结构化
+ * 总结知识点与生词（summary 全量沉淀，可重复覆盖）→ 「入库」把知识点写
+ * UserKnowledgePoint（(userId, practiceId, title) 幂等）、生词复用 vocab-book
+ * 的 addVocabToBook 入本（不加新表）。
  *
  * 口径：
  * - 每日一篇：practiceDate = localDayStartUtc(now, User.timezone)（与
@@ -28,6 +32,7 @@ import { AppError } from '../lib/errors';
 import { isAnswerCorrect } from '../agents/examiner';
 import { runAuthor } from '../agents/author';
 import { runGrader } from '../agents/grader';
+import { runReflector } from '../agents/reflector';
 import type {
   ArticleAnswer,
   ArticleGradingResult,
@@ -35,9 +40,11 @@ import type {
   ArticleQuestionView,
   ArticleVocabularyItem,
   GraderOutput,
+  ReflectorOutput,
 } from '../agents/types';
 import { localDayStartUtc, utcNow } from '../utils/datetime';
 import { resolveLocalized } from '../utils/localized';
+import { addVocabToBook, normalizeVocabWord } from './vocab-book';
 
 /** 题目客户端视角（GENERATED 态剥离 answerKey）。 */
 function toQuestionView(q: ArticleQuestion): ArticleQuestionView {
@@ -80,6 +87,10 @@ export interface ArticlePracticeView {
   answers: ArticleAnswer[] | null;
   /** grading.results 允许是题目全集的子集（部分提交，POLA-93） */
   grading: ArticlePracticeGrading | null;
+  /** REFLECTOR 总结输出原样（GRADED 且已总结时返回，POLA-103-5） */
+  summary: ReflectorOutput | null;
+  /** 最近一次总结生成时间（UTC；未总结为 null） */
+  summarizedAt: Date | null;
 }
 
 type ArticlePracticeRow = Prisma.ArticlePracticeGetPayload<{ include: { topic: true } }>;
@@ -107,6 +118,8 @@ function toView(row: ArticlePracticeRow): ArticlePracticeView {
     vocabulary: row.vocabulary ? (JSON.parse(row.vocabulary) as ArticleVocabularyItem[]) : null,
     answers: answered ? (JSON.parse(row.answers as string) as ArticleAnswer[]) : null,
     grading: graded && row.grading ? (JSON.parse(row.grading) as ArticlePracticeGrading) : null,
+    summary: graded && row.summary ? (JSON.parse(row.summary) as ReflectorOutput) : null,
+    summarizedAt: graded ? row.summarizedAt : null,
   };
 }
 
@@ -517,4 +530,128 @@ export async function getArticlePractice(user: User, practiceId: number): Promis
     throw new AppError('ARTICLE_PRACTICE_NOT_FOUND', { practiceId });
   }
   return toView(record);
+}
+
+// -------------------- 知识点总结与入库（POLA-103-5） --------------------
+
+/** 取属当前学生的练习行（否则统一 404，不泄露他人数据）。 */
+async function findOwnedPractice(user: User, practiceId: number) {
+  const record = await prisma.articlePractice.findFirst({
+    where: { id: practiceId, userId: user.id },
+    include: { topic: true },
+  });
+  if (!record) {
+    throw new AppError('ARTICLE_PRACTICE_NOT_FOUND', { practiceId });
+  }
+  return record;
+}
+
+/**
+ * 知识点总结（POST /student/article-practice/:id/summary，POLA-103-5）：
+ * 结合作答与批改调用 REFLECTOR 结构化总结知识点与生词，全量沉淀
+ * summary / summarizedAt（刷新不丢）。允许重复调用覆盖——用户明确点击
+ * 即意图明确，无自动重试路径。
+ */
+export async function summarizeArticlePractice(user: User, practiceId: number): Promise<ArticlePracticeView> {
+  const record = await findOwnedPractice(user, practiceId);
+  if (record.status !== 'GRADED') {
+    throw new AppError('ARTICLE_PRACTICE_SUMMARY_NOT_READY', {
+      practiceId,
+      status: record.status,
+      reason: 'STATUS_NOT_GRADED',
+    });
+  }
+
+  const questions = parseQuestions(record.questions);
+  const answers = record.answers ? (JSON.parse(record.answers) as ArticleAnswer[]) : [];
+  const grading = record.grading ? (JSON.parse(record.grading) as ArticlePracticeGrading) : null;
+  // GRADED 行 grading 必非空（提交批改时写入）；防御性兜底保证 REFLECTOR 输入完整
+  const graded: GraderOutput = grading
+    ? { results: grading.results, overallComment: grading.overallComment }
+    : { results: [], overallComment: '' };
+
+  const summary = await runReflector(user, record.title, record.article, questions, answers, graded);
+  const updated = await prisma.articlePractice.update({
+    where: { id: record.id },
+    data: {
+      summary: JSON.stringify(summary),
+      summarizedAt: utcNow(),
+    },
+    include: { topic: true },
+  });
+  return toView(updated);
+}
+
+export interface ArticleKnowledgeSaveResult {
+  savedKnowledgePointCount: number;
+  savedVocabCount: number;
+}
+
+/**
+ * 总结入库（POST /student/article-practice/:id/knowledge/save，POLA-103-5）：
+ * - 知识点：summary.knowledgePoints 逐条写 UserKnowledgePoint（practiceId /
+ *   topicId 关联来源练习），按 (userId, practiceId, title) 幂等——已存在跳过；
+ * - 生词：vocabWords（前端红 X 移除后保留的 word 原文）逐词复用 vocab-book
+ *   的 addVocabToBook（词典命中 / LEXICOGRAPHER 补录 / UserVocabulary upsert），
+ *   不在 summary.vocabulary 白名单内的词忽略（防篡改注入任意词）。
+ */
+export async function saveArticlePracticeKnowledge(
+  user: User,
+  practiceId: number,
+  vocabWords: string[],
+): Promise<ArticleKnowledgeSaveResult> {
+  const record = await findOwnedPractice(user, practiceId);
+  if (record.status !== 'GRADED') {
+    throw new AppError('ARTICLE_PRACTICE_SUMMARY_NOT_READY', {
+      practiceId,
+      status: record.status,
+      reason: 'STATUS_NOT_GRADED',
+    });
+  }
+  if (!record.summary) {
+    throw new AppError('ARTICLE_PRACTICE_SUMMARY_NOT_READY', {
+      practiceId,
+      status: record.status,
+      reason: 'SUMMARY_MISSING',
+    });
+  }
+  const summary = JSON.parse(record.summary) as ReflectorOutput;
+
+  // ---- 知识点：按 (userId, practiceId, title) 查重，已存在则跳过 ----
+  const existing = await prisma.userKnowledgePoint.findMany({
+    where: { userId: user.id, practiceId: record.id },
+    select: { title: true },
+  });
+  const seenTitles = new Set(existing.map((k) => k.title));
+  let savedKnowledgePointCount = 0;
+  for (const kp of summary.knowledgePoints) {
+    if (seenTitles.has(kp.title)) continue;
+    await prisma.userKnowledgePoint.create({
+      data: {
+        userId: user.id,
+        practiceId: record.id,
+        topicId: record.topicId,
+        title: kp.title,
+        explanation: kp.explanation,
+        errorTagKey: null,
+      },
+    });
+    seenTitles.add(kp.title);
+    savedKnowledgePointCount += 1;
+  }
+
+  // ---- 生词：白名单过滤（归一化匹配）后复用 addVocabToBook ----
+  const whitelist = new Set(summary.vocabulary.map((v) => normalizeVocabWord(v.word)).filter(Boolean));
+  const seenWords = new Set<string>();
+  let savedVocabCount = 0;
+  for (const raw of vocabWords) {
+    const normalized = normalizeVocabWord(raw);
+    // 白名单外的词忽略（不报错）；同词重复提交只入本一次
+    if (!normalized || seenWords.has(normalized) || !whitelist.has(normalized)) continue;
+    seenWords.add(normalized);
+    await addVocabToBook(user, { word: raw, topicId: record.topicId });
+    savedVocabCount += 1;
+  }
+
+  return { savedKnowledgePointCount, savedVocabCount };
 }

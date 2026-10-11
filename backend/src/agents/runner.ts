@@ -43,6 +43,7 @@ const FALLBACK_PROMPTS: Record<AgentKey, string> = {
   LEXICOGRAPHER: 'You are LEXICOGRAPHER, the dictionary gloss agent. Respond ONLY with JSON.',
   AUTHOR: 'You are AUTHOR, the daily article writing agent. Respond ONLY with JSON.',
   GRADER: 'You are GRADER, the article practice grading agent. Respond ONLY with JSON.',
+  REFLECTOR: 'You are REFLECTOR, the knowledge point reflection agent. Respond ONLY with JSON.',
 };
 
 /**

@@ -283,11 +283,11 @@ test('vocab：词条 CRUD + 变位表 + 批量导入导出（中英双释义双�
 
 // -------------------- Agent Prompt 热更新 --------------------
 
-test('agents：读取 7 大 Agent 配置；保存 Prompt → promptVersion+1（缓存失效）', async () => {
+test('agents：读取 8 大 Agent 配置；保存 Prompt → promptVersion+1（缓存失效）', async () => {
   const list = await inject('GET', '/api/v1/admin/agents');
   assert.equal(list.statusCode, 200);
   const keys = list.json().agents.map((a: { agentKey: string }) => a.agentKey).sort();
-  assert.deepEqual(keys, ['AUTHOR', 'EXAMINER', 'GRADER', 'LEXICOGRAPHER', 'PLANNER', 'SUMMARIZER', 'TUTOR']);
+  assert.deepEqual(keys, ['AUTHOR', 'EXAMINER', 'GRADER', 'LEXICOGRAPHER', 'PLANNER', 'REFLECTOR', 'SUMMARIZER', 'TUTOR']);
 
   const before = list.json().agents.find((a: { agentKey: string }) => a.agentKey === 'TUTOR');
   const saved = await inject('PUT', '/api/v1/admin/agents/TUTOR', {
@@ -405,11 +405,11 @@ test('agents：timeoutMs 接受 / 范围校验 / 清空恢复默认（POLA-84-1�
 
 // -------------------- 默认 Agent 标记与删除守卫（POLA-100） --------------------
 
-test('agents：种子播种后 7 个内置 Agent isDefault=true；GET 响应含 isDefault 字段（POLA-100）', async () => {
+test('agents：种子播种后 8 个内置 Agent isDefault=true；GET 响应含 isDefault 字段（POLA-100）', async () => {
   const list = await inject('GET', '/api/v1/admin/agents');
   assert.equal(list.statusCode, 200);
   const agents = list.json().agents as { agentKey: string; isDefault: boolean }[];
-  assert.equal(agents.length, 7);
+  assert.equal(agents.length, 8);
   for (const a of agents) {
     assert.equal(a.isDefault, true, `${a.agentKey} 应为默认 Agent`);
   }

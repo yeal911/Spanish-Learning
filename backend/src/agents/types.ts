@@ -14,7 +14,8 @@ export type AgentKey =
   | 'SUMMARIZER'
   | 'LEXICOGRAPHER'
   | 'AUTHOR'
-  | 'GRADER';
+  | 'GRADER'
+  | 'REFLECTOR';
 
 /** 输入卡片词条（释义/词性/阴阳性取自 VocabEntry 字典，确定性数据，§3.1）。 */
 export interface InputCardVocab {
@@ -142,4 +143,27 @@ export interface ArticleGradingResult {
 export interface GraderOutput {
   results: ArticleGradingResult[]; // 与已作答题目逐题对齐（部分提交可为子集，POLA-93）
   overallComment: string;
+}
+
+// -------------------- REFLECTOR 知识点总结（POLA-103） --------------------
+
+/** REFLECTOR 输出的结构化知识点（入库 UserKnowledgePoint 的数据源）。 */
+export interface ReflectorKnowledgePoint {
+  title: string; // 知识点标题（如 "querer que + 虚拟式"）
+  explanation: string; // 结构化讲解（按 User.locale 写，西语引用保持西语）
+  example?: string; // 西语例句（可选）
+}
+
+/** REFLECTOR 输出的总结生词（前端展示用；入库走 vocab-book 复用链）。 */
+export interface ReflectorVocabularyItem {
+  word: string;
+  translationZh: string;
+  translationEn: string;
+  wordType: 'NOUN' | 'VERB' | 'ADJ' | 'PHRASE';
+}
+
+/** REFLECTOR 输出（全量沉淀 ArticlePractice.summary，POLA-103-5）。 */
+export interface ReflectorOutput {
+  knowledgePoints: ReflectorKnowledgePoint[];
+  vocabulary: ReflectorVocabularyItem[];
 }
