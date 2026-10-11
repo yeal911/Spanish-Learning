@@ -184,8 +184,7 @@
       "summaryTotal": "Topic 总数",
       "currentLevel": "当前级别",
       "empty": "该级别暂无 Topic。",
-      "filterLevel": "级别",
-      "allLevels": "全部"
+      "filterLevel": "级别"
     },
     "llmLogs": {
       "title": "调用日志",
