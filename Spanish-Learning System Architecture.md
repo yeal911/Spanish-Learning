@@ -147,6 +147,8 @@ model User {
   errorTagStats  UserErrorTagStat[]
   skillMastery   UserSkillMastery[]
   llmLogs        LlmCallLog[]
+  articlePractices ArticlePractice[]
+  knowledgePoints  UserKnowledgePoint[]
 }
 
 // -------------------- 2. 大纲与学习进度 --------------------
@@ -323,6 +325,56 @@ model LearningEvent {
   @@index([userId, type, createdAt])
 }
 
+// -------------------- 5.5 每日文章练习（POLA-79 / POLA-80 / POLA-103） --------------------
+
+// 每日文章练习：文章 + 15 题 + 作答 + 批改 + 生词 + 知识点总结全量沉淀（POLA-103）。
+// 不复用 DailyLog：DailyLog 绑定四阶段闭环的 exerciseResults / feedbackSummary
+// 结构，且分析引擎（趋势/streak）以 DailyLog 为数据源，混入异构记录会污染口径。
+model ArticlePractice {
+  id           Int       @id @default(autoincrement())
+  userId       Int
+  topicId      Int
+  level        String // 生成时 User.currentLevel 快照
+  locale       String // 生成时 User.locale 快照（批改反馈语言）
+  title        String // 文章标题（西语）
+  article      String // 文章正文（西语，级别适配）
+  questions    String // JSON: 15 题（5 选择 + 5 填空 + 5 造句，结构见 agents/author.ts）
+  answers      String? // JSON: [{ "questionId": 1, "answer": "..." }]（提交时写入）
+  grading      String? // JSON: { "results": [{ "questionId", "correct", "feedback" }], "overallComment", "score" }
+  score        Int? // 1-100（批改完成时写入；正确数/15×100，下限 1）
+  status       String    @default("GENERATED") // GENERATED, SUBMITTED, GRADED（SUBMITTED = 作答已落库、批改未完成/失败，POLA-103 两阶段提交）
+  practiceDate DateTime // 练习日 = localDayStartUtc(now, User.timezone)，每日一篇判定依据
+  submittedAt  DateTime?
+  vocabulary   String? // JSON: AUTHOR 同次调用生成的生词列表 [{ "word", "translationZh", "translationEn", "wordType", "exampleSentence"? }]（POLA-103）
+  durationSec  Int? // 作答耗时（秒），提交时随 payload 写入，仅供学生参考（POLA-103）
+  summary      String? // JSON: REFLECTOR 知识点总结输出 { "knowledgePoints": [{ "title", "explanation", "example"? }], "vocabulary": [...] }（POLA-103）
+  summarizedAt DateTime? // 最近一次总结生成时间（UTC）
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id])
+
+  @@unique([userId, practiceDate])
+}
+
+// 学生知识点沉淀表（POLA-103）：REFLECTOR 总结的结构化知识点入库，
+// 关联来源练习与 Topic，供后续复习/弱点分析查询。
+model UserKnowledgePoint {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  practiceId  Int? // 来源 ArticlePractice ID（练习总结入库时写入）
+  topicId     Int?
+  title       String // 知识点标题（如 "querer que + 虚拟式"）
+  explanation String // 结构化讲解（JSON 或 Markdown，按总结原文沉淀）
+  errorTagKey String? // 可选：关联 ErrorTag.key
+  createdAt   DateTime @default(now()) // UTC
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
 // -------------------- 6. LLM 与 Agent 配置监控 --------------------
 
 // LLM 供应商配置表
@@ -386,6 +438,7 @@ model ContentCache {
 - **词汇三层结构**：`VocabEntry`（静态字典：中英双释义 + 变位表）→ `TopicVocab`（大纲规定各 Topic 教哪些词）→ `UserVocabulary`（学生 SRS 状态，仅外键引用）。释义修一处、全用户生效；学生表不再复制词条文本。
 - `LearningEvent` 只追加不修改，是分析引擎（趋势、streak、预测）的唯一数据源；`DailyLog` 保留为每日聚合快照，便于管理端直接调阅。
 - `masteryLevel (1-5)` 不再人工维护，由 `intervalDays` 里程碑推导（见 §4.2）。
+- **每日文章练习状态机（POLA-103）**：`ArticlePractice.status` 三态 `GENERATED → SUBMITTED → GRADED`，作答先落库（SUBMITTED）再批改（GRADED），批改失败可从 SUBMITTED 重试；生词列表（`vocabulary`）与知识点总结（`summary`）随练习行沉淀。`UserKnowledgePoint` 独立成表沉淀 REFLECTOR 结构化知识点（关联来源 `practiceId` / `topicId`），是用户长期资产，不绑定单次练习生命周期。
 - 主键沿用 `Int autoincrement`（SQLite 下 join 效率高）；如未来演进多租户，迁移路径为：新增 `tenantId` 列 + 复合唯一索引，不改动主键体系。
 
 ### 3.1 动词变位表结构（`VocabEntry.conjugations`）
