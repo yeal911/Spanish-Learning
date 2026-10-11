@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  deleteAgent,
   fetchAgents,
   fetchLlmProviders,
   updateAgent,
@@ -15,8 +16,11 @@ import {
   PageHeader,
   Skeleton,
   SuccessNotice,
+  dangerButtonClass,
+  dangerButtonSmClass,
   inputClass,
   primaryButtonClass,
+  secondaryButtonClass,
   secondaryButtonSmClass,
 } from './ui';
 
@@ -26,6 +30,7 @@ import {
  * Prompt 变更保存后 promptVersion+1 → 内容缓存失效（§7）。
  * POLA-70：按 Agent 绑定调用 LLM（llmConfigId），列表显性化实际生效来源（effectiveLlm）。
  * POLA-84-1：Agent 级超时（timeoutMs）可配置；空值 = 跟随 env 全局默认。
+ * POLA-100：默认 Agent 展示「默认」徽标且不渲染删除入口；非默认 Agent 可删（确认后调用）。
  */
 
 /** 生效来源 → i18n key（显式映射，避免动态拼接 key）。 */
@@ -72,6 +77,8 @@ export default function AdminAgentSettingsPage() {
   const [llmConfigId, setLlmConfigId] = useState('');
   // 超时本地值（秒）：'' = 跟随全局默认（提交 timeoutMs=null），否则为 3–300 的整数秒
   const [timeoutSec, setTimeoutSec] = useState('');
+  // 待确认删除的 Agent（POLA-100）：仅非默认 Agent 可进入该状态
+  const [deleting, setDeleting] = useState<AgentConfig | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -121,6 +128,26 @@ export default function AdminAgentSettingsPage() {
     }
   }
 
+  /** 确认删除（POLA-100）：成功后刷新列表；403 AGENT_CANNOT_DELETE_DEFAULT 走全局错误提示。 */
+  async function handleDeleteConfirmed() {
+    if (!deleting) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await deleteAgent(deleting.agentKey);
+      setNotice(t('admin.agents.deleted', { name: deleting.agentName }));
+      // 被删 Agent 的编辑面板若开着，一并收起
+      if (selectedKey === deleting.agentKey) setSelectedKey(null);
+      setDeleting(null);
+      const list = await fetchAgents();
+      setAgents(list.agents);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const selected = agents?.find((a) => a.agentKey === selectedKey) ?? null;
 
   return (
@@ -128,6 +155,7 @@ export default function AdminAgentSettingsPage() {
       <PageHeader sticky title={t('admin.agents.title')} description={t('admin.agents.description')} />
 
       {error !== null && <ErrorBanner error={error} />}
+      {notice && <div className="mb-3"><SuccessNotice message={notice} /></div>}
 
       <Card>
         {!agents ? (
@@ -139,6 +167,11 @@ export default function AdminAgentSettingsPage() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-neutral-800">
                     {agent.agentName}
+                    {agent.isDefault && (
+                      <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-500">
+                        {t('admin.agents.defaultBadge')}
+                      </span>
+                    )}
                     <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-xs text-neutral-500">
                       {agent.agentKey}
                     </span>
@@ -165,6 +198,12 @@ export default function AdminAgentSettingsPage() {
                     )}
                   </p>
                 </div>
+                {/* POLA-100：默认 Agent 不渲染删除入口（服务端守卫是最终防线，UI 不给入口是第一道） */}
+                {!agent.isDefault && (
+                  <button type="button" className={dangerButtonSmClass} onClick={() => setDeleting(agent)}>
+                    {t('admin.agents.delete')}
+                  </button>
+                )}
                 <button type="button" className={secondaryButtonSmClass} onClick={() => select(agent)}>
                   {t('admin.common.edit')}
                 </button>
@@ -174,9 +213,37 @@ export default function AdminAgentSettingsPage() {
         )}
       </Card>
 
+      {/* 删除确认（POLA-100）：确认后才调 DELETE；403 由全局错误提示渲染 */}
+      {deleting && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/30 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-soft">
+            <h3 className="text-base font-semibold text-neutral-800">
+              {t('admin.agents.deleteConfirm', { name: deleting.agentName })}
+            </h3>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={() => setDeleting(null)}
+                disabled={busy}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                className={dangerButtonClass}
+                onClick={handleDeleteConfirmed}
+                disabled={busy}
+              >
+                {t('admin.agents.delete')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {selected && (
         <Card title={t('admin.agents.editTitle', { name: selected.agentName })}>
-          {notice && <div className="mb-3"><SuccessNotice message={notice} /></div>}
           <label className="block space-y-1">
             <span className="text-xs text-neutral-500">{t('admin.agents.systemPrompt')}</span>
             <textarea

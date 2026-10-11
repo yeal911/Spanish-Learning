@@ -366,7 +366,11 @@
       "llmBindingNotice": "Once selected, this agent's calls route to the chosen provider; if it is unavailable, fallback order is global → environment → offline.",
       "timeoutLabel": "Timeout (s)",
       "timeoutFollowDefault": "Follow global default",
-      "timeoutHint": "Timeout range 3–300 seconds; leave empty to follow the global default (LLM_TIMEOUT_MS). Applies only to this agent’s real LLM calls."
+      "timeoutHint": "Timeout range 3–300 seconds; leave empty to follow the global default (LLM_TIMEOUT_MS). Applies only to this agent’s real LLM calls.",
+      "defaultBadge": "Default",
+      "delete": "Delete",
+      "deleteConfirm": "Delete agent \"{{name}}\"? This cannot be undone.",
+      "deleted": "Agent \"{{name}}\" deleted."
     },
     "llm": {
       "providersTitle": "LLM providers",
@@ -595,6 +599,7 @@
     "RATE_LIMITED": "Too many requests. Please slow down and retry.",
     "ROUTE_NOT_FOUND": "Endpoint not found.",
     "ADMIN_CANNOT_DELETE_ADMIN": "Admin accounts cannot be deleted.",
+    "AGENT_CANNOT_DELETE_DEFAULT": "Built-in default agents cannot be deleted.",
     "INTERNAL_ERROR": "Internal server error. Please try again later.",
     "NETWORK_ERROR": "Network error. Check your connection and retry.",
     "UNKNOWN": "Unknown error. Please try again later."

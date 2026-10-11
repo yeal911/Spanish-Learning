@@ -22,7 +22,7 @@ const { buildApp } = require('../app');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const prisma = require('../lib/prisma').default;
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { seedAll } = require('../../prisma/seed');
+const { seedAll, seedAgents } = require('../../prisma/seed');
 
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -401,6 +401,73 @@ test('agents：timeoutMs 接受 / 范围校验 / 清空恢复默认（POLA-84-1�
   assert.equal(cleared.statusCode, 200);
   list = await inject('GET', '/api/v1/admin/agents');
   assert.equal(findTutor(list).timeoutMs, null);
+});
+
+// -------------------- 默认 Agent 标记与删除守卫（POLA-100） --------------------
+
+test('agents：种子播种后 7 个内置 Agent isDefault=true；GET 响应含 isDefault 字段（POLA-100）', async () => {
+  const list = await inject('GET', '/api/v1/admin/agents');
+  assert.equal(list.statusCode, 200);
+  const agents = list.json().agents as { agentKey: string; isDefault: boolean }[];
+  assert.equal(agents.length, 7);
+  for (const a of agents) {
+    assert.equal(a.isDefault, true, `${a.agentKey} 应为默认 Agent`);
+  }
+});
+
+test('agents：DELETE 默认 Agent → 403 AGENT_CANNOT_DELETE_DEFAULT；不存在的 agentKey → 400（POLA-100）', async () => {
+  const refused = await inject('DELETE', '/api/v1/admin/agents/TUTOR');
+  assert.equal(refused.statusCode, 403);
+  assert.equal(refused.json().error.code, 'AGENT_CANNOT_DELETE_DEFAULT');
+  assert.equal(refused.json().error.details.agentKey, 'TUTOR');
+  // 拒删后行仍在
+  const survivor = await prisma.agentConfig.findUnique({ where: { agentKey: 'TUTOR' } });
+  assert.ok(survivor);
+
+  const notFound = await inject('DELETE', '/api/v1/admin/agents/UNKNOWN');
+  assert.equal(notFound.statusCode, 400);
+  assert.equal(notFound.json().error.code, 'VALIDATION_INVALID_PARAM');
+});
+
+test('agents：DELETE 非默认 Agent → 成功且行已删除（POLA-100）', async () => {
+  await prisma.agentConfig.create({
+    data: {
+      agentKey: 'CUSTOM_AGENT',
+      agentName: 'Custom',
+      systemPrompt: 'custom prompt',
+      temperature: 0.5,
+      isDefault: false,
+    },
+  });
+  const deleted = await inject('DELETE', '/api/v1/admin/agents/CUSTOM_AGENT');
+  assert.equal(deleted.statusCode, 200);
+  assert.deepEqual(deleted.json(), { agentKey: 'CUSTOM_AGENT', deleted: true });
+  assert.equal(await prisma.agentConfig.findUnique({ where: { agentKey: 'CUSTOM_AGENT' } }), null);
+});
+
+test('agents：seedAgents 补齐语义——缺失行以默认配置重建；已有行仅补 isDefault 不覆盖改动（POLA-100）', async () => {
+  // 场景 1：删掉一个内置 Agent 行后重跑 seedAgents → 以默认配置重建且 isDefault=true
+  await prisma.agentConfig.delete({ where: { agentKey: 'LEXICOGRAPHER' } });
+  await seedAgents(prisma);
+  const rebuilt = await prisma.agentConfig.findUnique({ where: { agentKey: 'LEXICOGRAPHER' } });
+  assert.ok(rebuilt);
+  assert.equal(rebuilt.isDefault, true);
+  assert.equal(rebuilt.promptVersion, 1);
+  assert.equal(rebuilt.timeoutMs, null);
+
+  // 场景 2：已存在且被管理员改过的行重跑 seedAgents → prompt/绑定/超时保留，仅保证 isDefault 标记
+  await prisma.agentConfig.update({
+    where: { agentKey: 'EXAMINER' },
+    data: { systemPrompt: 'admin-customized prompt', temperature: 0.9, timeoutMs: 60000, promptVersion: 5 },
+  });
+  await seedAgents(prisma);
+  const kept = await prisma.agentConfig.findUnique({ where: { agentKey: 'EXAMINER' } });
+  assert.ok(kept);
+  assert.equal(kept.isDefault, true);
+  assert.equal(kept.systemPrompt, 'admin-customized prompt');
+  assert.equal(kept.temperature, 0.9);
+  assert.equal(kept.timeoutMs, 60000);
+  assert.equal(kept.promptVersion, 5);
 });
 
 // -------------------- LLM 供应商与日志 --------------------

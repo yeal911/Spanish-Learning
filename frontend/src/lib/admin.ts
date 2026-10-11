@@ -167,6 +167,8 @@ export interface AgentConfig {
   systemPrompt: string;
   temperature: number;
   promptVersion: number;
+  /** POLA-100：内置默认 Agent，禁止删除（服务端 403 AGENT_CANNOT_DELETE_DEFAULT）。 */
+  isDefault: boolean;
   llmConfigId: number | null;
   /** 每次调用的超时毫秒数；null = 跟随 env 全局默认（POLA-84-1）。 */
   timeoutMs: number | null;
@@ -192,6 +194,14 @@ export function updateAgent(
     `/admin/agents/${agentKey}`,
     { method: 'PUT', json: input },
   );
+}
+
+/**
+ * 删除 Agent（POLA-100）：仅非默认 Agent 可删；
+ * 默认 Agent 后端拒删（403 AGENT_CANNOT_DELETE_DEFAULT），UI 不渲染删除入口。
+ */
+export function deleteAgent(agentKey: string): Promise<{ agentKey: string; deleted: boolean }> {
+  return apiFetch<{ agentKey: string; deleted: boolean }>(`/admin/agents/${agentKey}`, { method: 'DELETE' });
 }
 
 // -------------------- LLM 供应商与日志（/admin/llm-*） --------------------
