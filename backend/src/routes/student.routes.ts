@@ -20,6 +20,7 @@
  * - DEL  /api/v1/student/vocab-book/:vocabId 删除本人生词
  * - PATCH /api/v1/student/vocab-book/:vocabId/mastered  切换掌握标记（POLA-84-3）
  * - POST /api/v1/student/article-practice          获取或生成今日文章练习（幂等，POLA-79）
+ * - POST /api/v1/student/article-practice/:id/regenerate  重新生成文章（仅 GENERATED 态，POLA-103-3）
  * - POST /api/v1/student/article-practice/:id/submit  提交作答，LLM 批改 + 沉淀
  * - GET  /api/v1/student/article-practice/today    今日练习预览（不触发 LLM，POLA-84-2）
  * - GET  /api/v1/student/article-practice          练习记录列表（分页）
@@ -37,6 +38,7 @@ import {
   getOrCreateTodayPractice,
   getTodayPracticePreview,
   listArticlePractices,
+  regenerateArticlePractice,
   submitArticlePractice,
 } from '../services/article-practice';
 import { buildDailyTask } from '../services/daily-task';
@@ -520,6 +522,22 @@ export async function studentRoutes(app: FastifyInstance): Promise<void> {
       }
       const input = parseBody(articlePracticeSubmitSchema, req.body);
       return submitArticlePractice(user, practiceId, input.answers);
+    },
+  );
+
+  // 重新生成文章（POLA-103-3）：仅 GENERATED 态（否则 409）；沿用该行 Topic 与
+  // level 快照重新调 AUTHOR，原地更新文章/题目/生词并清空作答/批改历史
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/student/article-practice/:id/regenerate',
+    { preHandler: studentAuth },
+    async (req) => {
+      const principal = req.user as Principal;
+      const user = await requireActiveStudent(principal.id);
+      const practiceId = Number(req.params.id);
+      if (!Number.isInteger(practiceId) || practiceId <= 0) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { field: 'id' });
+      }
+      return regenerateArticlePractice(user, practiceId);
     },
   );
 

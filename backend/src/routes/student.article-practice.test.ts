@@ -13,7 +13,10 @@
  * 7. 参数校验（部分提交口径，POLA-93）：空提交 NO_ANSWERS / 未知与重复
  *    questionId 400 / 部分提交按已作答数计分 / 全量提交不回归 / 分页上限 / RBAC；
  * 8. 今日预览（POLA-84-2）：无记录只返回 topic + level 且零 LLM 调用；
- *    已有记录全量返回 practice，不重复生成。
+ *    已有记录全量返回 practice，不重复生成；
+ * 9. 生词与重新生成（POLA-103-3）：生成响应含 vocabulary（离线回退口径）；
+ *    GENERATED 态 regenerate 原地更新并清空作答/批改；非 GENERATED 409；
+ *    他人 / 不存在 404。
  */
 import { execSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -53,11 +56,13 @@ let studentB: User; // Asia/Shanghai 时区，有进度记录（lastStudied 最�
 let studentC: User; // UTC 时区（跨日界 / 校验 / 全错下限场景）
 let studentD: User; // mock 供应商真实 LLM 路径
 let studentE: User; // 今日预览 NONE 态（无任何练习记录）
+let studentF: User; // 生词输出 + 重新生成（POLA-103-3）
 let tokenA = '';
 let tokenB = '';
 let tokenC = '';
 let tokenD = '';
 let tokenE = '';
+let tokenF = '';
 let adminToken = '';
 let fallbackTopicId = 0; // A1 下 sortOrder 最小的 Topic
 let progressTopicId = 0; // B 有进度的 Topic（≠ fallback）
@@ -69,6 +74,14 @@ interface QuestionJson {
   options: string[] | null;
   answerKey?: string;
   assessmentPoint: string;
+}
+
+interface VocabularyJson {
+  word: string;
+  translationZh: string;
+  translationEn: string;
+  wordType: 'NOUN' | 'VERB' | 'ADJ' | 'PHRASE';
+  exampleSentence?: string;
 }
 
 before(async () => {
@@ -606,6 +619,151 @@ test('全量提交不回归（POLA-93）：15 题全错 → score 下限 1，gra
   assert.ok(graded.grading.results.every((r: { correct: boolean }) => r.correct === false));
 });
 
+test('生词与重新生成（POLA-103-3）：生成含 vocabulary；GENERATED 态 regenerate 原地更新并清空作答批改', async () => {
+  studentF = await prisma.user.create({
+    data: {
+      username: 'Estudiante Artículo F',
+      email: 'article-f@example.com',
+      passwordHash: await bcrypt.hash('article-f-123', 10),
+    },
+  });
+  const loginF = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/student-login',
+    payload: { identifier: 'article-f@example.com', password: 'article-f-123' },
+  });
+  assert.equal(loginF.statusCode, 200);
+  tokenF = loginF.json().token as string;
+
+  // 生成（离线回退）：响应含 vocabulary（3-15 个，双语释义 + 词性，word 去重）
+  const gen = await postPractice(tokenF);
+  assert.equal(gen.statusCode, 200);
+  const body = gen.json();
+  assert.equal(body.status, 'GENERATED');
+  const vocabulary = body.vocabulary as VocabularyJson[];
+  assert.ok(Array.isArray(vocabulary) && vocabulary.length >= 3 && vocabulary.length <= 15);
+  for (const v of vocabulary) {
+    assert.ok(v.word.length > 0);
+    assert.ok(v.translationZh.length > 0);
+    assert.ok(v.translationEn.length > 0);
+    assert.ok(['NOUN', 'VERB', 'ADJ', 'PHRASE'].includes(v.wordType));
+  }
+  const lowerWords = vocabulary.map((v) => v.word.toLowerCase());
+  assert.equal(new Set(lowerWords).size, lowerWords.length, 'word 须去重');
+
+  // 直接落库哨兵内容 + 已作答/批改/耗时/总结字段（status 保持 GENERATED），
+  // 验证 regenerate 原地替换文章/题目/生词并清空历史字段
+  const practiceId = body.id as number;
+  await prisma.articlePractice.update({
+    where: { id: practiceId },
+    data: {
+      title: 'SENTINEL_TITLE',
+      article: 'SENTINEL_ARTICLE.',
+      questions: JSON.stringify([
+        { questionId: 1, type: 'MULTIPLE_CHOICE', prompt: 'x', options: ['a', 'b', 'c', 'd'], answerKey: 'a', assessmentPoint: 'x' },
+      ]),
+      vocabulary: JSON.stringify([{ word: 'sentinel', translationZh: '哨兵', translationEn: 'sentinel', wordType: 'NOUN' }]),
+      answers: JSON.stringify([{ questionId: 1, answer: 'a' }]),
+      grading: JSON.stringify({
+        results: [{ questionId: 1, correct: true, feedback: 'ok' }],
+        overallComment: 'ok',
+        score: 100,
+      }),
+      score: 100,
+      submittedAt: utcNow(),
+      durationSec: 42,
+      summary: JSON.stringify({ knowledgePoints: [], vocabulary: [] }),
+      summarizedAt: utcNow(),
+    },
+  });
+
+  const authorCallsBefore = await authorLogCount(studentF.id);
+  const regen = await app.inject({
+    method: 'POST',
+    url: `/api/v1/student/article-practice/${practiceId}/regenerate`,
+    headers: authHeaders(tokenF),
+  });
+  assert.equal(regen.statusCode, 200);
+  const renewed = regen.json();
+  assert.equal(renewed.id, practiceId, '原地更新，不新建行');
+  assert.equal(renewed.status, 'GENERATED');
+  assert.equal(renewed.title, body.title, '哨兵标题被生成内容替换');
+  assert.equal(renewed.article, body.article);
+  assert.deepEqual(renewed.questions, body.questions);
+  assert.deepEqual(renewed.vocabulary, body.vocabulary);
+  // GENERATED 态照旧剥离 answerKey / answers / grading
+  assert.equal(renewed.answers, null);
+  assert.equal(renewed.grading, null);
+  assert.equal(renewed.score, null);
+  assert.equal(renewed.submittedAt, null);
+  assert.ok((await authorLogCount(studentF.id)) > authorCallsBefore, '重新生成须产生新的 AUTHOR 调用');
+  assert.equal(await prisma.articlePractice.count({ where: { userId: studentF.id } }), 1, '不新建行');
+
+  // 落库行：作答/批改/耗时/总结字段全部清空
+  const row = await prisma.articlePractice.findUniqueOrThrow({ where: { id: practiceId } });
+  assert.equal(row.status, 'GENERATED');
+  assert.equal(row.title, body.title);
+  assert.equal(row.answers, null);
+  assert.equal(row.grading, null);
+  assert.equal(row.score, null);
+  assert.equal(row.submittedAt, null);
+  assert.equal(row.durationSec, null);
+  assert.equal(row.summary, null);
+  assert.equal(row.summarizedAt, null);
+  assert.deepEqual(JSON.parse(row.vocabulary as string), vocabulary);
+});
+
+test('重新生成边界（POLA-103-3）：SUBMITTED / GRADED 409；他人与不存在 404；非法 id 400', async () => {
+  const list = await app.inject({
+    method: 'GET',
+    url: '/api/v1/student/article-practice',
+    headers: authHeaders(tokenF),
+  });
+  const practiceId = list.json().items[0].id as number;
+  const regenerate = (token: string, id: string | number) =>
+    app.inject({
+      method: 'POST',
+      url: `/api/v1/student/article-practice/${id}/regenerate`,
+      headers: authHeaders(token),
+    });
+
+  // SUBMITTED 态（两阶段提交中间态）→ 409，details 带 reason
+  await prisma.articlePractice.update({ where: { id: practiceId }, data: { status: 'SUBMITTED' } });
+  const submitted = await regenerate(tokenF, practiceId);
+  assert.equal(submitted.statusCode, 409);
+  assert.equal(submitted.json().error.code, 'ARTICLE_PRACTICE_ALREADY_SUBMITTED');
+  assert.equal(submitted.json().error.details.reason, 'STATUS_NOT_GENERATED');
+  assert.equal(submitted.json().error.details.status, 'SUBMITTED');
+
+  // GRADED 态 → 409
+  await prisma.articlePractice.update({ where: { id: practiceId }, data: { status: 'GRADED' } });
+  const graded = await regenerate(tokenF, practiceId);
+  assert.equal(graded.statusCode, 409);
+  assert.equal(graded.json().error.code, 'ARTICLE_PRACTICE_ALREADY_SUBMITTED');
+  assert.equal(graded.json().error.details.reason, 'STATUS_NOT_GENERATED');
+
+  // 他人练习 → 统一 404（不泄露他人数据）
+  const byOther = await regenerate(tokenB, practiceId);
+  assert.equal(byOther.statusCode, 404);
+  assert.equal(byOther.json().error.code, 'ARTICLE_PRACTICE_NOT_FOUND');
+
+  // 不存在 → 404；非法 id → 400
+  const missing = await regenerate(tokenF, 999999);
+  assert.equal(missing.statusCode, 404);
+  assert.equal(missing.json().error.code, 'ARTICLE_PRACTICE_NOT_FOUND');
+  const badId = await regenerate(tokenF, 'abc');
+  assert.equal(badId.statusCode, 400);
+  assert.equal(badId.json().error.code, 'VALIDATION_INVALID_PARAM');
+
+  // RBAC：未认证拒绝
+  const noAuth = await app.inject({
+    method: 'POST',
+    url: `/api/v1/student/article-practice/${practiceId}/regenerate`,
+  });
+  assert.equal(noAuth.statusCode, 401);
+  assert.equal(noAuth.json().error.code, 'AUTH_INVALID_TOKEN');
+});
+
 test('mock 供应商真实路径：AUTHOR/GRADER SUCCESS 日志 + 客观题误判被确定性复核纠正', async () => {
   // 构造合法 AUTHOR 输出（5/5/5，MC answerKey ∈ options）
   const authorContent = JSON.stringify({
@@ -633,6 +791,17 @@ test('mock 供应商真实路径：AUTHOR/GRADER SUCCESS 日志 + 客观题误�
         answerKey: 'Ana va a la escuela.',
         assessmentPoint: '词汇运用',
       })),
+    ],
+    vocabulary: [
+      {
+        word: 'la escuela',
+        translationZh: '学校',
+        translationEn: 'school',
+        wordType: 'NOUN',
+        exampleSentence: 'Ana va a la escuela por la mañana.',
+      },
+      { word: 'estudiar', translationZh: '学习', translationEn: 'to study', wordType: 'VERB' },
+      { word: 'la mañana', translationZh: '早晨', translationEn: 'the morning', wordType: 'NOUN' },
     ],
   });
   // GRADER mock：全部判对（验证服务端对客观题的确定性复核纠正 LLM 误判）
@@ -677,12 +846,14 @@ test('mock 供应商真实路径：AUTHOR/GRADER SUCCESS 日志 + 客观题误�
   });
 
   try {
-    // 生成：AUTHOR 真实调用（mock 返回的 15 题原样落库）
+    // 生成：AUTHOR 真实调用（mock 返回的 15 题与生词原样落库）
     const gen = await postPractice(tokenD);
     assert.equal(gen.statusCode, 200);
     assert.equal(gen.json().title, 'Un día en la escuela');
     assert.equal(gen.json().questions.length, 15);
     assert.ok((gen.json().questions as QuestionJson[]).every((q) => !('answerKey' in q)));
+    assert.equal((gen.json().vocabulary as VocabularyJson[]).length, 3);
+    assert.equal(gen.json().vocabulary[0].word, 'la escuela');
 
     const authorLog = await prisma.llmCallLog.findFirst({
       where: { agentKey: 'AUTHOR', userId: studentD.id, status: 'SUCCESS' },

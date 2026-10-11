@@ -14,7 +14,9 @@
  *   grading.results 只覆盖已作答题目；
  * - score = round(正确数 / 已作答数 × 100)，下限 1（未作答题目不进分母，
  *   确定性计算，可解释）；
- * - 不改 SRS 与 UserTopicProgress（文章练习是独立练习形态，不并入四阶段闭环）。
+ * - 不改 SRS 与 UserTopicProgress（文章练习是独立练习形态，不并入四阶段闭环）；
+ * - 重新生成（POLA-103-3）：仅 GENERATED 态，沿用该行 Topic 与 level 快照在
+ *   (userId, practiceDate) 唯一行上原地更新（含 vocabulary），防破坏已提交历史。
  */
 import { Prisma } from '@prisma/client';
 import type { User } from '@prisma/client';
@@ -28,6 +30,7 @@ import type {
   ArticleGradingResult,
   ArticleQuestion,
   ArticleQuestionView,
+  ArticleVocabularyItem,
   GraderOutput,
 } from '../agents/types';
 import { localDayStartUtc, utcNow } from '../utils/datetime';
@@ -68,6 +71,8 @@ export interface ArticlePracticeView {
   score: number | null;
   /** GENERATED 态剥离 answerKey；GRADED 态完整返回 */
   questions: ArticleQuestionView[] | ArticleQuestion[];
+  /** AUTHOR 同次调用生成的文章生词（POLA-103-3）；列为空 → null */
+  vocabulary: ArticleVocabularyItem[] | null;
   /** 只含提交的作答（空串已在服务端剥离） */
   answers: ArticleAnswer[] | null;
   /** grading.results 允许是题目全集的子集（部分提交，POLA-93） */
@@ -93,6 +98,7 @@ function toView(row: ArticlePracticeRow): ArticlePracticeView {
     submittedAt: row.submittedAt,
     score: row.score,
     questions: graded ? questions : questions.map(toQuestionView),
+    vocabulary: row.vocabulary ? (JSON.parse(row.vocabulary) as ArticleVocabularyItem[]) : null,
     answers: graded && row.answers ? (JSON.parse(row.answers) as ArticleAnswer[]) : null,
     grading: graded && row.grading ? (JSON.parse(row.grading) as ArticlePracticeGrading) : null,
   };
@@ -199,6 +205,7 @@ export async function getOrCreateTodayPractice(user: User): Promise<ArticlePract
         title: authored.title,
         article: authored.article,
         questions: JSON.stringify(authored.questions),
+        vocabulary: JSON.stringify(authored.vocabulary),
         status: 'GENERATED',
         practiceDate,
       },
@@ -216,6 +223,65 @@ export async function getOrCreateTodayPractice(user: User): Promise<ArticlePract
     }
     throw err;
   }
+}
+
+/**
+ * 重新生成文章（POST /student/article-practice/:id/regenerate，POLA-103-3）：
+ * 仅 GENERATED 态允许——已提交的作答/批改历史不可破坏（SUBMITTED / GRADED
+ * → ARTICLE_PRACTICE_ALREADY_SUBMITTED）。Topic 沿用该行 topicId、级别沿用
+ * 该行 level 快照（不随 User.currentLevel 漂移），重新调 AUTHOR 后在
+ * (userId, practiceDate) 唯一行上原地更新 title / article / questions /
+ * vocabulary，并清空作答/批改/耗时/总结字段，status 保持 GENERATED。
+ */
+export async function regenerateArticlePractice(user: User, practiceId: number): Promise<ArticlePracticeView> {
+  const record = await prisma.articlePractice.findFirst({
+    where: { id: practiceId, userId: user.id },
+    include: { topic: true },
+  });
+  if (!record) {
+    throw new AppError('ARTICLE_PRACTICE_NOT_FOUND', { practiceId });
+  }
+  if (record.status !== 'GENERATED') {
+    throw new AppError('ARTICLE_PRACTICE_ALREADY_SUBMITTED', {
+      practiceId,
+      status: record.status,
+      reason: 'STATUS_NOT_GENERATED',
+    });
+  }
+
+  const topic = await prisma.topic.findUniqueOrThrow({ where: { id: record.topicId } });
+  const topicVocabs = await prisma.topicVocab.findMany({
+    where: { topicId: topic.id, vocabEntry: { isActive: true } },
+    include: { vocabEntry: true },
+    orderBy: { vocabEntryId: 'asc' },
+  });
+
+  // 级别沿用该行 level 快照（覆盖 User.currentLevel），其余上下文同生成主路径
+  const authored = await runAuthor(
+    { ...user, currentLevel: record.level },
+    topic,
+    topicVocabs.map((tv) => tv.vocabEntry),
+  );
+
+  const updated = await prisma.articlePractice.update({
+    where: { id: record.id },
+    data: {
+      title: authored.title,
+      article: authored.article,
+      questions: JSON.stringify(authored.questions),
+      vocabulary: JSON.stringify(authored.vocabulary),
+      answers: null,
+      grading: null,
+      score: null,
+      submittedAt: null,
+      durationSec: null,
+      summary: null,
+      summarizedAt: null,
+      status: 'GENERATED',
+    },
+    include: { topic: true },
+  });
+  return toView(updated);
 }
 
 /**
