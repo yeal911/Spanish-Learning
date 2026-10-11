@@ -366,7 +366,11 @@
       "llmBindingNotice": "Al seleccionarlo, las llamadas de este agente se dirigen al proveedor elegido; si no está disponible, el respaldo es: global → variables de entorno → sin conexión.",
       "timeoutLabel": "Tiempo de espera (s)",
       "timeoutFollowDefault": "Seguir el predeterminado global",
-      "timeoutHint": "Rango de 3 a 300 segundos; déjalo vacío para seguir el predeterminado global (LLM_TIMEOUT_MS). Solo afecta a las llamadas reales al LLM de este agente."
+      "timeoutHint": "Rango de 3 a 300 segundos; déjalo vacío para seguir el predeterminado global (LLM_TIMEOUT_MS). Solo afecta a las llamadas reales al LLM de este agente.",
+      "defaultBadge": "Predeterminado",
+      "delete": "Eliminar",
+      "deleteConfirm": "¿Eliminar el agente \"{{name}}\"? Esta acción no se puede deshacer.",
+      "deleted": "Agente \"{{name}}\" eliminado."
     },
     "llm": {
       "providersTitle": "Proveedores LLM",
@@ -595,6 +599,7 @@
     "RATE_LIMITED": "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.",
     "ROUTE_NOT_FOUND": "Endpoint no encontrado.",
     "ADMIN_CANNOT_DELETE_ADMIN": "No se pueden eliminar cuentas de administrador.",
+    "AGENT_CANNOT_DELETE_DEFAULT": "Los agentes predeterminados integrados no se pueden eliminar.",
     "INTERNAL_ERROR": "Error interno del servidor. Inténtalo más tarde.",
     "NETWORK_ERROR": "Error de red. Comprueba tu conexión e inténtalo de nuevo.",
     "UNKNOWN": "Error desconocido. Inténtalo más tarde."
