@@ -102,7 +102,8 @@
       "reviewOnlyNotice": "完成上面的复习后即可提交本次学习，无需情景作答。",
       "playAudio": "播放音频",
       "ttsUnavailable": "当前浏览器不支持语音合成，无法播放听力音频。",
-      "sentencePlaceholder": "用该词写一个完整的西语句子…"
+      "sentencePlaceholder": "用该词写一个完整的西语句子…",
+      "timerLabel": "学习计时"
     },
     "articlePractice": {
       "title": "每日文章",
@@ -137,7 +138,12 @@
       "copyContextHeader": "以下内容来自西语学习应用的每日文章练习（含文章、题目与我的作答），我想就它向你提问，请帮我解答。",
       "copyContextTopic": "Topic",
       "copyContextLevel": "级别",
-      "copyContextTitle": "标题"
+      "copyContextTitle": "标题",
+      "regenerate": "重新生成",
+      "regenerateConfirm": "将重新生成文章、题目与生词，并替换当前已生成的内容，确定继续吗？",
+      "regenerating": "生成中…",
+      "vocabTitle": "生词",
+      "timerLabel": "学习计时"
     },
     "practiceHistory": {
       "title": "练习记录",

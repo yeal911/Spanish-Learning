@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import ArticleVocabularyPanel from './ArticleVocabularyPanel';
 import type {
   ArticlePractice,
   ArticlePracticeAnswer,
@@ -140,25 +141,31 @@ export default function ArticlePracticeView({ practice }: { practice: ArticlePra
 
   return (
     <div className="space-y-5">
-      {/* 文章卡片 */}
-      <div className="rounded-2xl bg-white p-4 shadow-soft md:p-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
-            {practice.level}
-          </span>
-          <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs text-neutral-500">
-            {practice.topicTitle}
-          </span>
-          <span className="text-xs text-neutral-400">
-            {dateFormatter.format(new Date(practice.practiceDate))}
-          </span>
+      {/* 文章卡片 + 生词面板（POLA-103-6）：结果态同样双栏展示；
+          vocabulary 为空/缺失时整框不渲染（兼容旧数据）。 */}
+      <div className="lg:grid lg:grid-cols-[1fr_320px] lg:items-start lg:gap-4">
+        <div className="rounded-2xl bg-white p-4 shadow-soft md:p-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
+              {practice.level}
+            </span>
+            <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs text-neutral-500">
+              {practice.topicTitle}
+            </span>
+            <span className="text-xs text-neutral-400">
+              {dateFormatter.format(new Date(practice.practiceDate))}
+            </span>
+          </div>
+          <h2 className="mt-2 text-xl font-bold text-neutral-800">{practice.title}</h2>
+          <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-neutral-700">
+            {practice.article.split(/\n+/).map((paragraph, i) => (
+              <p key={i}>{paragraph}</p>
+            ))}
+          </div>
         </div>
-        <h2 className="mt-2 text-xl font-bold text-neutral-800">{practice.title}</h2>
-        <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-neutral-700">
-          {practice.article.split(/\n+/).map((paragraph, i) => (
-            <p key={i}>{paragraph}</p>
-          ))}
-        </div>
+        {practice.vocabulary && practice.vocabulary.length > 0 && (
+          <ArticleVocabularyPanel vocabulary={practice.vocabulary} />
+        )}
       </div>
 
       {/* 得分卡 */}

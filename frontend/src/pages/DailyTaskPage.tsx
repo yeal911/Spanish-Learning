@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../lib/api';
 import { Skeleton } from '../components/ui';
+import StudyTimer from '../components/StudyTimer';
 import WordSelectionAssistant from '../components/WordSelectionAssistant';
 import {
   fetchDailyTask,
@@ -611,7 +612,17 @@ export default function DailyTaskPage() {
             </span>
           )}
         </div>
-        <StageIndicator stage={stage} />
+        <div className="flex flex-wrap items-center gap-3">
+          {/* 学习计时（POLA-103-6）：会话起点与 durationSec 上报同源
+              （startedAtRef，页面挂载即会话开始），仅参考展示不阻塞操作；
+              进入批改反馈阶段停止 */}
+          <StudyTimer
+            startedAt={startedAtRef.current}
+            running={stage !== 4}
+            labelKey="student.dailyTask.timerLabel"
+          />
+          <StageIndicator stage={stage} />
+        </div>
       </div>
 
       {/* 划词添加生词：包裹四阶段学习内容（POLA-72-4） */}

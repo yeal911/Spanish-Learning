@@ -102,7 +102,8 @@
       "reviewOnlyNotice": "Termina los repasos de arriba y envía la sesión; no hace falta respuesta de escenario.",
       "playAudio": "Reproducir audio",
       "ttsUnavailable": "La síntesis de voz no está disponible en este navegador.",
-      "sentencePlaceholder": "Escribe una frase completa en español con esta palabra…"
+      "sentencePlaceholder": "Escribe una frase completa en español con esta palabra…",
+      "timerLabel": "Tiempo de estudio"
     },
     "articlePractice": {
       "title": "Artículo diario",
@@ -137,7 +138,12 @@
       "copyContextHeader": "El contenido siguiente es mi práctica de artículo diario de una app de aprendizaje de español (artículo, preguntas y mis respuestas). Quiero hacerte preguntas sobre ello; por favor, ayúdame.",
       "copyContextTopic": "Tema",
       "copyContextLevel": "Nivel",
-      "copyContextTitle": "Título"
+      "copyContextTitle": "Título",
+      "regenerate": "Regenerar",
+      "regenerateConfirm": "Se volverán a generar el artículo, las preguntas y el vocabulario, reemplazando el contenido actual. ¿Continuar?",
+      "regenerating": "Regenerando…",
+      "vocabTitle": "Vocabulario",
+      "timerLabel": "Tiempo de estudio"
     },
     "practiceHistory": {
       "title": "Historial de prácticas",

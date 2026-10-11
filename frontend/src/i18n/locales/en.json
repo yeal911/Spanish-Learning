@@ -102,7 +102,8 @@
       "reviewOnlyNotice": "Finish the reviews above and submit this session — no scenario answer needed.",
       "playAudio": "Play audio",
       "ttsUnavailable": "Speech synthesis is not available in this browser.",
-      "sentencePlaceholder": "Write a complete Spanish sentence with this word…"
+      "sentencePlaceholder": "Write a complete Spanish sentence with this word…",
+      "timerLabel": "Study time"
     },
     "articlePractice": {
       "title": "Daily article",
@@ -137,7 +138,12 @@
       "copyContextHeader": "The content below is my daily article practice from a Spanish-learning app (article, questions, and my answers). I'd like to ask you questions about it — please help me.",
       "copyContextTopic": "Topic",
       "copyContextLevel": "Level",
-      "copyContextTitle": "Title"
+      "copyContextTitle": "Title",
+      "regenerate": "Regenerate",
+      "regenerateConfirm": "The article, questions and vocabulary will be regenerated, replacing the current generated content. Continue?",
+      "regenerating": "Regenerating…",
+      "vocabTitle": "Vocabulary",
+      "timerLabel": "Study time"
     },
     "practiceHistory": {
       "title": "Practice history",
