@@ -52,6 +52,8 @@ export interface TopicSeed {
   /** Topic 名称（西语标题） */
   title: string;
   titleLocal: { 'zh-CN': string; en: string };
+  /** 多语说明（POLA-94）：1-2 句描述该主题的场景与学习内容，与词汇表 / grammarFocus 呼应 */
+  description: { 'zh-CN': string; en: string };
   /** 语法重点（如 "Presente de Indicativo"） */
   grammarFocus: string;
   /** 该 Topic 训练的错误标签（从 §6.1 字典选取） */

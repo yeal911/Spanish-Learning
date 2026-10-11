@@ -14,6 +14,7 @@ export interface AdminTopic {
   sortOrder: number;
   title: string;
   titleLocal: string | null;
+  descriptionLocal: string | null;
   grammarFocus: string | null;
   errorTagKeys: string | null;
   vocabEntryIds: number[];
@@ -24,6 +25,7 @@ export interface TopicInput {
   sortOrder: number;
   title: string;
   titleLocal?: Record<string, string>;
+  descriptionLocal?: Record<string, string>;
   grammarFocus?: string;
   errorTagKeys?: string[];
   vocabEntryIds?: number[];

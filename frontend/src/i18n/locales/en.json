@@ -59,6 +59,7 @@
     },
     "dailyTask": {
       "title": "Today's study",
+      "todayTopicLabel": "Today's topic",
       "stage1": "Input",
       "stage2": "SRS review",
       "stage3": "Scenario",
@@ -294,6 +295,8 @@
       "level": "Level",
       "sortOrder": "Order",
       "topicTitle": "Topic title",
+      "descriptionZh": "Topic description (Chinese)",
+      "descriptionEn": "Topic description (English)",
       "grammarFocus": "Grammar focus",
       "errorTagKeys": "Error tags (comma-separated)",
       "vocabEntryIds": "Vocab entry IDs (comma-separated)",

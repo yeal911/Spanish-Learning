@@ -36,6 +36,8 @@ export interface DailyTask {
   catchUpMode: boolean;
   topicId: number;
   topicTitle: string;
+  /** Topic 多语说明（POLA-94）：服务端按 locale 解析，缺失为 null */
+  topicDescription: string | null;
   grammarFocus: string | null;
   inputCard: InputCard;
   srsReview: SrsReviewExercise[];
@@ -393,8 +395,8 @@ export interface ArticlePractice {
 export interface ArticlePracticeTodayPreview {
   status: 'NONE' | 'GENERATED' | 'GRADED';
   practice: ArticlePractice | null;
-  /** topicDescription 由 POLA-92-2 引入，未合入时缺失——前端容忍式渲染。 */
-  topic: { topicId: number; topicTitle: string; topicDescription?: string } | null;
+  /** topicDescription 由 POLA-94 后端随 locale 解析返回（可为 null）；前端容忍式渲染。 */
+  topic: { topicId: number; topicTitle: string; topicDescription?: string | null } | null;
   level: string;
 }
 

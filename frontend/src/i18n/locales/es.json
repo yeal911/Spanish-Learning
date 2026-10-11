@@ -59,6 +59,7 @@
     },
     "dailyTask": {
       "title": "Estudio de hoy",
+      "todayTopicLabel": "Topic de hoy",
       "stage1": "Input",
       "stage2": "Repaso SRS",
       "stage3": "Escenario",
@@ -294,6 +295,8 @@
       "level": "Nivel",
       "sortOrder": "Orden",
       "topicTitle": "Título del tema",
+      "descriptionZh": "Descripción del tema (chino)",
+      "descriptionEn": "Descripción del tema (inglés)",
       "grammarFocus": "Gramática",
       "errorTagKeys": "Etiquetas de error (separadas por comas)",
       "vocabEntryIds": "IDs de vocabulario (separados por comas)",

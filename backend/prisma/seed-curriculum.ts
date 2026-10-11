@@ -53,6 +53,7 @@ export async function seedCurriculum(prisma: PrismaClient = fallbackPrisma): Pro
       sortOrder: topic.sortOrder,
       title: topic.title,
       titleLocal: JSON.stringify(topic.titleLocal),
+      descriptionLocal: JSON.stringify(topic.description),
       grammarFocus: topic.grammarFocus,
       errorTagKeys: JSON.stringify(topic.errorTagKeys),
     };
