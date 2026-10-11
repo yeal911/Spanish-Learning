@@ -814,3 +814,138 @@ test('students：账号 CRUD + 重置密码 + 重置进度 + learning-report + r
   assert.equal(notFound.statusCode, 400);
   assert.equal(notFound.json().error.code, 'VALIDATION_INVALID_PARAM');
 });
+
+test('students：PUT 改邮箱 / 密码（POLA-84-5 编辑补齐）', async () => {
+  const created = await inject('POST', '/api/v1/admin/students', {
+    email: 'edit-me@example.com',
+    username: 'Edit Me',
+    password: 'password123',
+  });
+  assert.equal(created.statusCode, 200);
+  const id = created.json().id;
+
+  // 改邮箱 + 改密码
+  const updated = await inject('PUT', `/api/v1/admin/students/${id}`, {
+    email: 'edited@example.com',
+    password: 'changed-password-1',
+  });
+  assert.equal(updated.statusCode, 200);
+  assert.equal(updated.json().email, 'edited@example.com');
+
+  // 新邮箱 + 新密码可登录
+  const relogin = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/student-login',
+    payload: { identifier: 'edited@example.com', password: 'changed-password-1' },
+  });
+  assert.equal(relogin.statusCode, 200);
+
+  // 改邮箱撞他人 → 400
+  const dupEmail = await inject('PUT', `/api/v1/admin/students/${id}`, {
+    email: 'student@example.com',
+  });
+  assert.equal(dupEmail.statusCode, 400);
+  assert.equal(dupEmail.json().error.details.field, 'email');
+
+  // 清理
+  const removed = await inject('DELETE', `/api/v1/admin/students/${id}`);
+  assert.equal(removed.statusCode, 200);
+});
+
+test('students：删除级联清理全部数据 + 守卫拒删管理员 + 不存在 id 报错（POLA-84-5）', async () => {
+  const created = await inject('POST', '/api/v1/admin/students', {
+    email: 'to-delete@example.com',
+    username: 'To Delete',
+    password: 'password123',
+  });
+  assert.equal(created.statusCode, 200);
+  const id = created.json().id;
+
+  // 造全量子表数据（覆盖级联删除面）
+  const topic = await prisma.topic.findFirstOrThrow({ where: { level: 'A1' } });
+  const publicEntry = await prisma.vocabEntry.findFirstOrThrow({ where: { isUserCreated: false } });
+  const privateEntry = await prisma.vocabEntry.create({
+    data: {
+      word: 'privado-delete-test',
+      wordType: 'NOUN',
+      translationZh: '私有',
+      translationEn: 'private',
+      isActive: true,
+      isUserCreated: true,
+      createdByUserId: id,
+    },
+  });
+  const uv = await prisma.userVocabulary.create({
+    data: { userId: id, vocabEntryId: publicEntry.id, topicId: topic.id, nextReviewAt: new Date() },
+  });
+  await prisma.vocabReviewLog.create({
+    data: { userId: id, vocabId: uv.id, grade: 'GOOD', intervalBefore: 0, intervalAfter: 1 },
+  });
+  await prisma.dailyLog.create({ data: { userId: id, topicId: topic.id, date: new Date() } });
+  await prisma.learningEvent.create({ data: { userId: id, type: 'SESSION_START', payload: '{}' } });
+  await prisma.userTopicProgress.create({ data: { userId: id, topicId: topic.id, status: 'COMPLETED' } });
+  await prisma.userErrorTagStat.create({
+    data: { userId: id, errorTagKey: 'VERB_CONJ', lastSeenAt: new Date() },
+  });
+  await prisma.userSkillMastery.create({ data: { userId: id, skill: 'VOCAB' } });
+  await prisma.articlePractice.create({
+    data: {
+      userId: id,
+      topicId: topic.id,
+      level: 'A1',
+      locale: 'zh-CN',
+      title: 'Título',
+      article: 'Texto',
+      questions: '[]',
+      practiceDate: new Date(),
+    },
+  });
+  await prisma.llmCallLog.create({
+    data: {
+      agentKey: 'TUTOR',
+      userId: id,
+      latencyMs: 1,
+      requestPrompt: 'p',
+      responseBody: 'r',
+      status: 'SUCCESS',
+    },
+  });
+
+  // 守卫：目标 id 撞管理员账号 → 403 ADMIN_CANNOT_DELETE_ADMIN，数据不动
+  const collisionAdmin = await prisma.adminUser.create({
+    data: { id, username: `guard-admin-${id}`, passwordHash: 'x', role: 'SUPER_ADMIN' },
+  });
+  const guarded = await inject('DELETE', `/api/v1/admin/students/${id}`);
+  assert.equal(guarded.statusCode, 403);
+  assert.equal(guarded.json().error.code, 'ADMIN_CANNOT_DELETE_ADMIN');
+  assert.ok(await prisma.user.findUnique({ where: { id } }));
+  assert.equal(await prisma.userVocabulary.count({ where: { userId: id } }), 1);
+  await prisma.adminUser.delete({ where: { id: collisionAdmin.id } });
+
+  // 删除：单事务级联清理
+  const removed = await inject('DELETE', `/api/v1/admin/students/${id}`);
+  assert.equal(removed.statusCode, 200);
+  assert.equal(removed.json().deletedUserId, id);
+
+  // 各子表该 userId 数据清零
+  assert.equal(await prisma.vocabReviewLog.count({ where: { userId: id } }), 0);
+  assert.equal(await prisma.userVocabulary.count({ where: { userId: id } }), 0);
+  assert.equal(await prisma.dailyLog.count({ where: { userId: id } }), 0);
+  assert.equal(await prisma.learningEvent.count({ where: { userId: id } }), 0);
+  assert.equal(await prisma.userTopicProgress.count({ where: { userId: id } }), 0);
+  assert.equal(await prisma.userErrorTagStat.count({ where: { userId: id } }), 0);
+  assert.equal(await prisma.userSkillMastery.count({ where: { userId: id } }), 0);
+  assert.equal(await prisma.articlePractice.count({ where: { userId: id } }), 0);
+  assert.equal(await prisma.llmCallLog.count({ where: { userId: id } }), 0);
+  // 私有词条联动删除，公共词条保留
+  assert.equal(await prisma.vocabEntry.count({ where: { createdByUserId: id } }), 0);
+  assert.equal(await prisma.vocabEntry.findUnique({ where: { id: privateEntry.id } }), null);
+  assert.ok(await prisma.vocabEntry.findUnique({ where: { id: publicEntry.id } }));
+  // user 行已删
+  assert.equal(await prisma.user.findUnique({ where: { id } }), null);
+
+  // 不存在的学生 → 400
+  const notFound = await inject('DELETE', '/api/v1/admin/students/999999');
+  assert.equal(notFound.statusCode, 400);
+  assert.equal(notFound.json().error.code, 'VALIDATION_INVALID_PARAM');
+});

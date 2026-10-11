@@ -433,6 +433,12 @@
       "progressReset": "Learning progress cleared (account kept)",
       "freeze": "Suspend",
       "unfreeze": "Unsuspend",
+      "editTitle": "Edit: {{name}}",
+      "newPasswordOptional": "New password (optional, min 8 chars, blank = unchanged)",
+      "deleteConfirmTitle": "Delete student \"{{name}}\"?",
+      "deleteConfirmBody": "This also deletes all of the student's data: practice and review records, vocabulary book, daily study logs, learning events, topic progress, weakness profile, skill mastery, article practices, LLM call logs, and their privately added vocab entries — then the account itself.",
+      "deleteConfirmNote": "This action cannot be undone.",
+      "deleted": "Student {{name}} and all their data have been deleted",
       "empty": "No students match the filters.",
       "stats": {
         "vocab": "Vocab size",
@@ -581,6 +587,7 @@
     "LLM_TIMEOUT": "AI service timed out. Please try again later.",
     "RATE_LIMITED": "Too many requests. Please slow down and retry.",
     "ROUTE_NOT_FOUND": "Endpoint not found.",
+    "ADMIN_CANNOT_DELETE_ADMIN": "Admin accounts cannot be deleted.",
     "INTERNAL_ERROR": "Internal server error. Please try again later.",
     "NETWORK_ERROR": "Network error. Check your connection and retry.",
     "UNKNOWN": "Unknown error. Please try again later."

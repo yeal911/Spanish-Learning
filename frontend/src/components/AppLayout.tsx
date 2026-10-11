@@ -50,10 +50,18 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
 
   return (
     <div className="flex h-full flex-col">
-      {/* 品牌区 */}
+      {/* 品牌区 + 当前登录身份（POLA-84-5：身份显示从底部移到左上角） */}
       <div className="px-5 pb-4 pt-6">
         <h1 className="text-lg font-bold text-brand-600">{t('app.title')}</h1>
         <p className="mt-0.5 text-xs text-neutral-500">{t('app.tagline')}</p>
+        <div className="mt-2 min-w-0">
+          <p className="truncate text-sm font-medium text-neutral-700" title={displayName}>
+            {displayName}
+          </p>
+          <span className="mt-1 inline-block rounded-full bg-accent-100 px-2 py-0.5 text-xs text-accent-700">
+            {t(roleKey)}
+          </span>
+        </div>
       </div>
 
       {/* 角色感知导航 */}
@@ -80,16 +88,8 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
         </ul>
       </nav>
 
-      {/* 底部：用户信息 / 语言切换 / 退出 */}
+      {/* 底部：语言切换 / 退出（身份显示已上移至左上角品牌区） */}
       <div className="space-y-3 border-t border-neutral-100 px-5 py-4">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-neutral-700" title={displayName}>
-            {displayName}
-          </p>
-          <span className="mt-1 inline-block rounded-full bg-accent-100 px-2 py-0.5 text-xs text-accent-700">
-            {t(roleKey)}
-          </span>
-        </div>
         <LanguageSwitcher compact />
         <button
           type="button"

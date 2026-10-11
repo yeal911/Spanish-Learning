@@ -479,7 +479,9 @@ export function fetchStudentDetail(id: number): Promise<AdminStudentDetail> {
 export function updateStudent(
   id: number,
   input: Partial<{
+    email: string;
     username: string;
+    password: string;
     currentLevel: string;
     interests: string | null;
     dailyGoalMin: number;
@@ -493,6 +495,11 @@ export function updateStudent(
     method: 'PUT',
     json: input,
   });
+}
+
+/** 删除学生（POLA-84-5）：后端单事务级联清理该生全部数据。 */
+export function deleteStudent(id: number): Promise<{ deletedUserId: number }> {
+  return apiFetch<{ deletedUserId: number }>(`/admin/students/${id}`, { method: 'DELETE' });
 }
 
 export function resetStudentPassword(id: number, newPassword?: string): Promise<{ id: number; generatedPassword?: string }> {

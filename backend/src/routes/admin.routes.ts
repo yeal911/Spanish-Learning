@@ -13,7 +13,8 @@
  * - 学习分析   GET /admin/analytics/overview（级别分布 / 日活跃 / 得分趋势 / at-risk，§6.4）
  * - 错误标签   GET/PUT /admin/error-tags*（启用/停用、多语标签名，§9.4）
  * - 定时任务   GET /admin/jobs、POST /admin/jobs/:jobKey/run（§12.2 手动触发验证）
- * - 学生管理   GET/POST/PUT /admin/students*（CRUD、重置密码、重置进度、risk 过滤、learning-report）
+ * - 学生管理   GET/POST/PUT/DELETE /admin/students*（CRUD、重置密码、重置进度、
+ *              级联删除、risk 过滤、learning-report）
  */
 import bcrypt from 'bcryptjs';
 import type { FastifyInstance } from 'fastify';
@@ -101,7 +102,9 @@ const studentCreateSchema = z.object({
 });
 
 const studentUpdateSchema = z.object({
+  email: z.string().email().optional(), // POLA-84-5 编辑补齐：邮箱可改（唯一约束前置校验）
   username: z.string().min(1).optional(),
+  password: z.string().min(8).optional(), // POLA-84-5 编辑补齐：直接改密（哈希后落库）
   currentLevel: z.enum(LEVELS).optional(),
   interests: z.string().nullable().optional(),
   dailyGoalMin: z.number().int().min(5).max(240).optional(),
@@ -1141,6 +1144,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'STUDENT', id, reason: 'NOT_FOUND' });
       }
       const input = parseBody(studentUpdateSchema, req.body);
+      // email 唯一约束：改邮箱撞他人提前返回结构化错误
+      if (input.email !== undefined && input.email !== student.email) {
+        const duplicateEmail = await prisma.user.findUnique({ where: { email: input.email } });
+        if (duplicateEmail) {
+          throw new AppError('VALIDATION_INVALID_PARAM', { field: 'email', reason: 'DUPLICATE' });
+        }
+      }
       // username 唯一约束（POLA-67）：改名撞他人重名提前返回结构化错误
       if (input.username !== undefined && input.username !== student.username) {
         const duplicateName = await prisma.user.findUnique({ where: { username: input.username } });
@@ -1151,7 +1161,11 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       const updated = await prisma.user.update({
         where: { id },
         data: {
+          ...(input.email !== undefined ? { email: input.email } : {}),
           ...(input.username !== undefined ? { username: input.username } : {}),
+          ...(input.password !== undefined
+            ? { passwordHash: await bcrypt.hash(input.password, 10) }
+            : {}),
           ...(input.currentLevel !== undefined ? { currentLevel: input.currentLevel } : {}),
           ...(input.interests !== undefined ? { interests: input.interests } : {}),
           ...(input.dailyGoalMin !== undefined ? { dailyGoalMin: input.dailyGoalMin } : {}),
@@ -1203,6 +1217,41 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         prisma.user.update({ where: { id }, data: { lastStudyAt: null } }),
       ]);
       return { id, resetAt: new Date().toISOString() };
+    },
+  );
+
+  // 删除学生（POLA-84-5）：单事务级联清理该生全部数据（数据面 = reset-progress 扩全），
+  // 含文章练习、LLM 调用日志与其手动补录的私有词条（POLA-76），最后删 user 行。
+  app.delete<{ Params: { id: string } }>(
+    '/api/v1/admin/students/:id',
+    { preHandler: adminAuth },
+    async (req) => {
+      const id = Number(req.params.id);
+      const student = await prisma.user.findUnique({ where: { id } });
+      if (!student) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'STUDENT', id, reason: 'NOT_FOUND' });
+      }
+      // 守卫：绝不误删管理员——目标 id 撞管理员账号、或即当前登录账号本身 → 403
+      const adminCollision = await prisma.adminUser.findUnique({ where: { id } });
+      if (adminCollision || req.user?.id === id) {
+        throw new AppError('ADMIN_CANNOT_DELETE_ADMIN', { id });
+      }
+      await prisma.$transaction([
+        prisma.vocabReviewLog.deleteMany({ where: { userId: id } }),
+        prisma.userVocabulary.deleteMany({ where: { userId: id } }),
+        prisma.dailyLog.deleteMany({ where: { userId: id } }),
+        prisma.learningEvent.deleteMany({ where: { userId: id } }),
+        prisma.userTopicProgress.deleteMany({ where: { userId: id } }),
+        prisma.userErrorTagStat.deleteMany({ where: { userId: id } }),
+        prisma.userSkillMastery.deleteMany({ where: { userId: id } }),
+        prisma.articlePractice.deleteMany({ where: { userId: id } }),
+        // LlmCallLog.userId 无级联（可选关系默认 SetNull）→ 显式删除，避免留下孤儿日志
+        prisma.llmCallLog.deleteMany({ where: { userId: id } }),
+        // 该生手动补录的私有词条联动删除；公共词条（isUserCreated=false）保留
+        prisma.vocabEntry.deleteMany({ where: { isUserCreated: true, createdByUserId: id } }),
+        prisma.user.delete({ where: { id } }),
+      ]);
+      return { deletedUserId: id };
     },
   );
 

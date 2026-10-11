@@ -433,6 +433,12 @@
       "progressReset": "Progreso borrado (cuenta conservada)",
       "freeze": "Suspender",
       "unfreeze": "Reactivar",
+      "editTitle": "Editar: {{name}}",
+      "newPasswordOptional": "Nueva contraseña (opcional, mín. 8 caracteres; en blanco = sin cambios)",
+      "deleteConfirmTitle": "¿Eliminar al estudiante «{{name}}»?",
+      "deleteConfirmBody": "También se eliminarán todos sus datos: registros de práctica y repaso, vocabulario personal, registros diarios de estudio, eventos de aprendizaje, progreso por temas, perfil de debilidades, dominio de habilidades, prácticas de artículo y registros de llamadas LLM, junto con sus entradas de vocabulario privadas, y finalmente la propia cuenta.",
+      "deleteConfirmNote": "Esta acción no se puede deshacer.",
+      "deleted": "El estudiante {{name}} y todos sus datos han sido eliminados",
       "empty": "Ningún estudiante coincide con los filtros.",
       "stats": {
         "vocab": "Vocabulario",
@@ -581,6 +587,7 @@
     "LLM_TIMEOUT": "El servicio de IA ha tardado demasiado. Inténtalo más tarde.",
     "RATE_LIMITED": "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.",
     "ROUTE_NOT_FOUND": "Endpoint no encontrado.",
+    "ADMIN_CANNOT_DELETE_ADMIN": "No se pueden eliminar cuentas de administrador.",
     "INTERNAL_ERROR": "Error interno del servidor. Inténtalo más tarde.",
     "NETWORK_ERROR": "Error de red. Comprueba tu conexión e inténtalo de nuevo.",
     "UNKNOWN": "Error desconocido. Inténtalo más tarde."
