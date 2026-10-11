@@ -59,6 +59,7 @@ model User {
   skillMastery   UserSkillMastery[]
   llmLogs        LlmCallLog[]
   articlePractices ArticlePractice[]
+  knowledgePoints  UserKnowledgePoint[]
 }
 
 // -------------------- 2. 大纲与学习进度 --------------------
@@ -259,9 +260,20 @@ model ArticlePractice {
   answers      String? // JSON: [{ "questionId": 1, "answer": "..." }]（提交时写入）
   grading      String? // JSON: { "results": [{ "questionId", "correct", "feedback" }], "overallComment", "score" }
   score        Int? // 1-100（批改完成时写入；正确数/15×100，下限 1）
-  status       String    @default("GENERATED") // GENERATED, GRADED
+  status       String    @default("GENERATED") // GENERATED, SUBMITTED, GRADED（SUBMITTED = 作答已落库、批改未完成/失败，POLA-103 两阶段提交）
   practiceDate DateTime // 练习日 = localDayStartUtc(now, User.timezone)，每日一篇判定依据
   submittedAt  DateTime?
+  // AUTHOR 同次调用生成的生词列表（POLA-103）：
+  // JSON: [{ "word", "translationZh", "translationEn", "wordType", "exampleSentence"? }]
+  vocabulary   String?
+  // 作答耗时（秒），提交时随 payload 写入，仅供学生参考（POLA-103）
+  durationSec  Int?
+  // REFLECTOR 知识点总结输出（POLA-103）：
+  // JSON: { "knowledgePoints": [{ "title", "explanation", "example"? }],
+  //         "vocabulary": [{ "word", "translationZh", "translationEn", "wordType" }] }
+  summary      String?
+  // 最近一次总结生成时间（UTC）
+  summarizedAt DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -269,6 +281,24 @@ model ArticlePractice {
   topic Topic @relation(fields: [topicId], references: [id])
 
   @@unique([userId, practiceDate])
+}
+
+// 学生知识点沉淀表（POLA-103）：REFLECTOR 总结的结构化知识点入库，
+// 关联来源练习与 Topic，供后续复习/弱点分析查询。
+model UserKnowledgePoint {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  // 来源 ArticlePractice ID（练习总结入库时写入）
+  practiceId  Int?
+  topicId     Int?
+  title       String // 知识点标题（如 "querer que + 虚拟式"）
+  explanation String // 结构化讲解（JSON 或 Markdown，按总结原文沉淀）
+  errorTagKey String? // 可选：关联 ErrorTag.key
+  createdAt   DateTime @default(now()) // UTC
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 // -------------------- 6. LLM 与 Agent 配置监控 --------------------
