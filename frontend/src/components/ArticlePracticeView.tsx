@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import ArticleSummarySection from './ArticleSummarySection';
 import ArticleVocabularyPanel from './ArticleVocabularyPanel';
 import type {
   ArticlePractice,
@@ -16,6 +17,8 @@ import type {
  * 「正确 {{correct}}/{{total}}」（分母为已作答数，与后端 score 口径一致）；
  * 未作答的题目显示「未作答」徽标，不显示 ✓/✗、不计入小结。
  * GENERATED（未作答）渲染文章与题目、无批改徽标/得分/总评。
+ * GRADED 且已生成总结（POLA-103-7）时底部渲染知识点与生词区——
+ * 「每日文章」结果态传入 onRemoveVocab 提供红 X 移除，详情页只读。
  * 时间展示走 Intl（ISO-8601 UTC 入参）。
  */
 
@@ -101,7 +104,16 @@ function GradedQuestion({
   );
 }
 
-export default function ArticlePracticeView({ practice }: { practice: ArticlePractice }) {
+export default function ArticlePracticeView({
+  practice,
+  removedVocab,
+  onRemoveVocab,
+}: {
+  practice: ArticlePractice;
+  /** 已被红 X 移除的词（仅「每日文章」结果态传入）。 */
+  removedVocab?: ReadonlySet<string>;
+  onRemoveVocab?: (word: string) => void;
+}) {
   const { t, i18n } = useTranslation();
 
   const dateFormatter = useMemo(
@@ -232,6 +244,15 @@ export default function ArticlePracticeView({ practice }: { practice: ArticlePra
           </h3>
           <p className="mt-1.5 text-sm leading-relaxed text-neutral-700">{practice.grading.overallComment}</p>
         </div>
+      )}
+
+      {/* 知识点总结（POLA-103-7）：GRADED 且已生成时渲染，「练习记录」详情页共用（只读） */}
+      {practice.summary && (
+        <ArticleSummarySection
+          summary={practice.summary}
+          removedVocab={removedVocab}
+          onRemoveVocab={onRemoveVocab}
+        />
       )}
     </div>
   );

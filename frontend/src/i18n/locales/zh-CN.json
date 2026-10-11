@@ -143,7 +143,17 @@
       "regenerateConfirm": "将重新生成文章、题目与生词，并替换当前已生成的内容，确定继续吗？",
       "regenerating": "生成中…",
       "vocabTitle": "生词",
-      "timerLabel": "学习计时"
+      "timerLabel": "学习计时",
+      "submittedNote": "作答已保存，批改未完成。点击「重新批改」重试，作答不会丢失。",
+      "regrade": "重新批改",
+      "summarize": "总结",
+      "summarizing": "总结生成中…",
+      "knowledgePointsTitle": "知识点",
+      "vocabularyTitle": "生词",
+      "removeVocabAriaLabel": "移除生词：{{word}}",
+      "saveKnowledge": "入库",
+      "saveKnowledgeDone": "已入库",
+      "saveKnowledgeSuccess": "知识点与生词已入库。"
     },
     "practiceHistory": {
       "title": "练习记录",
@@ -597,6 +607,8 @@
     "TOPIC_NOT_FOUND": "Topic 不存在",
     "ARTICLE_PRACTICE_NOT_FOUND": "文章练习不存在",
     "ARTICLE_PRACTICE_ALREADY_SUBMITTED": "该练习已提交批改，不能重复提交",
+    "ARTICLE_PRACTICE_NOT_SUBMITTED": "该练习当前无需重新批改",
+    "ARTICLE_PRACTICE_SUMMARY_NOT_READY": "批改完成后才能生成总结",
     "VOCAB_TRANSLATION_REQUIRED": "词典外生词需补充中英文释义",
     "VOCAB_WORD_INVALID": "单词为空或过长",
     "CONTENT_GENERATION_FAILED": "内容生成失败，请稍后重试",

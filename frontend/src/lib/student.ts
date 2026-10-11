@@ -384,14 +384,15 @@ export interface ArticlePracticeVocab {
   exampleSentence?: string | null;
 }
 
-/** REFLECTOR 知识点总结（POLA-103-5；渲染由 POLA-103-7 承载，类型先备齐）。 */
+/** REFLECTOR 结构化知识点（POLA-103-5，summary.knowledgePoints 元素；渲染由 POLA-103-7 承载）。 */
 export interface ArticlePracticeSummaryKnowledgePoint {
   title: string;
   explanation: string;
+  /** 西语例句（可选）。 */
   example?: string;
 }
 
-/** REFLECTOR 总结生词（展示用；入库走 vocab-book 复用链）。 */
+/** REFLECTOR 总结生词（summary.vocabulary 元素；展示用，入库走 vocab-book 复用链）。 */
 export interface ArticlePracticeSummaryVocab {
   word: string;
   translationZh: string;
@@ -399,6 +400,7 @@ export interface ArticlePracticeSummaryVocab {
   wordType: 'NOUN' | 'VERB' | 'ADJ' | 'PHRASE';
 }
 
+/** 批改总结（POLA-103-5）：GRADED 后由「总结」触发 REFLECTOR 生成并全量沉淀；渲染由 POLA-103-7 承载。 */
 export interface ArticlePracticeSummary {
   knowledgePoints: ArticlePracticeSummaryKnowledgePoint[];
   vocabulary: ArticlePracticeSummaryVocab[];
@@ -411,7 +413,7 @@ export interface ArticlePractice {
   level: string;
   title: string;
   article: string;
-  /** POLA-103-4 两阶段提交：SUBMITTED = 作答已落库、批改未完成。 */
+  /** POLA-103-4 两阶段提交：SUBMITTED = 作答已落库、批改未完成，可由 grade 端点重试。 */
   status: 'GENERATED' | 'SUBMITTED' | 'GRADED';
   practiceDate: string;
   createdAt: string;
@@ -468,6 +470,31 @@ export function regenerateArticlePractice(id: number): Promise<ArticlePractice> 
   return apiFetch<ArticlePractice>(`/student/article-practice/${id}/regenerate`, {
     method: 'POST',
   });
+}
+
+/** 批改失败重试（POLA-103-4）：读已落库作答重新批改，仅 SUBMITTED 态可重试。 */
+export function gradeArticlePractice(id: number): Promise<ArticlePractice> {
+  return apiFetch<ArticlePractice>(`/student/article-practice/${id}/grade`, {
+    method: 'POST',
+  });
+}
+
+/** 知识点总结（POLA-103-5）：REFLECTOR 结构化总结并沉淀 summary / summarizedAt。 */
+export function summarizeArticlePractice(id: number): Promise<ArticlePractice> {
+  return apiFetch<ArticlePractice>(`/student/article-practice/${id}/summary`, {
+    method: 'POST',
+  });
+}
+
+/** 总结入库（POLA-103-5）：知识点写 UserKnowledgePoint + 生词复用 vocab-book 入本链。 */
+export function saveArticleKnowledge(
+  id: number,
+  vocabWords: string[],
+): Promise<{ savedKnowledgePointCount: number; savedVocabCount: number }> {
+  return apiFetch<{ savedKnowledgePointCount: number; savedVocabCount: number }>(
+    `/student/article-practice/${id}/knowledge/save`,
+    { method: 'POST', json: { vocabWords } },
+  );
 }
 
 /** 练习记录列表项（不含正文与题目，POLA-79-1）。 */
