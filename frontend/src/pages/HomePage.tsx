@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { fetchAdminOverview, type AdminOverview } from '../lib/auth';
 import { ApiError } from '../lib/api';
-import { StatCard } from '../components/ui';
+import { StatCard } from '@/components/ui/stat-card';
 
 /**
  * 首页（POLA-60-5 视觉升级）：

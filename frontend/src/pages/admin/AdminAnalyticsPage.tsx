@@ -9,19 +9,15 @@ import {
   type JobStatus,
   type RiskFlag,
 } from '../../lib/admin';
-import {
-  Card,
-  EmptyState,
-  ErrorBanner,
-  PageHeader,
-  Skeleton,
-  StatCard,
-  SuccessNotice,
-  secondaryButtonSmClass,
-  tdClass,
-  thClass,
-  trClass,
-} from './ui';
+import { SectionCard } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorBanner } from '@/components/ui/error-banner';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { StatCard } from '@/components/ui/stat-card';
+import { SuccessNotice } from '@/components/ui/success-notice';
+import { Button } from '@/components/ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 /**
  * 学习分析页（§6.4 / §8 /admin/analytics）：
@@ -107,9 +103,9 @@ export default function AdminAnalyticsPage() {
       <>
         <PageHeader sticky title={t('admin.nav.analytics')} description={t('admin.analytics.description')} />
         {error !== null && <ErrorBanner error={error} />}
-        <Card>
+        <SectionCard>
           <Skeleton rows={6} />
-        </Card>
+        </SectionCard>
       </>
     );
   }
@@ -132,7 +128,7 @@ export default function AdminAnalyticsPage() {
         <StatCard label={t('admin.analytics.statTotalStudents')} value={overview.totalStudents} />
       </div>
 
-      <Card title={t('admin.analytics.groupTitle')}>
+      <SectionCard title={t('admin.analytics.groupTitle')}>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1">
             <p className="text-xs uppercase tracking-wide text-foreground-faint">
@@ -169,15 +165,15 @@ export default function AdminAnalyticsPage() {
             {t('admin.analytics.scoreTrend')}
           </p>
           <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-border-soft">
-                  <th className={thClass}>{t('admin.analytics.colDate')}</th>
-                  <th className={thClass}>{t('admin.analytics.colAvgScore')}</th>
-                  <th className={thClass}>{t('admin.analytics.colActiveCount')}</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('admin.analytics.colDate')}</TableHead>
+                  <TableHead>{t('admin.analytics.colAvgScore')}</TableHead>
+                  <TableHead>{t('admin.analytics.colActiveCount')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {overview.scoreTrend
                   .slice()
                   .reverse()
@@ -186,24 +182,24 @@ export default function AdminAnalyticsPage() {
                       (d) => d.date === point.date,
                     );
                     return (
-                      <tr key={point.date} className={trClass}>
-                        <td className={`${tdClass} text-muted-foreground`}>
+                      <TableRow key={point.date}>
+                        <TableCell className="text-muted-foreground">
                           {dateFormatter.format(new Date(point.date))}
-                        </td>
-                        <td className={`${tdClass} font-medium text-foreground-secondary`}>
+                        </TableCell>
+                        <TableCell className="font-medium text-foreground-secondary">
                           {point.avgScore === null ? '—' : point.avgScore}
-                        </td>
-                        <td className={`${tdClass} text-muted-foreground`}>{activity?.activeCount ?? 0}</td>
-                      </tr>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">{activity?.activeCount ?? 0}</TableCell>
+                      </TableRow>
                     );
                   })}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         </div>
-      </Card>
+      </SectionCard>
 
-      <Card title={t('admin.analytics.atRiskTitle')}>
+      <SectionCard title={t('admin.analytics.atRiskTitle')}>
         <div className="mb-3 flex flex-wrap items-center gap-3 text-[13px] text-muted-foreground">
           <span>
             {overview.atRisk.lastScanAt
@@ -230,29 +226,29 @@ export default function AdminAnalyticsPage() {
           <EmptyState>{t('admin.analytics.noRiskStudents')}</EmptyState>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-border-soft">
-                  <th className={thClass}>{t('admin.analytics.colStudent')}</th>
-                  <th className={thClass}>{t('admin.analytics.colLevel')}</th>
-                  <th className={thClass}>{t('admin.analytics.colLastStudy')}</th>
-                  <th className={thClass}>{t('admin.analytics.colRiskFlags')}</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('admin.analytics.colStudent')}</TableHead>
+                  <TableHead>{t('admin.analytics.colLevel')}</TableHead>
+                  <TableHead>{t('admin.analytics.colLastStudy')}</TableHead>
+                  <TableHead>{t('admin.analytics.colRiskFlags')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {overview.atRisk.students.map((s) => (
-                  <tr key={s.id} className={trClass}>
-                    <td className={tdClass}>
+                  <TableRow key={s.id}>
+                    <TableCell>
                       <span className="font-medium text-foreground-secondary">{s.username}</span>
                       <span className="ml-2 text-xs text-foreground-faint">{s.email}</span>
-                    </td>
-                    <td className={`${tdClass} text-foreground-tertiary`}>{s.currentLevel}</td>
-                    <td className={`${tdClass} text-xs text-muted-foreground`}>
+                    </TableCell>
+                    <TableCell className="text-foreground-tertiary">{s.currentLevel}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
                       {s.lastStudyAt
                         ? dateTimeFormatter.format(new Date(s.lastStudyAt))
                         : t('admin.students.neverStudied')}
-                    </td>
-                    <td className={tdClass}>
+                    </TableCell>
+                    <TableCell>
                       <div className="flex flex-wrap gap-1.5">
                         {s.riskFlags.map((flag) => (
                           <span
@@ -263,16 +259,16 @@ export default function AdminAnalyticsPage() {
                           </span>
                         ))}
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )}
-      </Card>
+      </SectionCard>
 
-      <Card title={t('admin.analytics.jobsTitle')}>
+      <SectionCard title={t('admin.analytics.jobsTitle')}>
         <ul className="divide-y divide-border-soft">
           {jobs.map((job) => (
             <li key={job.jobKey} className="flex items-center gap-3 py-2 hover:bg-muted">
@@ -291,19 +287,19 @@ export default function AdminAnalyticsPage() {
                     : t('admin.analytics.jobNeverRun')}
                 </p>
               </div>
-              <button
+              <Button
                 type="button"
-                className={secondaryButtonSmClass}
+                variant="secondary" size="sm"
                 onClick={() => handleRunJob(job.jobKey)}
                 disabled={busyJob !== null}
               >
                 {busyJob === job.jobKey ? t('common.loading') : t('admin.analytics.jobRunNow')}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
         <p className="mt-3 text-xs text-foreground-faint">{t('admin.analytics.jobsNotice')}</p>
-      </Card>
+      </SectionCard>
     </>
   );
 }

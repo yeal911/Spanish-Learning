@@ -11,19 +11,16 @@ import {
   type VocabEntryInput,
 } from '../../lib/admin';
 import { ApiError } from '../../lib/api';
-import {
-  Card,
-  DotBadge,
-  EmptyState,
-  ErrorBanner,
-  PageHeader,
-  Skeleton,
-  SuccessNotice,
-  dangerButtonSmClass,
-  inputClass,
-  primaryButtonClass,
-  secondaryButtonSmClass,
-} from './ui';
+import { DotBadge } from '@/components/ui/badge';
+import { SectionCard } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorBanner } from '@/components/ui/error-banner';
+import { inputClass } from '@/components/ui/input';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { SuccessNotice } from '@/components/ui/success-notice';
+import { Button, labelButtonSmClass } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 /**
  * 词汇字典页（§8 /admin/vocab）：
@@ -197,10 +194,10 @@ export default function AdminVocabPage() {
         description={t('admin.vocab.description')}
         actions={
           <>
-            <button type="button" className={secondaryButtonSmClass} onClick={handleExport}>
+            <Button type="button" variant="secondary" size="sm" onClick={handleExport}>
               {t('admin.vocab.export')}
-            </button>
-            <label className={secondaryButtonSmClass}>
+            </Button>
+            <label className={labelButtonSmClass}>
               {t('admin.vocab.import')}
               <input
                 type="file"
@@ -213,9 +210,9 @@ export default function AdminVocabPage() {
                 }}
               />
             </label>
-            <button type="button" className={primaryButtonClass} onClick={startCreate}>
+            <Button type="button" onClick={startCreate}>
               {t('admin.vocab.create')}
-            </button>
+            </Button>
           </>
         }
       />
@@ -223,10 +220,10 @@ export default function AdminVocabPage() {
       {error !== null && <ErrorBanner error={error} />}
       {notice && <div className="mb-3"><SuccessNotice message={notice} /></div>}
 
-      <Card>
+      <SectionCard>
         <div className="mb-3 flex flex-wrap gap-2">
-          <input
-            className={`${inputClass} max-w-xs`}
+          <Input
+            className="max-w-xs"
             placeholder={t('admin.vocab.searchPlaceholder')}
             value={search}
             onChange={(e) => {
@@ -267,50 +264,50 @@ export default function AdminVocabPage() {
                       {t(`admin.vocab.type${entry.wordType}`)} · {entry.translationZh} · {entry.translationEn}
                     </p>
                   </div>
-                  <button type="button" className={secondaryButtonSmClass} onClick={() => startEdit(entry)}>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => startEdit(entry)}>
                     {t('admin.common.edit')}
-                  </button>
-                  <button type="button" className={dangerButtonSmClass} onClick={() => handleDelete(entry)} disabled={busy}>
+                  </Button>
+                  <Button type="button" variant="danger" size="sm" onClick={() => handleDelete(entry)} disabled={busy}>
                     {t('admin.common.delete')}
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
             <div className="mt-3 flex items-center justify-between text-[13px] text-muted-foreground">
               <span>{t('admin.vocab.total', { count: result.total })}</span>
               <div className="flex items-center gap-2">
-                <button
+                <Button
                   type="button"
-                  className={secondaryButtonSmClass}
+                  variant="secondary" size="sm"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => p - 1)}
                 >
                   {t('admin.common.prevPage')}
-                </button>
+                </Button>
                 <span>
                   {t('admin.common.pageIndicator', { page, total: totalPages })}
                 </span>
-                <button
+                <Button
                   type="button"
-                  className={secondaryButtonSmClass}
+                  variant="secondary" size="sm"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
                 >
                   {t('admin.common.nextPage')}
-                </button>
+                </Button>
               </div>
             </div>
           </>
         )}
-      </Card>
+      </SectionCard>
 
       {formOpen && (
-        <Card title={editing ? t('admin.vocab.editTitle') : t('admin.vocab.createTitle')}>
+        <SectionCard title={editing ? t('admin.vocab.editTitle') : t('admin.vocab.createTitle')}>
           <div className="grid gap-3 md:grid-cols-2">
             <label className="space-y-1">
               <span className="text-xs text-muted-foreground">{t('admin.vocab.word')}</span>
-              <input
-                className={inputClass}
+              <Input
+               
                 value={form.word}
                 onChange={(e) => setForm({ ...form, word: e.target.value })}
               />
@@ -329,16 +326,16 @@ export default function AdminVocabPage() {
             </label>
             <label className="space-y-1">
               <span className="text-xs text-muted-foreground">{t('admin.vocab.translationZh')}</span>
-              <input
-                className={inputClass}
+              <Input
+               
                 value={form.translationZh}
                 onChange={(e) => setForm({ ...form, translationZh: e.target.value })}
               />
             </label>
             <label className="space-y-1">
               <span className="text-xs text-muted-foreground">{t('admin.vocab.translationEn')}</span>
-              <input
-                className={inputClass}
+              <Input
+               
                 value={form.translationEn}
                 onChange={(e) => setForm({ ...form, translationEn: e.target.value })}
               />
@@ -357,8 +354,8 @@ export default function AdminVocabPage() {
             </label>
             <label className="space-y-1">
               <span className="text-xs text-muted-foreground">{t('admin.vocab.exampleSentence')}</span>
-              <input
-                className={inputClass}
+              <Input
+               
                 value={form.exampleSentence}
                 onChange={(e) => setForm({ ...form, exampleSentence: e.target.value })}
               />
@@ -374,17 +371,17 @@ export default function AdminVocabPage() {
             </label>
           </div>
           <div className="mt-4 flex gap-2">
-            <button
+            <Button
               type="button"
-              className={primaryButtonClass}
+             
               onClick={handleSave}
               disabled={busy || !form.word.trim() || !form.translationZh.trim() || !form.translationEn.trim()}
             >
               {busy ? t('common.loading') : t('admin.common.save')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className={secondaryButtonSmClass}
+              variant="secondary" size="sm"
               onClick={() => {
                 setEditing(null);
                 setForm(emptyForm);
@@ -392,9 +389,9 @@ export default function AdminVocabPage() {
               }}
             >
               {t('common.cancel')}
-            </button>
+            </Button>
           </div>
-        </Card>
+        </SectionCard>
       )}
     </>
   );

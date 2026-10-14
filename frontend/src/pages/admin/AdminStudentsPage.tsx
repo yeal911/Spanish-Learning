@@ -13,22 +13,17 @@ import {
   type AdminStudentDetail,
   type LearningReport,
 } from '../../lib/admin';
-import {
-  Card,
-  DotBadge,
-  EmptyState,
-  ErrorBanner,
-  PageHeader,
-  Skeleton,
-  StatCard,
-  SuccessNotice,
-  dangerButtonClass,
-  dangerButtonSmClass,
-  inputClass,
-  primaryButtonClass,
-  secondaryButtonClass,
-  secondaryButtonSmClass,
-} from './ui';
+import { DotBadge } from '@/components/ui/badge';
+import { SectionCard } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorBanner } from '@/components/ui/error-banner';
+import { inputClass } from '@/components/ui/input';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { StatCard } from '@/components/ui/stat-card';
+import { SuccessNotice } from '@/components/ui/success-notice';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 /**
  * 学生管理页（§8 /admin/students）：
@@ -297,19 +292,19 @@ export default function AdminStudentsPage() {
         title={t('admin.students.title')}
         description={t('admin.students.description')}
         actions={
-          <button type="button" className={primaryButtonClass} onClick={() => setCreateOpen((v) => !v)}>
+          <Button type="button" onClick={() => setCreateOpen((v) => !v)}>
             {t('admin.students.create')}
-          </button>
+          </Button>
         }
       />
 
       {error !== null && <ErrorBanner error={error} />}
       {notice && <div className="mb-3"><SuccessNotice message={notice} /></div>}
 
-      <Card>
+      <SectionCard>
         <div className="mb-3 flex flex-wrap gap-2">
-          <input
-            className={`${inputClass} max-w-xs`}
+          <Input
+            className="max-w-xs"
             placeholder={t('admin.students.searchPlaceholder')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -354,40 +349,40 @@ export default function AdminStudentsPage() {
                   <RiskBadges flags={s.riskFlags} />
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
-                  <button type="button" className={secondaryButtonSmClass} onClick={() => openDetail(s.id)}>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => openDetail(s.id)}>
                     {t('admin.students.detail')}
-                  </button>
-                  <button type="button" className={secondaryButtonSmClass} onClick={() => openEdit(s)}>
+                  </Button>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => openEdit(s)}>
                     {t('admin.common.edit')}
-                  </button>
-                  <button type="button" className={dangerButtonSmClass} onClick={() => setDeleting(s)}>
+                  </Button>
+                  <Button type="button" variant="danger" size="sm" onClick={() => setDeleting(s)}>
                     {t('admin.common.delete')}
-                  </button>
+                  </Button>
                 </div>
               </li>
             ))}
           </ul>
         )}
-      </Card>
+      </SectionCard>
 
       {/* 新建账号：默认收起，从顶部主操作展开 */}
       {createOpen && (
-        <Card title={t('admin.students.createTitle')}>
+        <SectionCard title={t('admin.students.createTitle')}>
           <div className="grid gap-3 md:grid-cols-2">
-            <input
-              className={inputClass}
+            <Input
+             
               placeholder={t('login.email')}
               value={createForm.email}
               onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
             />
-            <input
-              className={inputClass}
+            <Input
+             
               placeholder={t('admin.students.username')}
               value={createForm.username}
               onChange={(e) => setCreateForm({ ...createForm, username: e.target.value })}
             />
-            <input
-              className={inputClass}
+            <Input
+             
               type="password"
               placeholder={t('admin.students.password')}
               value={createForm.password}
@@ -404,44 +399,44 @@ export default function AdminStudentsPage() {
                   <option key={l} value={l}>{l}</option>
                 ))}
               </select>
-              <button
+              <Button
                 type="button"
-                className={primaryButtonClass}
+               
                 onClick={handleCreate}
                 disabled={busy || !createForm.email.trim() || !createForm.username.trim() || createForm.password.length < 8}
               >
                 {t('admin.common.add')}
-              </button>
+              </Button>
             </div>
           </div>
-        </Card>
+        </SectionCard>
       )}
 
       {/* 行内编辑（POLA-84-5）：与新建一致的表单，预填当前值 */}
       {editing && (
-        <Card
+        <SectionCard
           title={t('admin.students.editTitle', { name: editing.username })}
           actions={
-            <button type="button" className={secondaryButtonSmClass} onClick={() => setEditing(null)}>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setEditing(null)}>
               {t('common.cancel')}
-            </button>
+            </Button>
           }
         >
           <div className="grid gap-3 md:grid-cols-2">
-            <input
-              className={inputClass}
+            <Input
+             
               placeholder={t('login.email')}
               value={editForm.email}
               onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
             />
-            <input
-              className={inputClass}
+            <Input
+             
               placeholder={t('admin.students.username')}
               value={editForm.username}
               onChange={(e) => setEditForm({ ...editForm, username: e.target.value })}
             />
-            <input
-              className={inputClass}
+            <Input
+             
               type="password"
               placeholder={t('admin.students.newPasswordOptional')}
               value={editForm.password}
@@ -458,17 +453,17 @@ export default function AdminStudentsPage() {
                   <option key={l} value={l}>{l}</option>
                 ))}
               </select>
-              <button
+              <Button
                 type="button"
-                className={primaryButtonClass}
+               
                 onClick={handleEditSave}
                 disabled={busy || !editForm.email.trim() || !editForm.username.trim() || (editForm.password.length > 0 && editForm.password.length < 8)}
               >
                 {t('admin.common.save')}
-              </button>
+              </Button>
             </div>
           </div>
-        </Card>
+        </SectionCard>
       )}
 
       {/* 删除确认（POLA-84-5）：列明级联删除范围，确认后才调 DELETE */}
@@ -481,22 +476,22 @@ export default function AdminStudentsPage() {
             <p className="mt-2 text-sm text-foreground-tertiary">{t('admin.students.deleteConfirmBody')}</p>
             <p className="mt-2 text-xs text-destructive">{t('admin.students.deleteConfirmNote')}</p>
             <div className="mt-4 flex justify-end gap-2">
-              <button
+              <Button
                 type="button"
-                className={secondaryButtonClass}
+                variant="secondary"
                 onClick={() => setDeleting(null)}
                 disabled={busy}
               >
                 {t('common.cancel')}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className={dangerButtonClass}
+                variant="danger"
                 onClick={handleDeleteConfirmed}
                 disabled={busy}
               >
                 {t('admin.common.delete')}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -504,12 +499,12 @@ export default function AdminStudentsPage() {
 
       {/* 详情 + 学习诊断报告 */}
       {detail && (
-        <Card
+        <SectionCard
           title={t('admin.students.detailTitle', { name: detail.username })}
           actions={
-            <button type="button" className={secondaryButtonSmClass} onClick={() => setDetail(null)}>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setDetail(null)}>
               {t('common.cancel')}
-            </button>
+            </Button>
           }
         >
           <div className="grid gap-3 sm:grid-cols-3">
@@ -529,9 +524,9 @@ export default function AdminStudentsPage() {
                 <option key={l} value={l}>{l}</option>
               ))}
             </select>
-            <button
+            <Button
               type="button"
-              className={secondaryButtonSmClass}
+              variant="secondary" size="sm"
               onClick={() =>
                 handleUpdate(detail.id, { status: detail.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED' })
               }
@@ -540,13 +535,13 @@ export default function AdminStudentsPage() {
               {detail.status === 'SUSPENDED'
                 ? t('admin.students.unfreeze')
                 : t('admin.students.freeze')}
-            </button>
-            <button type="button" className={secondaryButtonSmClass} onClick={() => handleResetPassword(detail.id)} disabled={busy}>
+            </Button>
+            <Button type="button" variant="secondary" size="sm" onClick={() => handleResetPassword(detail.id)} disabled={busy}>
               {t('admin.students.resetPassword')}
-            </button>
-            <button type="button" className={dangerButtonSmClass} onClick={() => handleResetProgress(detail.id)} disabled={busy}>
+            </Button>
+            <Button type="button" variant="danger" size="sm" onClick={() => handleResetProgress(detail.id)} disabled={busy}>
               {t('admin.students.resetProgress')}
-            </button>
+            </Button>
           </div>
 
           {report && (
@@ -555,7 +550,7 @@ export default function AdminStudentsPage() {
               <ReportView report={report} />
             </div>
           )}
-        </Card>
+        </SectionCard>
       )}
     </>
   );

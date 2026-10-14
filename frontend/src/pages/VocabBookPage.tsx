@@ -7,19 +7,16 @@ import {
   type VocabBookItem,
 } from '../lib/student';
 import { WR_CONJ_URL, WR_ES_EN_URL, openReference } from '../lib/wordreference';
-import {
-  Card,
-  DotBadge,
-  EmptyState,
-  ErrorBanner,
-  PageHeader,
-  Skeleton,
-  SuccessNotice,
-  dangerButtonSmClass,
-  inputClass,
-  primaryButtonSmClass,
-  secondaryButtonSmClass,
-} from './admin/ui';
+import { DotBadge } from '@/components/ui/badge';
+import { SectionCard } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorBanner } from '@/components/ui/error-banner';
+import { inputClass } from '@/components/ui/input';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { SuccessNotice } from '@/components/ui/success-notice';
+import { Button } from '@/components/ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 /**
  * 学生生词本（POLA-72-4，/vocab-book）：
@@ -145,7 +142,7 @@ export default function VocabBookPage() {
       {error !== null && <ErrorBanner error={error} />}
       {notice && <SuccessNotice message={notice} />}
 
-      <Card>
+      <SectionCard>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <span className="text-xs font-medium text-muted-foreground">{t('student.vocabBook.groupByTopic')}</span>
           <select
@@ -171,17 +168,18 @@ export default function VocabBookPage() {
             {t('student.vocabBook.filterMasteredLabel')}
           </span>
           {([true, false] as const).map((value) => (
-            <button
+            <Button
               key={String(value)}
               type="button"
-              className={masteredFilter === value ? primaryButtonSmClass : secondaryButtonSmClass}
+              variant={masteredFilter === value ? 'primary' : 'secondary'}
+              size="sm"
               aria-pressed={masteredFilter === value}
               onClick={() => toggleMasteredFilter(value)}
             >
               {value
                 ? t('student.vocabBook.filterMastered')
                 : t('student.vocabBook.filterUnmastered')}
-            </button>
+            </Button>
           ))}
         </div>
 
@@ -197,33 +195,33 @@ export default function VocabBookPage() {
                   {group.topicTitle ?? t('student.vocabBook.noTopic')}
                 </h3>
                 <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b border-border-soft">
-                        <th className="py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-foreground-faint">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>
                           {t('student.vocabBook.colWord')}
-                        </th>
-                        <th className="py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-foreground-faint">
+                        </TableHead>
+                        <TableHead>
                           {t('student.vocabBook.translationZhLabel')}
-                        </th>
-                        <th className="py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-foreground-faint">
+                        </TableHead>
+                        <TableHead>
                           {t('student.vocabBook.translationEnLabel')}
-                        </th>
-                        <th className="py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-foreground-faint">
+                        </TableHead>
+                        <TableHead>
                           {t('student.vocabBook.masteryLevel')}
-                        </th>
-                        <th className="py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-foreground-faint">
+                        </TableHead>
+                        <TableHead>
                           {t('student.vocabBook.nextReviewAt')}
-                        </th>
-                        <th className="py-1.5 pr-3 text-right text-xs font-medium uppercase tracking-wide text-foreground-faint">
+                        </TableHead>
+                        <TableHead className="text-right">
                           {t('common.actions')}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {group.items.map((item) => (
-                        <tr key={item.vocabId} className="border-b border-border-faint hover:bg-muted">
-                          <td className="py-1.5 pr-3 text-[13px] font-medium text-foreground">
+                        <TableRow key={item.vocabId}>
+                          <TableCell className="font-medium text-foreground">
                             {item.word}
                             <span className="ml-1.5 text-xs text-foreground-faint">
                               {t(`student.vocabBook.type${item.wordType}`, { defaultValue: item.wordType })}
@@ -233,60 +231,60 @@ export default function VocabBookPage() {
                                 <DotBadge tone="green">{t('student.vocabBook.masteredBadge')}</DotBadge>
                               </span>
                             )}
-                          </td>
-                          <td className="py-1.5 pr-3 text-[13px] text-foreground-tertiary">{item.translationZh}</td>
-                          <td className="py-1.5 pr-3 text-[13px] text-foreground-tertiary">{item.translationEn}</td>
-                          <td className="py-1.5 pr-3 text-[13px] text-foreground-tertiary">{item.masteryLevel} / 5</td>
-                          <td className="py-1.5 pr-3 text-xs text-muted-foreground">
+                          </TableCell>
+                          <TableCell className="text-foreground-tertiary">{item.translationZh}</TableCell>
+                          <TableCell className="text-foreground-tertiary">{item.translationEn}</TableCell>
+                          <TableCell className="text-foreground-tertiary">{item.masteryLevel} / 5</TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
                             {dateFormatter.format(new Date(item.nextReviewAt))}
-                          </td>
-                          <td className="py-1.5 pr-3 text-right">
+                          </TableCell>
+                          <TableCell className="text-right">
                             <div className="flex justify-end gap-1.5">
                               {/* 掌握标记切换：按当前状态显示对应操作（POLA-84-3） */}
-                              <button
+                              <Button
                                 type="button"
-                                className={secondaryButtonSmClass}
+                                variant="secondary" size="sm"
                                 disabled={togglingId === item.vocabId}
                                 onClick={() => void handleToggleMastered(item.vocabId, !item.isMastered)}
                               >
                                 {item.isMastered
                                   ? t('student.vocabBook.markUnmastered')
                                   : t('student.vocabBook.markMastered')}
-                              </button>
-                              <button
+                              </Button>
+                              <Button
                                 type="button"
-                                className={secondaryButtonSmClass}
+                                variant="secondary" size="sm"
                                 onClick={() => openReference(WR_ES_EN_URL, item.word)}
                                 aria-label={t('student.vocabBook.lookupMeaning')}
                                 title={t('student.vocabBook.lookupMeaning')}
                               >
                                 {t('student.vocabBook.queryMeaningShort')}
-                              </button>
+                              </Button>
                               {item.wordType === 'VERB' && (
-                                <button
+                                <Button
                                   type="button"
-                                  className={secondaryButtonSmClass}
+                                  variant="secondary" size="sm"
                                   onClick={() => openReference(WR_CONJ_URL, item.word)}
                                   aria-label={t('student.vocabBook.lookupConjugation')}
                                   title={t('student.vocabBook.lookupConjugation')}
                                 >
                                   {t('student.vocabBook.queryConjugationShort')}
-                                </button>
+                                </Button>
                               )}
-                              <button
+                              <Button
                                 type="button"
-                                className={dangerButtonSmClass}
+                                variant="danger" size="sm"
                                 disabled={removingId === item.vocabId}
                                 onClick={() => void handleRemove(item.vocabId)}
                               >
                                 {t('student.vocabBook.remove')}
-                              </button>
+                              </Button>
                             </div>
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       ))}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                 </div>
               </section>
             ))}
@@ -294,28 +292,28 @@ export default function VocabBookPage() {
             <div className="flex items-center justify-between text-[13px] text-muted-foreground">
               <span>{t('student.vocabBook.total', { count: book.total })}</span>
               <div className="flex items-center gap-2">
-                <button
+                <Button
                   type="button"
-                  className={secondaryButtonSmClass}
+                  variant="secondary" size="sm"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => p - 1)}
                 >
                   {t('student.vocabBook.prevPage')}
-                </button>
+                </Button>
                 <span>{t('student.vocabBook.pageIndicator', { page, total: totalPages })}</span>
-                <button
+                <Button
                   type="button"
-                  className={secondaryButtonSmClass}
+                  variant="secondary" size="sm"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
                 >
                   {t('student.vocabBook.nextPage')}
-                </button>
+                </Button>
               </div>
             </div>
           </div>
         )}
-      </Card>
+      </SectionCard>
     </>
   );
 }

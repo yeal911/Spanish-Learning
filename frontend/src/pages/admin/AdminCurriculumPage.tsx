@@ -11,20 +11,17 @@ import {
   type AdminTopic,
 } from '../../lib/admin';
 import { ApiError } from '../../lib/api';
-import {
-  Card,
-  DotBadge,
-  EmptyState,
-  ErrorBanner,
-  PageHeader,
-  Skeleton,
-  SuccessNotice,
-  dangerButtonSmClass,
-  inputClass,
-  labelButtonSmClass,
-  primaryButtonClass,
-  secondaryButtonSmClass,
-} from './ui';
+import { DotBadge } from '@/components/ui/badge';
+import { labelButtonSmClass } from '@/components/ui/button';
+import { SectionCard } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorBanner } from '@/components/ui/error-banner';
+import { inputClass } from '@/components/ui/input';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { SuccessNotice } from '@/components/ui/success-notice';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 /**
  * 大纲配置页（§8 /admin/curriculum）：
@@ -218,9 +215,9 @@ export default function AdminCurriculumPage() {
         description={t('admin.curriculum.description')}
         actions={
           <>
-            <button type="button" className={secondaryButtonSmClass} onClick={handleExport}>
+            <Button type="button" variant="secondary" size="sm" onClick={handleExport}>
               {t('admin.curriculum.export')}
-            </button>
+            </Button>
             <label className={labelButtonSmClass}>
               {t('admin.curriculum.import')}
               <input
@@ -234,9 +231,9 @@ export default function AdminCurriculumPage() {
                 }}
               />
             </label>
-            <button type="button" className={primaryButtonClass} onClick={startCreate}>
+            <Button type="button" onClick={startCreate}>
               {t('admin.curriculum.create')}
-            </button>
+            </Button>
           </>
         }
       />
@@ -244,7 +241,7 @@ export default function AdminCurriculumPage() {
       {error !== null && <ErrorBanner error={error} />}
       {notice && <div className="mb-3"><SuccessNotice message={notice} /></div>}
 
-      <Card>
+      <SectionCard>
         {!topics ? (
           <Skeleton rows={5} />
         ) : topics.length === 0 ? (
@@ -285,20 +282,20 @@ export default function AdminCurriculumPage() {
                       ` · ${t('admin.curriculum.vocabCount', { count: topic.vocabEntryIds.length })}`}
                   </p>
                 </div>
-                <button type="button" className={secondaryButtonSmClass} onClick={() => startEdit(topic)}>
+                <Button type="button" variant="secondary" size="sm" onClick={() => startEdit(topic)}>
                   {t('admin.common.edit')}
-                </button>
-                <button type="button" className={dangerButtonSmClass} onClick={() => handleDelete(topic)} disabled={busy}>
+                </Button>
+                <Button type="button" variant="danger" size="sm" onClick={() => handleDelete(topic)} disabled={busy}>
                   {t('admin.common.delete')}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
         )}
-      </Card>
+      </SectionCard>
 
       {formOpen && (
-        <Card title={editing ? t('admin.curriculum.editTitle') : t('admin.curriculum.createTitle')}>
+        <SectionCard title={editing ? t('admin.curriculum.editTitle') : t('admin.curriculum.createTitle')}>
           <div className="grid gap-3 md:grid-cols-2">
             <label className="space-y-1">
               <span className="text-xs text-muted-foreground">{t('admin.curriculum.level')}</span>
@@ -314,8 +311,8 @@ export default function AdminCurriculumPage() {
             </label>
             <label className="space-y-1">
               <span className="text-xs text-muted-foreground">{t('admin.curriculum.sortOrder')}</span>
-              <input
-                className={inputClass}
+              <Input
+               
                 type="number"
                 min={0}
                 value={form.sortOrder}
@@ -324,40 +321,40 @@ export default function AdminCurriculumPage() {
             </label>
             <label className="space-y-1 md:col-span-2">
               <span className="text-xs text-muted-foreground">{t('admin.curriculum.topicTitle')}</span>
-              <input
-                className={inputClass}
+              <Input
+               
                 value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
               />
             </label>
             <label className="space-y-1">
               <span className="text-xs text-muted-foreground">{t('admin.curriculum.descriptionZh')}</span>
-              <input
-                className={inputClass}
+              <Input
+               
                 value={form.descriptionZh}
                 onChange={(e) => setForm({ ...form, descriptionZh: e.target.value })}
               />
             </label>
             <label className="space-y-1">
               <span className="text-xs text-muted-foreground">{t('admin.curriculum.descriptionEn')}</span>
-              <input
-                className={inputClass}
+              <Input
+               
                 value={form.descriptionEn}
                 onChange={(e) => setForm({ ...form, descriptionEn: e.target.value })}
               />
             </label>
             <label className="space-y-1">
               <span className="text-xs text-muted-foreground">{t('admin.curriculum.grammarFocus')}</span>
-              <input
-                className={inputClass}
+              <Input
+               
                 value={form.grammarFocus}
                 onChange={(e) => setForm({ ...form, grammarFocus: e.target.value })}
               />
             </label>
             <label className="space-y-1">
               <span className="text-xs text-muted-foreground">{t('admin.curriculum.errorTagKeys')}</span>
-              <input
-                className={inputClass}
+              <Input
+               
                 value={form.errorTagKeys}
                 onChange={(e) => setForm({ ...form, errorTagKeys: e.target.value })}
                 placeholder="VERB_CONJ, GENDER_AGREEMENT"
@@ -365,8 +362,8 @@ export default function AdminCurriculumPage() {
             </label>
             <label className="space-y-1 md:col-span-2">
               <span className="text-xs text-muted-foreground">{t('admin.curriculum.vocabEntryIds')}</span>
-              <input
-                className={inputClass}
+              <Input
+               
                 value={form.vocabEntryIds}
                 onChange={(e) => setForm({ ...form, vocabEntryIds: e.target.value })}
                 placeholder="1, 2, 3"
@@ -374,12 +371,12 @@ export default function AdminCurriculumPage() {
             </label>
           </div>
           <div className="mt-4 flex gap-2">
-            <button type="button" className={primaryButtonClass} onClick={handleSave} disabled={busy || !form.title.trim()}>
+            <Button type="button" onClick={handleSave} disabled={busy || !form.title.trim()}>
               {busy ? t('common.loading') : t('admin.common.save')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className={secondaryButtonSmClass}
+              variant="secondary" size="sm"
               onClick={() => {
                 setEditing(null);
                 setForm(emptyForm);
@@ -387,9 +384,9 @@ export default function AdminCurriculumPage() {
               }}
             >
               {t('common.cancel')}
-            </button>
+            </Button>
           </div>
-        </Card>
+        </SectionCard>
       )}
     </>
   );

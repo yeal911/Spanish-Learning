@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../lib/api';
-import { Skeleton } from '../components/ui';
+import { Skeleton } from '@/components/ui/skeleton';
 import StudyTimer from '../components/StudyTimer';
 import WordSelectionAssistant from '../components/WordSelectionAssistant';
 import {
@@ -13,6 +13,7 @@ import {
   type SubmitPracticeResult,
   type SrsReviewExercise,
 } from '../lib/student';
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 
 /**
  * 每日任务四阶段流程页（§4，POLA-60-5 视觉升级）：
@@ -186,16 +187,16 @@ function InputStage({ task, onContinue }: { task: DailyTask; onContinue: () => v
             {t('student.dailyTask.conjugationTitle', { tense: task.inputCard.conjugation.tense })}
           </h3>
           <div className="mt-2 overflow-x-auto rounded-xl border border-border bg-card">
-            <table className="w-full text-[13px]">
-              <tbody>
+            <Table className="text-[13px]">
+              <TableBody>
                 {Object.entries(task.inputCard.conjugation.forms).map(([person, form]) => (
-                  <tr key={person} className="border-b border-border-faint transition-colors duration-150 last:border-b-0 hover:bg-accent/60">
-                    <td className="px-4 py-1.5 text-muted-foreground">{person}</td>
-                    <td className="px-4 py-1.5 font-medium text-foreground">{form}</td>
-                  </tr>
+                  <TableRow key={person} className="transition-colors duration-150 last:border-b-0 hover:bg-accent/60">
+                    <TableCell className="px-4 text-muted-foreground">{person}</TableCell>
+                    <TableCell className="px-4 font-medium text-foreground">{form}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         </div>
       )}

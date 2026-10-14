@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../lib/api';
-import { Skeleton } from '../components/ui';
+import { Skeleton } from '@/components/ui/skeleton';
 import ArticlePracticeView from '../components/ArticlePracticeView';
 import ArticleVocabularyPanel from '../components/ArticleVocabularyPanel';
 import StudyTimer from '../components/StudyTimer';

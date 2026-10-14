@@ -1,17 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fetchErrorTags, updateErrorTag, type AdminErrorTag } from '../../lib/admin';
-import {
-  Card,
-  DotBadge,
-  ErrorBanner,
-  PageHeader,
-  Skeleton,
-  SuccessNotice,
-  inputClass,
-  primaryButtonSmClass,
-  secondaryButtonSmClass,
-} from './ui';
+import { DotBadge } from '@/components/ui/badge';
+import { SectionCard } from '@/components/ui/card';
+import { ErrorBanner } from '@/components/ui/error-banner';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { SuccessNotice } from '@/components/ui/success-notice';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 /**
  * 错误标签维护页（§8 /admin/error-tags，§9.4 API）：
@@ -89,7 +86,7 @@ export default function AdminErrorTagsPage() {
       {error !== null && <ErrorBanner error={error} />}
       {notice && <div className="mb-3"><SuccessNotice message={notice} /></div>}
 
-      <Card>
+      <SectionCard>
         {!tags ? (
           <Skeleton rows={6} />
         ) : (
@@ -113,24 +110,24 @@ export default function AdminErrorTagsPage() {
                         : t('admin.errorTags.noLabels')}
                     </p>
                   </div>
-                  <button
+                  <Button
                     type="button"
-                    className={secondaryButtonSmClass}
+                    variant="secondary" size="sm"
                     onClick={() => (editingKey === tag.key ? setEditingKey(null) : startEdit(tag))}
                     disabled={busy}
                   >
                     {editingKey === tag.key
                       ? t('admin.errorTags.closeEditor')
                       : t('admin.common.edit')}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
-                    className={secondaryButtonSmClass}
+                    variant="secondary" size="sm"
                     onClick={() => handleToggle(tag)}
                     disabled={busy}
                   >
                     {tag.isActive ? t('admin.errorTags.disable') : t('admin.errorTags.enable')}
-                  </button>
+                  </Button>
                 </div>
 
                 {editingKey === tag.key && (
@@ -138,22 +135,22 @@ export default function AdminErrorTagsPage() {
                     {LABEL_LANGS.map((lang) => (
                       <label key={lang} className="text-xs text-muted-foreground">
                         {t(`admin.errorTags.labelLang.${lang}`)}
-                        <input
-                          className={`${inputClass} mt-1`}
+                        <Input
+                          className="mt-1"
                           value={draft[lang] ?? ''}
                           onChange={(e) => setDraft({ ...draft, [lang]: e.target.value })}
                         />
                       </label>
                     ))}
                     <div className="md:col-span-3">
-                      <button
+                      <Button
                         type="button"
-                        className={primaryButtonSmClass}
+                        size="sm"
                         onClick={() => handleSave(tag.key)}
                         disabled={busy}
                       >
                         {t('admin.common.save')}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 )}
@@ -161,7 +158,7 @@ export default function AdminErrorTagsPage() {
             ))}
           </ul>
         )}
-      </Card>
+      </SectionCard>
     </>
   );
 }

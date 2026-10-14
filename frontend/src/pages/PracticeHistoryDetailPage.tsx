@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../lib/api';
-import { Skeleton } from '../components/ui';
+import { Skeleton } from '@/components/ui/skeleton';
 import ArticlePracticeView from '../components/ArticlePracticeView';
 import WordSelectionAssistant from '../components/WordSelectionAssistant';
 import { fetchArticlePracticeDetail, type ArticlePractice } from '../lib/student';
