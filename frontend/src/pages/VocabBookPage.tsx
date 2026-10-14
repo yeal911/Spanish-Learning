@@ -147,7 +147,7 @@ export default function VocabBookPage() {
 
       <Card>
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-neutral-500">{t('student.vocabBook.groupByTopic')}</span>
+          <span className="text-xs font-medium text-muted-foreground">{t('student.vocabBook.groupByTopic')}</span>
           <select
             className={`${inputClass} max-w-56`}
             value={topicFilter}
@@ -167,7 +167,7 @@ export default function VocabBookPage() {
           </select>
 
           {/* 掌握筛选：平铺 chip（单选互斥，再点取消选中） */}
-          <span className="ml-2 text-xs font-medium text-neutral-500">
+          <span className="ml-2 text-xs font-medium text-muted-foreground">
             {t('student.vocabBook.filterMasteredLabel')}
           </span>
           {([true, false] as const).map((value) => (
@@ -193,39 +193,39 @@ export default function VocabBookPage() {
           <div className="space-y-5">
             {groups.map((group) => (
               <section key={group.topicId === null ? 'none' : group.topicId}>
-                <h3 className="mb-1.5 text-sm font-semibold text-neutral-600">
+                <h3 className="mb-1.5 text-sm font-semibold text-foreground-tertiary">
                   {group.topicTitle ?? t('student.vocabBook.noTopic')}
                 </h3>
                 <div className="overflow-x-auto">
                   <table className="w-full">
                     <thead>
-                      <tr className="border-b border-neutral-100">
-                        <th className="py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-neutral-400">
+                      <tr className="border-b border-border-soft">
+                        <th className="py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-foreground-faint">
                           {t('student.vocabBook.colWord')}
                         </th>
-                        <th className="py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-neutral-400">
+                        <th className="py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-foreground-faint">
                           {t('student.vocabBook.translationZhLabel')}
                         </th>
-                        <th className="py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-neutral-400">
+                        <th className="py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-foreground-faint">
                           {t('student.vocabBook.translationEnLabel')}
                         </th>
-                        <th className="py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-neutral-400">
+                        <th className="py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-foreground-faint">
                           {t('student.vocabBook.masteryLevel')}
                         </th>
-                        <th className="py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-neutral-400">
+                        <th className="py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-foreground-faint">
                           {t('student.vocabBook.nextReviewAt')}
                         </th>
-                        <th className="py-1.5 pr-3 text-right text-xs font-medium uppercase tracking-wide text-neutral-400">
+                        <th className="py-1.5 pr-3 text-right text-xs font-medium uppercase tracking-wide text-foreground-faint">
                           {t('common.actions')}
                         </th>
                       </tr>
                     </thead>
                     <tbody>
                       {group.items.map((item) => (
-                        <tr key={item.vocabId} className="border-b border-neutral-50 hover:bg-neutral-50">
-                          <td className="py-1.5 pr-3 text-[13px] font-medium text-neutral-800">
+                        <tr key={item.vocabId} className="border-b border-border-faint hover:bg-muted">
+                          <td className="py-1.5 pr-3 text-[13px] font-medium text-foreground">
                             {item.word}
-                            <span className="ml-1.5 text-xs text-neutral-400">
+                            <span className="ml-1.5 text-xs text-foreground-faint">
                               {t(`student.vocabBook.type${item.wordType}`, { defaultValue: item.wordType })}
                             </span>
                             {item.isMastered && (
@@ -234,10 +234,10 @@ export default function VocabBookPage() {
                               </span>
                             )}
                           </td>
-                          <td className="py-1.5 pr-3 text-[13px] text-neutral-600">{item.translationZh}</td>
-                          <td className="py-1.5 pr-3 text-[13px] text-neutral-600">{item.translationEn}</td>
-                          <td className="py-1.5 pr-3 text-[13px] text-neutral-600">{item.masteryLevel} / 5</td>
-                          <td className="py-1.5 pr-3 text-xs text-neutral-500">
+                          <td className="py-1.5 pr-3 text-[13px] text-foreground-tertiary">{item.translationZh}</td>
+                          <td className="py-1.5 pr-3 text-[13px] text-foreground-tertiary">{item.translationEn}</td>
+                          <td className="py-1.5 pr-3 text-[13px] text-foreground-tertiary">{item.masteryLevel} / 5</td>
+                          <td className="py-1.5 pr-3 text-xs text-muted-foreground">
                             {dateFormatter.format(new Date(item.nextReviewAt))}
                           </td>
                           <td className="py-1.5 pr-3 text-right">
@@ -291,7 +291,7 @@ export default function VocabBookPage() {
               </section>
             ))}
 
-            <div className="flex items-center justify-between text-[13px] text-neutral-500">
+            <div className="flex items-center justify-between text-[13px] text-muted-foreground">
               <span>{t('student.vocabBook.total', { count: book.total })}</span>
               <div className="flex items-center gap-2">
                 <button
