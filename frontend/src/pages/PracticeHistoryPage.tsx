@@ -33,7 +33,7 @@ function StatusBadge({ status }: { status: ArticlePracticeHistoryItem['status'] 
   return (
     <span
       className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-        graded ? 'bg-green-100 text-green-700' : 'bg-neutral-100 text-neutral-500'
+        graded ? 'bg-success-100 text-success-700' : 'bg-secondary text-muted-foreground'
       }`}
     >
       {t(graded ? 'student.practiceHistory.statusGraded' : 'student.practiceHistory.statusGenerated')}
@@ -89,7 +89,7 @@ export default function PracticeHistoryPage() {
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
-                  <tr className="border-b border-neutral-100">
+                  <tr className="border-b border-border-soft">
                     <th className={thClass}>{t('student.practiceHistory.colDate')}</th>
                     <th className={thClass}>{t('student.practiceHistory.colTopic')}</th>
                     <th className={thClass}>{t('student.practiceHistory.colLevel')}</th>
@@ -105,24 +105,24 @@ export default function PracticeHistoryPage() {
                       className={`${trClass} cursor-pointer`}
                       onClick={() => navigate(`/practice-history/${item.id}`)}
                     >
-                      <td className={`${tdClass} whitespace-nowrap text-neutral-500`}>
+                      <td className={`${tdClass} whitespace-nowrap text-muted-foreground`}>
                         {dateFormatter.format(new Date(item.practiceDate))}
                       </td>
-                      <td className={`${tdClass} max-w-40 truncate text-neutral-600`} title={item.topicTitle}>
+                      <td className={`${tdClass} max-w-40 truncate text-foreground-tertiary`} title={item.topicTitle}>
                         {item.topicTitle}
                       </td>
                       <td className={tdClass}>
-                        <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
+                        <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground">
                           {item.level}
                         </span>
                       </td>
-                      <td className={`${tdClass} max-w-56 truncate font-medium text-neutral-800`} title={item.title}>
+                      <td className={`${tdClass} max-w-56 truncate font-medium text-foreground`} title={item.title}>
                         {item.title}
                       </td>
                       <td className={tdClass}>
                         <StatusBadge status={item.status} />
                       </td>
-                      <td className={`${tdClass} font-medium ${item.score === null ? 'text-neutral-300' : 'text-green-700'}`}>
+                      <td className={`${tdClass} font-medium ${item.score === null ? 'text-foreground-disabled' : 'text-success-700'}`}>
                         {item.score === null ? '—' : item.score}
                       </td>
                     </tr>
@@ -131,7 +131,7 @@ export default function PracticeHistoryPage() {
               </table>
             </div>
 
-            <div className="flex items-center justify-between text-[13px] text-neutral-500">
+            <div className="flex items-center justify-between text-[13px] text-muted-foreground">
               <span>{t('student.practiceHistory.total', { count: history.total })}</span>
               <div className="flex items-center gap-2">
                 <button

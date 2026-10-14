@@ -255,15 +255,15 @@ export default function AdminVocabPage() {
           <EmptyState>{t('common.empty')}</EmptyState>
         ) : (
           <>
-            <ul className="divide-y divide-neutral-100">
+            <ul className="divide-y divide-border-soft">
               {result.items.map((entry) => (
-                <li key={entry.id} className="flex items-center gap-3 py-2 hover:bg-neutral-50">
+                <li key={entry.id} className="flex items-center gap-3 py-2 hover:bg-muted">
                   <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2 truncate text-sm font-medium text-neutral-800">
+                    <p className="flex items-center gap-2 truncate text-sm font-medium text-foreground">
                       {entry.word}
                       {!entry.isActive && <DotBadge>{t('admin.vocab.inactive')}</DotBadge>}
                     </p>
-                    <p className="truncate text-xs text-neutral-400">
+                    <p className="truncate text-xs text-foreground-faint">
                       {t(`admin.vocab.type${entry.wordType}`)} · {entry.translationZh} · {entry.translationEn}
                     </p>
                   </div>
@@ -276,7 +276,7 @@ export default function AdminVocabPage() {
                 </li>
               ))}
             </ul>
-            <div className="mt-3 flex items-center justify-between text-[13px] text-neutral-500">
+            <div className="mt-3 flex items-center justify-between text-[13px] text-muted-foreground">
               <span>{t('admin.vocab.total', { count: result.total })}</span>
               <div className="flex items-center gap-2">
                 <button
@@ -308,7 +308,7 @@ export default function AdminVocabPage() {
         <Card title={editing ? t('admin.vocab.editTitle') : t('admin.vocab.createTitle')}>
           <div className="grid gap-3 md:grid-cols-2">
             <label className="space-y-1">
-              <span className="text-xs text-neutral-500">{t('admin.vocab.word')}</span>
+              <span className="text-xs text-muted-foreground">{t('admin.vocab.word')}</span>
               <input
                 className={inputClass}
                 value={form.word}
@@ -316,7 +316,7 @@ export default function AdminVocabPage() {
               />
             </label>
             <label className="space-y-1">
-              <span className="text-xs text-neutral-500">{t('admin.vocab.wordType')}</span>
+              <span className="text-xs text-muted-foreground">{t('admin.vocab.wordType')}</span>
               <select
                 className={inputClass}
                 value={form.wordType}
@@ -328,7 +328,7 @@ export default function AdminVocabPage() {
               </select>
             </label>
             <label className="space-y-1">
-              <span className="text-xs text-neutral-500">{t('admin.vocab.translationZh')}</span>
+              <span className="text-xs text-muted-foreground">{t('admin.vocab.translationZh')}</span>
               <input
                 className={inputClass}
                 value={form.translationZh}
@@ -336,7 +336,7 @@ export default function AdminVocabPage() {
               />
             </label>
             <label className="space-y-1">
-              <span className="text-xs text-neutral-500">{t('admin.vocab.translationEn')}</span>
+              <span className="text-xs text-muted-foreground">{t('admin.vocab.translationEn')}</span>
               <input
                 className={inputClass}
                 value={form.translationEn}
@@ -344,7 +344,7 @@ export default function AdminVocabPage() {
               />
             </label>
             <label className="space-y-1">
-              <span className="text-xs text-neutral-500">{t('admin.vocab.gender')}</span>
+              <span className="text-xs text-muted-foreground">{t('admin.vocab.gender')}</span>
               <select
                 className={inputClass}
                 value={form.gender}
@@ -356,7 +356,7 @@ export default function AdminVocabPage() {
               </select>
             </label>
             <label className="space-y-1">
-              <span className="text-xs text-neutral-500">{t('admin.vocab.exampleSentence')}</span>
+              <span className="text-xs text-muted-foreground">{t('admin.vocab.exampleSentence')}</span>
               <input
                 className={inputClass}
                 value={form.exampleSentence}
@@ -364,7 +364,7 @@ export default function AdminVocabPage() {
               />
             </label>
             <label className="space-y-1 md:col-span-2">
-              <span className="text-xs text-neutral-500">{t('admin.vocab.conjugations')}</span>
+              <span className="text-xs text-muted-foreground">{t('admin.vocab.conjugations')}</span>
               <textarea
                 className={`${inputClass} min-h-24 font-mono text-xs`}
                 value={form.conjugationJson}

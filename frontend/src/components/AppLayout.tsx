@@ -52,13 +52,13 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
     <div className="flex h-full flex-col">
       {/* 品牌区 + 当前登录身份（POLA-84-5：身份显示从底部移到左上角） */}
       <div className="px-5 pb-4 pt-6">
-        <h1 className="text-lg font-bold text-brand-600">{t('app.title')}</h1>
-        <p className="mt-0.5 text-xs text-neutral-500">{t('app.tagline')}</p>
+        <h1 className="text-lg font-bold text-primary">{t('app.title')}</h1>
+        <p className="mt-0.5 text-xs text-muted-foreground">{t('app.tagline')}</p>
         <div className="mt-2 min-w-0">
-          <p className="truncate text-sm font-medium text-neutral-700" title={displayName}>
+          <p className="truncate text-sm font-medium text-foreground-secondary" title={displayName}>
             {displayName}
           </p>
-          <span className="mt-1 inline-block rounded-full bg-accent-100 px-2 py-0.5 text-xs text-accent-700">
+          <span className="mt-1 inline-block rounded-full bg-highlight-soft px-2 py-0.5 text-xs text-highlight">
             {t(roleKey)}
           </span>
         </div>
@@ -76,8 +76,8 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
                 className={({ isActive }) =>
                   `block rounded-lg px-3 py-2 text-sm transition-colors duration-150 ${
                     isActive
-                      ? 'bg-brand-600 font-medium text-white'
-                      : 'text-neutral-600 hover:bg-brand-50 hover:text-brand-700'
+                      ? 'bg-primary font-medium text-primary-foreground'
+                      : 'text-foreground-tertiary hover:bg-accent hover:text-primary-700'
                   }`
                 }
               >
@@ -89,12 +89,12 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
       </nav>
 
       {/* 底部：语言切换 / 退出（身份显示已上移至左上角品牌区） */}
-      <div className="space-y-3 border-t border-neutral-100 px-5 py-4">
+      <div className="space-y-3 border-t border-border-soft px-5 py-4">
         <LanguageSwitcher compact />
         <button
           type="button"
           onClick={logout}
-          className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm text-neutral-600 transition-colors duration-150 hover:bg-neutral-50"
+          className="w-full rounded-lg border border-border px-3 py-2 text-sm text-foreground-tertiary transition-colors duration-150 hover:bg-muted"
         >
           {t('common.logout')}
         </button>
@@ -120,14 +120,14 @@ export default function AppLayout() {
       {/* 移动端遮罩：点击关闭抽屉 */}
       {drawerOpen && (
         <div
-          className="fixed inset-0 z-30 bg-neutral-900/30 md:hidden"
+          className="fixed inset-0 z-30 bg-overlay/30 md:hidden"
           onClick={() => setDrawerOpen(false)}
         />
       )}
 
       {/* 侧栏：md 及以上固定常驻；窄屏为抽屉 */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-60 shrink-0 border-r border-neutral-100 bg-white shadow-soft transition-transform duration-150 ease-out-fast md:static md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 w-60 shrink-0 border-r border-border-soft bg-card shadow-soft transition-transform duration-150 ease-out-fast md:static md:translate-x-0 ${
           drawerOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -137,12 +137,12 @@ export default function AppLayout() {
       {/* 内容区：唯一滚动容器 */}
       <main className="min-w-0 flex-1 overflow-y-auto">
         {/* 窄屏顶栏：hamburger 展开侧栏抽屉 */}
-        <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-neutral-100 bg-white/80 px-4 py-3 backdrop-blur md:hidden">
+        <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-border-soft bg-card/80 px-4 py-3 backdrop-blur md:hidden">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label={t('nav.openMenu')}
-            className="rounded-lg border border-neutral-200 p-2 text-neutral-600 transition-colors duration-150 hover:bg-neutral-50"
+            className="rounded-lg border border-border p-2 text-foreground-tertiary transition-colors duration-150 hover:bg-muted"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -155,7 +155,7 @@ export default function AppLayout() {
               <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
             </svg>
           </button>
-          <span className="text-sm font-semibold text-brand-600">{t('app.title')}</span>
+          <span className="text-sm font-semibold text-primary">{t('app.title')}</span>
         </div>
 
         <div className={`mx-auto px-6 pb-16 ${wide ? 'max-w-6xl' : 'max-w-2xl'}`}>

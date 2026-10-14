@@ -64,27 +64,27 @@ function ReportView({ report }: { report: LearningReport }) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-lg bg-neutral-50 p-3">
-          <p className="text-xs text-neutral-400">{t('admin.students.report.dueBacklog')}</p>
-          <p className="mt-1 text-xl font-bold text-neutral-800">{report.dueBacklog}</p>
+        <div className="rounded-lg bg-muted p-3">
+          <p className="text-xs text-foreground-faint">{t('admin.students.report.dueBacklog')}</p>
+          <p className="mt-1 text-xl font-bold text-foreground">{report.dueBacklog}</p>
         </div>
-        <div className="rounded-lg bg-neutral-50 p-3">
-          <p className="text-xs text-neutral-400">{t('admin.students.report.weakTagCount')}</p>
-          <p className="mt-1 text-xl font-bold text-neutral-800">{report.weakTags.length}</p>
+        <div className="rounded-lg bg-muted p-3">
+          <p className="text-xs text-foreground-faint">{t('admin.students.report.weakTagCount')}</p>
+          <p className="mt-1 text-xl font-bold text-foreground">{report.weakTags.length}</p>
         </div>
-        <div className="rounded-lg bg-neutral-50 p-3">
-          <p className="text-xs text-neutral-400">{t('admin.students.report.riskCount')}</p>
-          <p className="mt-1 text-xl font-bold text-neutral-800">{report.riskFlags.length}</p>
+        <div className="rounded-lg bg-muted p-3">
+          <p className="text-xs text-foreground-faint">{t('admin.students.report.riskCount')}</p>
+          <p className="mt-1 text-xl font-bold text-foreground">{report.riskFlags.length}</p>
         </div>
       </div>
 
       <div>
-        <p className="text-xs font-semibold text-neutral-500">{t('admin.students.report.trendTitle')}</p>
+        <p className="text-xs font-semibold text-muted-foreground">{t('admin.students.report.trendTitle')}</p>
         <div className="mt-2 flex h-20 items-end gap-1">
           {report.trend.map((point) => (
             <div
               key={point.date}
-              className={`flex-1 rounded-t ${point.studied ? 'bg-brand-500' : 'bg-neutral-100'}`}
+              className={`flex-1 rounded-t ${point.studied ? 'bg-primary-500' : 'bg-secondary'}`}
               style={{ height: `${point.score !== null ? Math.max(6, point.score) : 6}%` }}
               title={dateFormatter.format(new Date(point.date))}
             />
@@ -94,13 +94,13 @@ function ReportView({ report }: { report: LearningReport }) {
 
       {report.weakTags.length > 0 && (
         <div>
-          <p className="text-xs font-semibold text-neutral-500">{t('admin.students.report.weakTagsTitle')}</p>
+          <p className="text-xs font-semibold text-muted-foreground">{t('admin.students.report.weakTagsTitle')}</p>
           <ul className="mt-2 space-y-1">
             {report.weakTags.map((tag) => (
-              <li key={tag.key} className="text-sm text-neutral-600">
+              <li key={tag.key} className="text-sm text-foreground-tertiary">
                 {t(`errorTag.${tag.key}`, { defaultValue: tag.key })}
                 {tag.suggestedTopics.length > 0 && (
-                  <span className="ml-2 text-xs text-neutral-400">
+                  <span className="ml-2 text-xs text-foreground-faint">
                     {t('student.dashboard.suggestedTopics', {
                       topics: tag.suggestedTopics.map((s) => s.title).join(' · '),
                     })}
@@ -333,20 +333,20 @@ export default function AdminStudentsPage() {
         ) : students.length === 0 ? (
           <EmptyState>{t('admin.students.empty')}</EmptyState>
         ) : (
-          <ul className="max-h-[60vh] divide-y divide-neutral-100 overflow-y-auto">
+          <ul className="max-h-[60vh] divide-y divide-border-soft overflow-y-auto">
             {students.map((s) => (
-              <li key={s.id} className="flex items-start gap-3 py-2 hover:bg-neutral-50">
+              <li key={s.id} className="flex items-start gap-3 py-2 hover:bg-muted">
                 <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 truncate text-sm font-medium text-neutral-800">
+                  <p className="flex flex-wrap items-center gap-2 truncate text-sm font-medium text-foreground">
                     {s.username}
-                    <span className="text-xs font-normal text-neutral-400">{s.email}</span>
+                    <span className="text-xs font-normal text-foreground-faint">{s.email}</span>
                     {s.status !== 'ACTIVE' && (
                       <DotBadge tone={s.status === 'SUSPENDED' ? 'amber' : 'neutral'}>
                         {t(`admin.students.status${s.status}`)}
                       </DotBadge>
                     )}
                   </p>
-                  <p className="text-xs text-neutral-400">
+                  <p className="text-xs text-foreground-faint">
                     {s.currentLevel} · {t('admin.students.lastStudy', {
                       date: s.lastStudyAt ? dateFormatter.format(new Date(s.lastStudyAt)) : t('admin.students.neverStudied'),
                     })}
@@ -473,13 +473,13 @@ export default function AdminStudentsPage() {
 
       {/* 删除确认（POLA-84-5）：列明级联删除范围，确认后才调 DELETE */}
       {deleting && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/30 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-soft">
-            <h3 className="text-base font-semibold text-neutral-800">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/30 p-4">
+          <div className="w-full max-w-md rounded-xl bg-card p-5 shadow-soft">
+            <h3 className="text-base font-semibold text-foreground">
               {t('admin.students.deleteConfirmTitle', { name: deleting.username })}
             </h3>
-            <p className="mt-2 text-sm text-neutral-600">{t('admin.students.deleteConfirmBody')}</p>
-            <p className="mt-2 text-xs text-red-600">{t('admin.students.deleteConfirmNote')}</p>
+            <p className="mt-2 text-sm text-foreground-tertiary">{t('admin.students.deleteConfirmBody')}</p>
+            <p className="mt-2 text-xs text-destructive">{t('admin.students.deleteConfirmNote')}</p>
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
@@ -550,8 +550,8 @@ export default function AdminStudentsPage() {
           </div>
 
           {report && (
-            <div className="mt-4 border-t border-neutral-100 pt-3">
-              <h3 className="mb-3 text-sm font-semibold text-neutral-600">{t('admin.students.report.title')}</h3>
+            <div className="mt-4 border-t border-border-soft pt-3">
+              <h3 className="mb-3 text-sm font-semibold text-foreground-tertiary">{t('admin.students.report.title')}</h3>
               <ReportView report={report} />
             </div>
           )}

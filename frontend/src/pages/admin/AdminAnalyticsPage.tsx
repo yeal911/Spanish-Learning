@@ -40,14 +40,14 @@ function BarList({ items }: { items: { label: string; value: number; hint?: stri
     <ul className="space-y-2">
       {items.map((item) => (
         <li key={item.label} className="flex items-center gap-3 text-sm">
-          <span className="w-12 shrink-0 font-medium text-neutral-600">{item.label}</span>
-          <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-neutral-100">
+          <span className="w-12 shrink-0 font-medium text-foreground-tertiary">{item.label}</span>
+          <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-secondary">
             <div
-              className="h-full rounded-full bg-brand-500"
+              className="h-full rounded-full bg-primary-500"
               style={{ width: `${(item.value / max) * 100}%` }}
             />
           </div>
-          <span className="w-16 shrink-0 text-right text-neutral-500">
+          <span className="w-16 shrink-0 text-right text-muted-foreground">
             {item.hint ?? t('admin.analytics.countUnit', { count: item.value })}
           </span>
         </li>
@@ -135,7 +135,7 @@ export default function AdminAnalyticsPage() {
       <Card title={t('admin.analytics.groupTitle')}>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1">
-            <p className="text-xs uppercase tracking-wide text-neutral-400">
+            <p className="text-xs uppercase tracking-wide text-foreground-faint">
               {t('admin.analytics.levelDistribution')}
             </p>
             <BarList
@@ -143,21 +143,21 @@ export default function AdminAnalyticsPage() {
             />
           </div>
           <div className="space-y-1">
-            <p className="text-xs uppercase tracking-wide text-neutral-400">
+            <p className="text-xs uppercase tracking-wide text-foreground-faint">
               {t('admin.analytics.dailyActivity')}
             </p>
             <div className="flex h-28 items-end gap-1">
               {overview.dailyActivity.map((d) => (
                 <div key={d.date} className="group relative flex-1">
                   <div
-                    className="w-full rounded-t bg-brand-400 group-hover:bg-brand-600"
+                    className="w-full rounded-t bg-primary-400 group-hover:bg-primary"
                     style={{ height: `${Math.max(4, (d.activeCount / maxActive) * 100)}%` }}
                     title={`${dateFormatter.format(new Date(d.date))} · ${d.activeCount}`}
                   />
                 </div>
               ))}
             </div>
-            <div className="flex justify-between text-xs text-neutral-400">
+            <div className="flex justify-between text-xs text-foreground-faint">
               <span>{dateFormatter.format(new Date(overview.dailyActivity[0].date))}</span>
               <span>{dateFormatter.format(new Date(overview.dailyActivity[overview.dailyActivity.length - 1].date))}</span>
             </div>
@@ -165,13 +165,13 @@ export default function AdminAnalyticsPage() {
         </div>
 
         <div className="mt-4 space-y-1">
-          <p className="text-xs uppercase tracking-wide text-neutral-400">
+          <p className="text-xs uppercase tracking-wide text-foreground-faint">
             {t('admin.analytics.scoreTrend')}
           </p>
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="border-b border-neutral-100">
+                <tr className="border-b border-border-soft">
                   <th className={thClass}>{t('admin.analytics.colDate')}</th>
                   <th className={thClass}>{t('admin.analytics.colAvgScore')}</th>
                   <th className={thClass}>{t('admin.analytics.colActiveCount')}</th>
@@ -187,13 +187,13 @@ export default function AdminAnalyticsPage() {
                     );
                     return (
                       <tr key={point.date} className={trClass}>
-                        <td className={`${tdClass} text-neutral-500`}>
+                        <td className={`${tdClass} text-muted-foreground`}>
                           {dateFormatter.format(new Date(point.date))}
                         </td>
-                        <td className={`${tdClass} font-medium text-neutral-700`}>
+                        <td className={`${tdClass} font-medium text-foreground-secondary`}>
                           {point.avgScore === null ? '—' : point.avgScore}
                         </td>
-                        <td className={`${tdClass} text-neutral-500`}>{activity?.activeCount ?? 0}</td>
+                        <td className={`${tdClass} text-muted-foreground`}>{activity?.activeCount ?? 0}</td>
                       </tr>
                     );
                   })}
@@ -204,7 +204,7 @@ export default function AdminAnalyticsPage() {
       </Card>
 
       <Card title={t('admin.analytics.atRiskTitle')}>
-        <div className="mb-3 flex flex-wrap items-center gap-3 text-[13px] text-neutral-500">
+        <div className="mb-3 flex flex-wrap items-center gap-3 text-[13px] text-muted-foreground">
           <span>
             {overview.atRisk.lastScanAt
               ? t('admin.analytics.lastScanAt', {
@@ -219,7 +219,7 @@ export default function AdminAnalyticsPage() {
             <Link
               key={flag}
               to={`/admin/students?risk=${flag}`}
-              className="rounded-full bg-amber-50 px-3 py-1 text-xs text-amber-700 transition-colors hover:bg-amber-100"
+              className="rounded-full bg-warning-50 px-3 py-1 text-xs text-warning-700 transition-colors hover:bg-warning-100"
             >
               {t(`admin.students.risk.${flag}`)} · {overview.atRisk.counts[flag]}
             </Link>
@@ -232,7 +232,7 @@ export default function AdminAnalyticsPage() {
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="border-b border-neutral-100">
+                <tr className="border-b border-border-soft">
                   <th className={thClass}>{t('admin.analytics.colStudent')}</th>
                   <th className={thClass}>{t('admin.analytics.colLevel')}</th>
                   <th className={thClass}>{t('admin.analytics.colLastStudy')}</th>
@@ -243,11 +243,11 @@ export default function AdminAnalyticsPage() {
                 {overview.atRisk.students.map((s) => (
                   <tr key={s.id} className={trClass}>
                     <td className={tdClass}>
-                      <span className="font-medium text-neutral-700">{s.username}</span>
-                      <span className="ml-2 text-xs text-neutral-400">{s.email}</span>
+                      <span className="font-medium text-foreground-secondary">{s.username}</span>
+                      <span className="ml-2 text-xs text-foreground-faint">{s.email}</span>
                     </td>
-                    <td className={`${tdClass} text-neutral-600`}>{s.currentLevel}</td>
-                    <td className={`${tdClass} text-xs text-neutral-500`}>
+                    <td className={`${tdClass} text-foreground-tertiary`}>{s.currentLevel}</td>
+                    <td className={`${tdClass} text-xs text-muted-foreground`}>
                       {s.lastStudyAt
                         ? dateTimeFormatter.format(new Date(s.lastStudyAt))
                         : t('admin.students.neverStudied')}
@@ -257,7 +257,7 @@ export default function AdminAnalyticsPage() {
                         {s.riskFlags.map((flag) => (
                           <span
                             key={flag}
-                            className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700"
+                            className="rounded-full bg-warning-100 px-2 py-0.5 text-xs text-warning-700"
                           >
                             {t(`admin.students.risk.${flag}`)}
                           </span>
@@ -273,17 +273,17 @@ export default function AdminAnalyticsPage() {
       </Card>
 
       <Card title={t('admin.analytics.jobsTitle')}>
-        <ul className="divide-y divide-neutral-100">
+        <ul className="divide-y divide-border-soft">
           {jobs.map((job) => (
-            <li key={job.jobKey} className="flex items-center gap-3 py-2 hover:bg-neutral-50">
+            <li key={job.jobKey} className="flex items-center gap-3 py-2 hover:bg-muted">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-neutral-800">
+                <p className="text-sm font-medium text-foreground">
                   {t(`admin.analytics.job.${job.jobKey}`)}
-                  <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-xs text-neutral-500">
+                  <span className="ml-2 rounded bg-secondary px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                     {job.schedule} UTC
                   </span>
                 </p>
-                <p className="text-xs text-neutral-400">
+                <p className="text-xs text-foreground-faint">
                   {job.lastRun
                     ? t('admin.analytics.jobLastRun', {
                         date: dateTimeFormatter.format(new Date(job.lastRun.finishedAt)),
@@ -302,7 +302,7 @@ export default function AdminAnalyticsPage() {
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-xs text-neutral-400">{t('admin.analytics.jobsNotice')}</p>
+        <p className="mt-3 text-xs text-foreground-faint">{t('admin.analytics.jobsNotice')}</p>
       </Card>
     </>
   );

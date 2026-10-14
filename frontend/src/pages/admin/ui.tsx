@@ -10,15 +10,15 @@ import { ApiError } from '../../lib/api';
 export { Loading, Skeleton, StatCard, EmptyState } from '../../components/ui';
 
 export const inputClass =
-  'h-9 w-full rounded-lg border border-neutral-200 px-3 py-1.5 text-sm outline-none transition-colors ease-out-fast focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
+  'h-9 w-full rounded-lg border border-input px-3 py-1.5 text-sm outline-none transition-colors ease-out-fast focus:border-primary-500 focus:ring-2 focus:ring-accent-100';
 
 type ButtonVariant = 'primary' | 'secondary' | 'danger';
 type ButtonSize = 'md' | 'sm';
 
 const buttonVariants: Record<ButtonVariant, string> = {
-  primary: 'bg-brand-600 font-semibold text-white shadow-glow hover:bg-brand-700',
-  secondary: 'border border-neutral-200 text-neutral-600 hover:bg-neutral-50',
-  danger: 'border border-red-200 text-red-600 hover:bg-red-50',
+  primary: 'bg-primary font-semibold text-primary-foreground shadow-glow hover:bg-primary-700',
+  secondary: 'border border-border text-foreground-tertiary hover:bg-muted',
+  danger: 'border border-destructive-200 text-destructive hover:bg-destructive-50',
 };
 
 const buttonSizes: Record<ButtonSize, string> = {
@@ -45,10 +45,10 @@ export const dangerButtonSmClass = buttonClass('danger', 'sm');
 export const labelButtonSmClass = `${buttonClass('secondary', 'sm')} inline-flex cursor-pointer items-center justify-center`;
 
 /** 紧凑表格口径（POLA-60-4）：行高 py-1.5、正文 13px、表头小写间距大写。 */
-export const thClass = 'py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-neutral-400';
+export const thClass = 'py-1.5 pr-3 text-left text-xs font-medium uppercase tracking-wide text-foreground-faint';
 export const tdClass = 'py-1.5 pr-3 text-[13px]';
 /** 表格行：hover 高亮（全站统一的行高亮方式）。 */
-export const trClass = 'border-b border-neutral-50 hover:bg-neutral-50';
+export const trClass = 'border-b border-border-faint hover:bg-muted';
 
 /** 按钮原语：默认尺寸与既有 class 常量一致，供需要 sm 尺寸 / 受控属性的场景使用。 */
 export function Button({
@@ -64,11 +64,11 @@ export function Button({
 type BadgeTone = 'neutral' | 'brand' | 'green' | 'red' | 'amber';
 
 const badgeTones: Record<BadgeTone, string> = {
-  neutral: 'bg-neutral-100 text-neutral-500',
-  brand: 'bg-brand-50 text-brand-700',
-  green: 'bg-green-50 text-green-700',
-  red: 'bg-red-50 text-red-600',
-  amber: 'bg-amber-50 text-amber-700',
+  neutral: 'bg-secondary text-muted-foreground',
+  brand: 'bg-accent text-accent-foreground',
+  green: 'bg-success-50 text-success-700',
+  red: 'bg-destructive-50 text-destructive',
+  amber: 'bg-warning-50 text-warning-700',
 };
 
 /** 状态徽标：小圆点 + 文字（Tailwind 类实现，不引组件库）。 */
@@ -85,7 +85,7 @@ export function ErrorBanner({ error }: { error: unknown }) {
   const { t } = useTranslation();
   const key = error instanceof ApiError ? error.code : 'UNKNOWN';
   return (
-    <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+    <p className="rounded-lg bg-destructive-50 px-3 py-2 text-sm text-destructive">
       {t(`error.${key}`, { defaultValue: t('error.UNKNOWN') })}
     </p>
   );
@@ -104,10 +104,10 @@ export function Card({
   compact?: boolean;
 }) {
   return (
-    <div className={`rounded-2xl bg-white shadow-soft ${compact ? 'p-4' : 'p-4 md:p-5'}`}>
+    <div className={`rounded-2xl bg-card shadow-soft ${compact ? 'p-4' : 'p-4 md:p-5'}`}>
       {(title || actions) && (
         <div className="mb-4 flex items-center justify-between">
-          {title && <h2 className="text-base font-bold text-neutral-800">{title}</h2>}
+          {title && <h2 className="text-base font-bold text-foreground">{title}</h2>}
           {actions}
         </div>
       )}
@@ -133,13 +133,13 @@ export function PageHeader({
       className={`mb-4 flex flex-wrap items-end justify-between gap-3 ${
         // 窄屏让出 AppLayout 顶栏（hamburger 条，约 57px）的高度
         sticky
-          ? 'sticky top-[57px] z-20 -mx-1 border-b border-neutral-100 bg-white/80 px-1 py-2.5 backdrop-blur md:top-0'
+          ? 'sticky top-[57px] z-20 -mx-1 border-b border-border-soft bg-card/80 px-1 py-2.5 backdrop-blur md:top-0'
           : ''
       }`}
     >
       <div className="min-w-0">
-        <h1 className="truncate text-lg font-bold text-neutral-800">{title}</h1>
-        {description && <p className="mt-0.5 text-sm text-neutral-500">{description}</p>}
+        <h1 className="truncate text-lg font-bold text-foreground">{title}</h1>
+        {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </div>
@@ -147,5 +147,5 @@ export function PageHeader({
 }
 
 export function SuccessNotice({ message }: { message: string }) {
-  return <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">{message}</p>;
+  return <p className="rounded-lg bg-success-50 px-3 py-2 text-sm text-success-700">{message}</p>;
 }

@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 export function Loading() {
   const { t } = useTranslation();
   return (
-    <div className="animate-fade-in-up rounded-2xl bg-white p-8 text-center text-sm text-neutral-400 shadow-soft">
+    <div className="animate-fade-in-up rounded-2xl bg-card p-8 text-center text-sm text-foreground-faint shadow-soft">
       {t('common.loading')}
     </div>
   );
@@ -18,7 +18,7 @@ export function Skeleton({ rows = 3, className }: { rows?: number; className?: s
   return (
     <div className={`space-y-2.5 ${className ?? ''}`} aria-busy="true">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className={`h-9 animate-pulse rounded-lg bg-neutral-100 ${widths[i % widths.length]}`} />
+        <div key={i} className={`h-9 animate-pulse rounded-lg bg-secondary ${widths[i % widths.length]}`} />
       ))}
     </div>
   );
@@ -27,10 +27,10 @@ export function Skeleton({ rows = 3, className }: { rows?: number; className?: s
 /** 紧凑数据卡：label / value / hint。 */
 export function StatCard({ label, value, hint }: { label: ReactNode; value: ReactNode; hint?: ReactNode }) {
   return (
-    <div className="rounded-2xl bg-white p-4 shadow-soft">
-      <p className="text-xs font-medium text-neutral-500">{label}</p>
-      <p className="mt-1 text-xl font-bold text-neutral-800">{value}</p>
-      {hint && <p className="mt-0.5 text-xs text-neutral-400">{hint}</p>}
+    <div className="rounded-2xl bg-card p-4 shadow-soft">
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      <p className="mt-1 text-xl font-bold text-foreground">{value}</p>
+      {hint && <p className="mt-0.5 text-xs text-foreground-faint">{hint}</p>}
     </div>
   );
 }
@@ -39,9 +39,9 @@ export function StatCard({ label, value, hint }: { label: ReactNode; value: Reac
 export function EmptyState({ icon, children }: { icon?: ReactNode; children?: ReactNode }) {
   const { t } = useTranslation();
   return (
-    <div className="animate-fade-in-up flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-neutral-200 bg-white/60 px-6 py-10 text-center">
-      {icon && <div className="text-neutral-300">{icon}</div>}
-      <p className="text-sm text-neutral-400">{children ?? t('common.empty')}</p>
+    <div className="animate-fade-in-up flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border bg-card/60 px-6 py-10 text-center">
+      {icon && <div className="text-foreground-disabled">{icon}</div>}
+      <p className="text-sm text-foreground-faint">{children ?? t('common.empty')}</p>
     </div>
   );
 }

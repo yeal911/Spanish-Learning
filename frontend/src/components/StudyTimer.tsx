@@ -51,11 +51,11 @@ export default function StudyTimer({
     <span
       role="timer"
       aria-label={t(labelKey)}
-      className={`inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1 text-sm font-medium tabular-nums text-neutral-600 ${
+      className={`inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-sm font-medium tabular-nums text-foreground-tertiary ${
         className ?? ''
       }`}
     >
-      <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-4 w-4 text-brand-600">
+      <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-4 w-4 text-primary">
         <path
           fillRule="evenodd"
           d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4c0 .25.094.469.249.635l.005.005 2 2a1 1 0 11-1.415 1.414l-1.83-1.829A1.994 1.994 0 019 10V6z"

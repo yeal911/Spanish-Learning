@@ -17,15 +17,15 @@ import {
  */
 
 const STATUS_BADGE_CLASS: Record<TopicStatus, string> = {
-  TODO: 'bg-neutral-100 text-neutral-500',
-  IN_PROGRESS: 'bg-sky-100 text-sky-700',
-  COMPLETED: 'bg-emerald-100 text-emerald-700',
+  TODO: 'bg-secondary text-muted-foreground',
+  IN_PROGRESS: 'bg-info-100 text-info',
+  COMPLETED: 'bg-completed-100 text-completed',
 };
 
 const STATUS_RING_CLASS: Record<TopicStatus, string> = {
-  TODO: 'stroke-neutral-300',
-  IN_PROGRESS: 'stroke-sky-500',
-  COMPLETED: 'stroke-emerald-500',
+  TODO: 'stroke-foreground-disabled',
+  IN_PROGRESS: 'stroke-info-500',
+  COMPLETED: 'stroke-completed-500',
 };
 
 const STATUS_KEY: Record<TopicStatus, string> = {
@@ -36,9 +36,9 @@ const STATUS_KEY: Record<TopicStatus, string> = {
 
 /** 级别过滤 chip：与原 select 同高（h-8 / 13px），选中态沿用站内 brand 选中口径（参照 ChoiceQuestion）。 */
 const LEVEL_CHIP_BASE =
-  'h-8 rounded-lg border px-3 text-[13px] font-medium outline-none transition-colors ease-out-fast focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
-const LEVEL_CHIP_ACTIVE_CLASS = 'border-brand-500 bg-brand-50 text-brand-700';
-const LEVEL_CHIP_IDLE_CLASS = 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50';
+  'h-8 rounded-lg border px-3 text-[13px] font-medium outline-none transition-colors ease-out-fast focus:border-primary-500 focus:ring-2 focus:ring-accent-100';
+const LEVEL_CHIP_ACTIVE_CLASS = 'border-primary-500 bg-accent text-accent-foreground';
+const LEVEL_CHIP_IDLE_CLASS = 'border-border bg-card text-foreground-tertiary hover:bg-muted';
 
 /** 用户偏好减少动效：rAF count-up 等 JS 动画据此直接呈现终态。 */
 function useReducedMotion(): boolean {
@@ -110,7 +110,7 @@ function MasteryRing({
   return (
     <div className="relative h-14 w-14 shrink-0" role="img" aria-label={ariaLabel}>
       <svg viewBox="0 0 64 64" className="h-full w-full">
-        <circle cx="32" cy="32" r={radius} fill="none" strokeWidth="6" className="stroke-neutral-100" />
+        <circle cx="32" cy="32" r={radius} fill="none" strokeWidth="6" className="stroke-secondary" />
         <circle
           cx="32"
           cy="32"
@@ -124,7 +124,7 @@ function MasteryRing({
           className={`${STATUS_RING_CLASS[status]} transition-[stroke-dashoffset] duration-700 ease-out-fast`}
         />
       </svg>
-      <span className="absolute inset-0 flex items-center justify-center text-xs font-semibold text-neutral-600">
+      <span className="absolute inset-0 flex items-center justify-center text-xs font-semibold text-foreground-tertiary">
         {percentLabel}
       </span>
     </div>
@@ -142,7 +142,7 @@ function TopicCard({ topic, locale }: { topic: TopicProgressItem; locale: string
   const percentLabel = percentFormatter.format(topic.masteryScore);
 
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-white p-4 shadow-soft">
+    <div className="flex items-center gap-3 rounded-2xl bg-card p-4 shadow-soft">
       <MasteryRing
         status={topic.status}
         masteryScore={topic.masteryScore}
@@ -150,11 +150,11 @@ function TopicCard({ topic, locale }: { topic: TopicProgressItem; locale: string
         ariaLabel={`${t('student.topics.mastery')} ${percentLabel}`}
       />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-neutral-800" title={title}>
+        <p className="truncate text-sm font-semibold text-foreground" title={title}>
           {title}
         </p>
         {topic.grammarFocus && (
-          <p className="mt-0.5 truncate text-xs text-neutral-400" title={topic.grammarFocus}>
+          <p className="mt-0.5 truncate text-xs text-foreground-faint" title={topic.grammarFocus}>
             {topic.grammarFocus}
           </p>
         )}
@@ -178,24 +178,24 @@ function LevelSection({ level, currentLevel }: { level: TopicProgressLevel; curr
   const isCurrent = level.level === currentLevel;
 
   return (
-    <section className="rounded-2xl bg-white/60 p-4 shadow-soft">
+    <section className="rounded-2xl bg-card/60 p-4 shadow-soft">
       <header className="flex items-center gap-3">
         <span
           className={`flex h-9 w-14 items-center justify-center rounded-xl text-sm font-bold ${
-            isCurrent ? 'bg-brand-600 text-white shadow-glow' : 'bg-neutral-100 text-neutral-500'
+            isCurrent ? 'bg-primary text-primary-foreground shadow-glow' : 'bg-secondary text-muted-foreground'
           }`}
         >
           {level.level}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="h-2.5 overflow-hidden rounded-full bg-neutral-100">
+          <div className="h-2.5 overflow-hidden rounded-full bg-secondary">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-brand-400 to-brand-500 transition-all duration-700 ease-out-fast"
+              className="h-full rounded-full bg-gradient-to-r from-primary-400 to-primary-500 transition-all duration-700 ease-out-fast"
               style={{ width: mounted ? `${percent}%` : '0%' }}
             />
           </div>
         </div>
-        <span className="shrink-0 text-xs font-medium text-neutral-500">
+        <span className="shrink-0 text-xs font-medium text-muted-foreground">
           {completed} / {total}
         </span>
       </header>
@@ -231,7 +231,7 @@ export default function TopicProgressPage() {
   if (errorKey) {
     return (
       <div className="mt-8">
-        <p className="animate-scale-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+        <p className="animate-scale-in rounded-lg bg-destructive-50 px-3 py-2 text-sm text-destructive">
           {t(`error.${errorKey}`, { defaultValue: t('error.UNKNOWN') })}
         </p>
       </div>
@@ -241,13 +241,13 @@ export default function TopicProgressPage() {
   if (!progress) {
     return (
       <div className="mt-8 space-y-5">
-        <div className="h-7 w-40 animate-pulse rounded-lg bg-neutral-200/70" />
+        <div className="h-7 w-40 animate-pulse rounded-lg bg-border/70" />
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="h-[76px] animate-pulse rounded-2xl bg-neutral-100" />
+            <div key={i} className="h-[76px] animate-pulse rounded-2xl bg-secondary" />
           ))}
         </div>
-        <div className="rounded-2xl bg-white p-4 shadow-soft">
+        <div className="rounded-2xl bg-card p-4 shadow-soft">
           <Skeleton rows={6} />
         </div>
       </div>
@@ -263,13 +263,13 @@ export default function TopicProgressPage() {
   return (
     <div className="mt-8 space-y-5">
       <div>
-        <h1 className="text-lg font-bold text-neutral-800">{t('student.topics.title')}</h1>
-        <p className="mt-0.5 text-sm text-neutral-500">{t('student.topics.description')}</p>
+        <h1 className="text-lg font-bold text-foreground">{t('student.topics.title')}</h1>
+        <p className="mt-0.5 text-sm text-muted-foreground">{t('student.topics.description')}</p>
       </div>
 
       {/* 级别过滤：级别平铺 chip，多选切换；全不选 = 显示全部级别。仅控制下方 section 渲染 */}
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('student.topics.filterLevel')}>
-        <span className="text-xs font-medium text-neutral-500">{t('student.topics.filterLevel')}</span>
+        <span className="text-xs font-medium text-muted-foreground">{t('student.topics.filterLevel')}</span>
         {progress.levels.map((level) => {
           const selected = selectedLevels.has(level.level);
           return (
@@ -320,9 +320,9 @@ export default function TopicProgressPage() {
 /** 汇总数字卡（与 StatCard 同视觉，value 支持动画节点）。 */
 function SummaryTile({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="rounded-2xl bg-white p-4 shadow-soft">
-      <p className="text-xs font-medium text-neutral-500">{label}</p>
-      <p className="mt-1 text-xl font-bold text-neutral-800">{value}</p>
+    <div className="rounded-2xl bg-card p-4 shadow-soft">
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      <p className="mt-1 text-xl font-bold text-foreground">{value}</p>
     </div>
   );
 }
