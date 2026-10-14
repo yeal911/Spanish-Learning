@@ -184,7 +184,7 @@ export default function WordSelectionAssistant({
             disabled={addStatus === 'adding'}
             aria-label={t('student.vocabBook.addToVocabBook')}
             title={t('student.vocabBook.addToVocabBook')}
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-white shadow-glow transition-colors ease-out-fast hover:bg-brand-700 disabled:cursor-wait disabled:opacity-60"
+            className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-glow transition-colors ease-out-fast hover:bg-primary-700 disabled:cursor-wait disabled:opacity-60"
           >
             {addStatus === 'adding' ? (
               <svg className="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -203,7 +203,7 @@ export default function WordSelectionAssistant({
             onClick={() => openReference(WR_ES_EN_URL, target.word)}
             aria-label={t('student.vocabBook.lookupMeaning')}
             title={t('student.vocabBook.lookupMeaning')}
-            className="flex h-7 w-7 items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-600 shadow-soft transition-colors ease-out-fast hover:bg-neutral-50 hover:text-neutral-800"
+            className="flex h-7 w-7 items-center justify-center rounded-full border border-border bg-card text-foreground-tertiary shadow-soft transition-colors ease-out-fast hover:bg-muted hover:text-foreground"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="h-3.5 w-3.5">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
@@ -215,7 +215,7 @@ export default function WordSelectionAssistant({
             onClick={() => openReference(WR_CONJ_URL, target.word)}
             aria-label={t('student.vocabBook.lookupConjugation')}
             title={t('student.vocabBook.lookupConjugation')}
-            className="flex h-7 w-7 items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-600 shadow-soft transition-colors ease-out-fast hover:bg-neutral-50 hover:text-neutral-800"
+            className="flex h-7 w-7 items-center justify-center rounded-full border border-border bg-card text-foreground-tertiary shadow-soft transition-colors ease-out-fast hover:bg-muted hover:text-foreground"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="h-3.5 w-3.5">
               <path strokeLinecap="round" strokeLinejoin="round" d="M3 5h18M3 12h18M3 19h18M8 5v14M16 5v14" />
@@ -233,8 +233,8 @@ export default function WordSelectionAssistant({
           <div
             className={`flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-medium shadow-soft ${
               progress === 'done'
-                ? 'border-green-100 bg-green-50 text-green-700'
-                : 'border-neutral-200 bg-white text-neutral-700'
+                ? 'border-success-100 bg-success-50 text-success-700'
+                : 'border-border bg-card text-foreground-secondary'
             }`}
           >
             {progress === 'done' ? (
@@ -242,7 +242,7 @@ export default function WordSelectionAssistant({
                 viewBox="0 0 20 20"
                 fill="currentColor"
                 aria-hidden="true"
-                className="h-4 w-4 shrink-0 text-green-500"
+                className="h-4 w-4 shrink-0 text-success-500"
               >
                 <path
                   fillRule="evenodd"
@@ -251,7 +251,7 @@ export default function WordSelectionAssistant({
                 />
               </svg>
             ) : (
-              <svg className="h-4 w-4 shrink-0 animate-spin text-brand-600" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <svg className="h-4 w-4 shrink-0 animate-spin text-primary" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
               </svg>
@@ -267,15 +267,15 @@ export default function WordSelectionAssistant({
           aria-live="polite"
           className={`fixed bottom-4 right-4 z-50 flex max-w-sm items-center gap-2 rounded-xl px-3.5 py-2.5 text-[13px] font-medium shadow-soft ${
             toast.kind === 'success'
-              ? 'border border-green-100 bg-green-50 text-green-700'
-              : 'border border-red-100 bg-red-50 text-red-600'
+              ? 'border border-success-100 bg-success-50 text-success-700'
+              : 'border border-destructive-100 bg-destructive-50 text-destructive'
           }`}
         >
           <svg
             viewBox="0 0 20 20"
             fill="currentColor"
             aria-hidden="true"
-            className={`h-4 w-4 shrink-0 ${toast.kind === 'success' ? 'text-green-500' : 'text-red-500'}`}
+            className={`h-4 w-4 shrink-0 ${toast.kind === 'success' ? 'text-success-500' : 'text-destructive-500'}`}
           >
             {toast.kind === 'success' ? (
               <path

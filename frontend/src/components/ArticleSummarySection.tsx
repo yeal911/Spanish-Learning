@@ -17,7 +17,7 @@ function RemoveVocabButton({ word, onRemove }: { word: string; onRemove: (word: 
       type="button"
       onClick={() => onRemove(word)}
       aria-label={t('student.articlePractice.removeVocabAriaLabel', { word })}
-      className="shrink-0 rounded-full p-1 text-red-500 transition-colors ease-out-fast hover:bg-red-50 hover:text-red-600"
+      className="shrink-0 rounded-full p-1 text-destructive-500 transition-colors ease-out-fast hover:bg-destructive-50 hover:text-destructive"
     >
       <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-4 w-4">
         <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
@@ -44,16 +44,16 @@ export default function ArticleSummarySection({
       {/* 知识点卡片：标题加粗 + 讲解 + 可选西语例句 */}
       {summary.knowledgePoints.length > 0 && (
         <section className="space-y-2.5">
-          <h3 className="text-sm font-semibold text-neutral-600">
+          <h3 className="text-sm font-semibold text-foreground-tertiary">
             {t('student.articlePractice.knowledgePointsTitle')}
           </h3>
           <ul className="space-y-3">
             {summary.knowledgePoints.map((point) => (
-              <li key={point.title} className="rounded-xl border border-neutral-200 bg-white p-4">
-                <p className="font-semibold leading-relaxed text-neutral-800">{point.title}</p>
-                <p className="mt-1.5 text-sm leading-relaxed text-neutral-600">{point.explanation}</p>
+              <li key={point.title} className="rounded-xl border border-border bg-card p-4">
+                <p className="font-semibold leading-relaxed text-foreground">{point.title}</p>
+                <p className="mt-1.5 text-sm leading-relaxed text-foreground-tertiary">{point.explanation}</p>
                 {point.example && (
-                  <p className="mt-2 text-sm italic leading-relaxed text-brand-700">{point.example}</p>
+                  <p className="mt-2 text-sm italic leading-relaxed text-accent-foreground">{point.example}</p>
                 )}
               </li>
             ))}
@@ -64,24 +64,24 @@ export default function ArticleSummarySection({
       {/* 生词列表：word + 词性徽标 + 中英释义（+ 红色 X 移除） */}
       {visibleVocab.length > 0 && (
         <section className="space-y-2.5">
-          <h3 className="text-sm font-semibold text-neutral-600">
+          <h3 className="text-sm font-semibold text-foreground-tertiary">
             {t('student.articlePractice.vocabularyTitle')}
           </h3>
           <ul className="space-y-2.5">
             {visibleVocab.map((item) => (
               <li
                 key={item.word}
-                className="flex items-start gap-2.5 rounded-xl border border-neutral-200 bg-white p-4"
+                className="flex items-start gap-2.5 rounded-xl border border-border bg-card p-4"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-neutral-800">{item.word}</span>
-                    <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
+                    <span className="font-semibold text-foreground">{item.word}</span>
+                    <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground">
                       {t(`student.vocabBook.type${item.wordType}`, { defaultValue: item.wordType })}
                     </span>
                   </div>
-                  <p className="mt-1 text-sm text-neutral-600">{item.translationZh}</p>
-                  <p className="text-sm text-neutral-400">{item.translationEn}</p>
+                  <p className="mt-1 text-sm text-foreground-tertiary">{item.translationZh}</p>
+                  <p className="text-sm text-foreground-faint">{item.translationEn}</p>
                 </div>
                 {onRemoveVocab && <RemoveVocabButton word={item.word} onRemove={onRemoveVocab} />}
               </li>

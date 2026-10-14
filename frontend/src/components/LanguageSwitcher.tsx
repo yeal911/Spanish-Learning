@@ -14,7 +14,7 @@ export default function LanguageSwitcher({ compact = false }: { compact?: boolea
   const current = (i18n.language as AppLocale) ?? 'zh-CN';
 
   return (
-    <div className="flex items-center gap-1 rounded-full border border-brand-100 bg-white p-1">
+    <div className="flex items-center gap-1 rounded-full border border-accent-100 bg-card p-1">
       {SUPPORTED_LOCALES.map((locale) => (
         <button
           key={locale}
@@ -22,8 +22,8 @@ export default function LanguageSwitcher({ compact = false }: { compact?: boolea
           onClick={() => changeLanguage(locale)}
           className={`rounded-full transition-colors ${compact ? 'flex-1 px-2 py-1 text-xs' : 'px-3 py-1 text-sm'} ${
             locale === current
-              ? 'bg-brand-500 text-white'
-              : 'text-neutral-600 hover:bg-brand-50'
+              ? 'bg-primary-500 text-primary-foreground'
+              : 'text-foreground-tertiary hover:bg-accent'
           }`}
         >
           {NATIVE_NAMES[locale]}

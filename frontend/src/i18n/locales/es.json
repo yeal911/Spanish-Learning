@@ -11,7 +11,9 @@
     "logout": "Cerrar sesión",
     "language": "Idioma",
     "empty": "Sin datos por ahora",
-    "actions": "Acciones"
+    "actions": "Acciones",
+    "close": "Cerrar",
+    "confirm": "Confirmar"
   },
   "login": {
     "title": "Iniciar sesión",
@@ -238,6 +240,7 @@
       "tokenSplit": "Entrada {{prompt}} / Salida {{completion}}",
       "deleteSelected": "Eliminar registros seleccionados",
       "deleteAll": "Eliminar todos los registros",
+      "deleteConfirmTitle": "Confirmar eliminación",
       "confirmDeleteSelected": "¿Eliminar los {{count}} registro(s) seleccionado(s)? Esta acción no se puede deshacer.",
       "confirmDeleteAll": "¿Eliminar TODOS tus registros de llamadas? Esta acción no se puede deshacer.",
       "selectAllOnPage": "Seleccionar todo en esta página",
@@ -570,6 +573,7 @@
       "tokenSplit": "Entrada {{prompt}} / salida {{completion}}",
       "deleteSelected": "Eliminar registros seleccionados",
       "deleteAll": "Eliminar todos los registros",
+      "deleteConfirmTitle": "Confirmar eliminación",
       "confirmDeleteSelected": "¿Eliminar los {{count}} registro(s) seleccionado(s)? Esta acción no se puede deshacer.",
       "confirmDeleteAll": "¿Eliminar los registros de llamadas LLM de TODOS los usuarios? Esta acción no se puede deshacer.",
       "selectAllOnPage": "Seleccionar todo en esta página",

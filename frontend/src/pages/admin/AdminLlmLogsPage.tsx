@@ -8,20 +8,30 @@ import {
   type LlmLogDetail,
   type LlmLogEntry,
 } from '../../lib/admin';
+import { DotBadge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { SectionCard } from '@/components/ui/card';
 import {
-  Card,
-  DotBadge,
-  EmptyState,
-  ErrorBanner,
-  PageHeader,
-  Skeleton,
-  dangerButtonSmClass,
-  inputClass,
-  secondaryButtonSmClass,
-  tdClass,
-  thClass,
-  trClass,
-} from './ui';
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorBanner } from '@/components/ui/error-banner';
+import { Input, inputClass } from '@/components/ui/input';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
 /**
  * LLM 调用日志页（POLA-68-3，§8 /admin/llm-logs）：
@@ -36,9 +46,9 @@ const PAGE_SIZE = 15;
 
 /** 状态徽标配色：SUCCESS 绿 / ERROR 红 / FALLBACK 琥珀（POLA-74 三色口径）。 */
 function statusColorClass(status: string): string {
-  if (status === 'SUCCESS') return 'text-green-600';
-  if (status === 'ERROR') return 'text-red-600';
-  return 'text-amber-600';
+  if (status === 'SUCCESS') return 'text-success';
+  if (status === 'ERROR') return 'text-destructive';
+  return 'text-warning';
 }
 
 /** JSON 可解析则格式化缩进展示，否则原样文本返回。 */
@@ -66,9 +76,10 @@ export default function AdminLlmLogsPage() {
   const [detail, setDetail] = useState<LlmLogDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
-  // 删除选中 / 删除所有（POLA-84-4）
+  // 删除选中 / 删除所有（POLA-84-4）：shadcn Dialog 强确认
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [deleting, setDeleting] = useState(false);
+  const [confirmTarget, setConfirmTarget] = useState<'selected' | 'all' | null>(null);
 
   const dateFormatter = useMemo(
     () => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'medium' }),
@@ -147,30 +158,21 @@ export default function AdminLlmLogsPage() {
     }
   }
 
-  async function handleDeleteSelected() {
-    if (selectedIds.size === 0 || deleting) return;
-    if (!window.confirm(t('admin.llmLogs.confirmDeleteSelected', { count: selectedIds.size }))) return;
+  /** 确认弹窗提交：按目标执行删除，成功后关弹窗并刷新。 */
+  async function handleConfirmDelete() {
+    if (confirmTarget === null || deleting) return;
     setDeleting(true);
     try {
-      await batchDeleteLlmLogs([...selectedIds]);
+      if (confirmTarget === 'selected') {
+        await batchDeleteLlmLogs([...selectedIds]);
+      } else {
+        await deleteAllLlmLogs();
+      }
+      setConfirmTarget(null);
       refreshAfterDelete();
     } catch (err) {
       setError(err);
-    } finally {
-      setDeleting(false);
-    }
-  }
-
-  // 强确认：文案明确提示将删除所有用户的日志，不可恢复
-  async function handleDeleteAll() {
-    if (deleting) return;
-    if (!window.confirm(t('admin.llmLogs.confirmDeleteAll'))) return;
-    setDeleting(true);
-    try {
-      await deleteAllLlmLogs();
-      refreshAfterDelete();
-    } catch (err) {
-      setError(err);
+      setConfirmTarget(null);
     } finally {
       setDeleting(false);
     }
@@ -184,10 +186,10 @@ export default function AdminLlmLogsPage() {
 
       {error !== null && <ErrorBanner error={error} />}
 
-      <Card>
+      <SectionCard>
         <div className="mb-3 flex flex-wrap gap-2">
-          <input
-            className={`${inputClass} max-w-40`}
+          <Input
+            className="max-w-40"
             placeholder={t('admin.llmLogs.filterAgentKey')}
             value={agentKey}
             onChange={(e) => {
@@ -195,8 +197,8 @@ export default function AdminLlmLogsPage() {
               setAgentKey(e.target.value);
             }}
           />
-          <input
-            className={`${inputClass} max-w-40`}
+          <Input
+            className="max-w-40"
             placeholder={t('admin.llmLogs.filterUsername')}
             value={username}
             onChange={(e) => {
@@ -230,22 +232,22 @@ export default function AdminLlmLogsPage() {
             <option value="FALLBACK">{t('admin.llmLogs.statusFallback')}</option>
           </select>
           <div className="ml-auto flex items-center gap-2">
-            <button
+            <Button
               type="button"
-              className={dangerButtonSmClass}
+              variant="danger" size="sm"
               disabled={selectedIds.size === 0 || deleting}
-              onClick={() => void handleDeleteSelected()}
+              onClick={() => setConfirmTarget('selected')}
             >
               {t('admin.llmLogs.deleteSelected')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className={dangerButtonSmClass}
+              variant="danger" size="sm"
               disabled={(logs?.total ?? 0) === 0 || deleting}
-              onClick={() => void handleDeleteAll()}
+              onClick={() => setConfirmTarget('all')}
             >
               {t('admin.llmLogs.deleteAll')}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -256,154 +258,169 @@ export default function AdminLlmLogsPage() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b border-neutral-100">
-                    <th className={thClass}>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>
                       <input
                         type="checkbox"
                         aria-label={t('admin.llmLogs.selectAllOnPage')}
                         checked={allOnPageSelected}
                         onChange={toggleSelectAllOnPage}
                       />
-                    </th>
-                    <th className={thClass}>{t('admin.llmLogs.colTime')}</th>
-                    <th className={thClass}>{t('admin.llmLogs.colAgent')}</th>
-                    <th className={thClass}>{t('admin.llmLogs.colUser')}</th>
-                    <th className={thClass}>{t('admin.llmLogs.colProvider')}</th>
-                    <th className={thClass}>{t('admin.llmLogs.colModel')}</th>
-                    <th className={thClass}>{t('admin.llmLogs.colCache')}</th>
-                    <th className={thClass}>{t('admin.llmLogs.colTokens')}</th>
-                    <th className={thClass}>{t('admin.llmLogs.colLatency')}</th>
-                    <th className={thClass}>{t('admin.llmLogs.colStatus')}</th>
-                    <th className={thClass} />
-                  </tr>
-                </thead>
-                <tbody>
+                    </TableHead>
+                    <TableHead>{t('admin.llmLogs.colTime')}</TableHead>
+                    <TableHead>{t('admin.llmLogs.colAgent')}</TableHead>
+                    <TableHead>{t('admin.llmLogs.colUser')}</TableHead>
+                    <TableHead>{t('admin.llmLogs.colProvider')}</TableHead>
+                    <TableHead>{t('admin.llmLogs.colModel')}</TableHead>
+                    <TableHead>{t('admin.llmLogs.colCache')}</TableHead>
+                    <TableHead>{t('admin.llmLogs.colTokens')}</TableHead>
+                    <TableHead>{t('admin.llmLogs.colLatency')}</TableHead>
+                    <TableHead>{t('admin.llmLogs.colStatus')}</TableHead>
+                    <TableHead />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {logs.items.map((log) => (
-                    <tr key={log.id} className={trClass}>
-                      <td className={tdClass}>
+                    <TableRow key={log.id}>
+                      <TableCell>
                         <input
                           type="checkbox"
                           aria-label={t('admin.llmLogs.selectRow')}
                           checked={selectedIds.has(log.id)}
                           onChange={() => toggleSelect(log.id)}
                         />
-                      </td>
-                      <td className={`${tdClass} text-xs text-neutral-500`}>
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
                         {dateFormatter.format(new Date(log.createdAt))}
-                      </td>
-                      <td className={`${tdClass} font-medium text-neutral-700`}>{log.agentKey}</td>
-                      <td className={`${tdClass} text-neutral-600`}>
-                        {log.username ?? <span className="text-xs text-neutral-400">{t('admin.llmLogs.noUser')}</span>}
-                      </td>
-                      <td className={`${tdClass} text-xs text-neutral-600`}>
-                        {log.providerName ?? <span className="text-neutral-400">—</span>}
-                      </td>
-                      <td className={`${tdClass} text-xs text-neutral-600`}>
-                        {log.modelName ?? <span className="text-neutral-400">—</span>}
-                      </td>
-                      <td className={tdClass}>
+                      </TableCell>
+                      <TableCell className="font-medium text-foreground-secondary">{log.agentKey}</TableCell>
+                      <TableCell className="text-foreground-tertiary">
+                        {log.username ?? <span className="text-xs text-foreground-faint">{t('admin.llmLogs.noUser')}</span>}
+                      </TableCell>
+                      <TableCell className="text-xs text-foreground-tertiary">
+                        {log.providerName ?? <span className="text-foreground-faint">—</span>}
+                      </TableCell>
+                      <TableCell className="text-xs text-foreground-tertiary">
+                        {log.modelName ?? <span className="text-foreground-faint">—</span>}
+                      </TableCell>
+                      <TableCell>
                         {log.cacheHit ? (
                           <DotBadge tone="green">{t('admin.llmLogs.cacheHit')}</DotBadge>
                         ) : (
-                          <span className="text-xs text-neutral-400">{t('admin.llmLogs.realCall')}</span>
+                          <span className="text-xs text-foreground-faint">{t('admin.llmLogs.realCall')}</span>
                         )}
-                      </td>
-                      <td className={`${tdClass} text-xs text-neutral-500`}>
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
                         {log.promptTokens} / {log.completionTokens}
-                      </td>
-                      <td className={`${tdClass} text-neutral-600`}>{log.latencyMs} ms</td>
-                      <td className={tdClass}>
+                      </TableCell>
+                      <TableCell className="text-foreground-tertiary">{log.latencyMs} ms</TableCell>
+                      <TableCell>
                         <span className={`text-xs font-medium ${statusColorClass(log.status)}`}>{log.status}</span>
-                      </td>
-                      <td className={`${tdClass} text-right`}>
-                        <button
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
                           type="button"
-                          className={secondaryButtonSmClass}
+                          variant="secondary" size="sm"
                           onClick={() => void openDetail(log.id)}
                         >
                           {t('admin.llmLogs.viewDetail')}
-                        </button>
-                      </td>
-                    </tr>
+                        </Button>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
-            <div className="mt-3 flex items-center justify-between text-[13px] text-neutral-500">
+            <div className="mt-3 flex items-center justify-between text-[13px] text-muted-foreground">
               <span>{t('admin.llmLogs.totalCalls', { count: logs.total })}</span>
               <div className="flex items-center gap-2">
-                <button
+                <Button
                   type="button"
-                  className={secondaryButtonSmClass}
+                  variant="secondary" size="sm"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => p - 1)}
                 >
                   {t('admin.common.prevPage')}
-                </button>
+                </Button>
                 <span>{t('admin.common.pageIndicator', { page, total: totalPages })}</span>
-                <button
+                <Button
                   type="button"
-                  className={secondaryButtonSmClass}
+                  variant="secondary" size="sm"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
                 >
                   {t('admin.common.nextPage')}
-                </button>
+                </Button>
               </div>
             </div>
           </>
         )}
-      </Card>
+      </SectionCard>
 
-      {/* 详情 Dialog：元数据 + 输入/输出（JSON 自动格式化，等宽可滚动） */}
-      {detail !== null && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t('admin.llmLogs.detailTitle')}
-          onClick={closeDetail}
-        >
-          <div
-            className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-soft"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-neutral-100 px-5 py-3">
-              <h2 className="text-base font-bold text-neutral-800">{t('admin.llmLogs.detailTitle')}</h2>
-              <button type="button" className={secondaryButtonSmClass} onClick={closeDetail}>
-                {t('admin.llmLogs.close')}
-              </button>
-            </div>
+      {/* 删除强确认 Dialog（POLA-84-4）：文案明确提示作用范围，不可恢复 */}
+      <Dialog
+        open={confirmTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setConfirmTarget(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('admin.llmLogs.deleteConfirmTitle')}</DialogTitle>
+            <DialogDescription>
+              {confirmTarget === 'selected'
+                ? t('admin.llmLogs.confirmDeleteSelected', { count: selectedIds.size })
+                : t('admin.llmLogs.confirmDeleteAll')}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="secondary" disabled={deleting} onClick={() => setConfirmTarget(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="button" variant="danger" disabled={deleting} onClick={() => void handleConfirmDelete()}>
+              {t('common.confirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 详情 Dialog（shadcn Dialog）：元数据 + 输入/输出（JSON 自动格式化，等宽可滚动） */}
+      <Dialog open={detail !== null} onOpenChange={(open) => !open && closeDetail()}>
+        <DialogContent className="flex max-h-[85vh] w-full max-w-3xl flex-col gap-0 overflow-hidden p-0">
+          <DialogHeader className="border-b border-border-soft px-5 py-3">
+            <DialogTitle className="text-base font-bold">{t('admin.llmLogs.detailTitle')}</DialogTitle>
+          </DialogHeader>
+          {detail !== null && (
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
               <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
                 <div>
-                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('admin.llmLogs.colAgent')}</dt>
-                  <dd className="text-sm font-medium text-neutral-700">{detail.agentKey}</dd>
+                  <dt className="text-xs uppercase tracking-wide text-foreground-faint">{t('admin.llmLogs.colAgent')}</dt>
+                  <dd className="text-sm font-medium text-foreground-secondary">{detail.agentKey}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('admin.llmLogs.colUser')}</dt>
-                  <dd className="text-sm text-neutral-700">
+                  <dt className="text-xs uppercase tracking-wide text-foreground-faint">{t('admin.llmLogs.colUser')}</dt>
+                  <dd className="text-sm text-foreground-secondary">
                     {detail.username ?? t('admin.llmLogs.noUser')}
                     {detail.email ? ` (${detail.email})` : ''}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('admin.llmLogs.colTime')}</dt>
-                  <dd className="text-sm text-neutral-700">{dateFormatter.format(new Date(detail.createdAt))}</dd>
+                  <dt className="text-xs uppercase tracking-wide text-foreground-faint">{t('admin.llmLogs.colTime')}</dt>
+                  <dd className="text-sm text-foreground-secondary">{dateFormatter.format(new Date(detail.createdAt))}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('admin.llmLogs.colProvider')}</dt>
-                  <dd className="text-sm text-neutral-700">{detail.providerName ?? '—'}</dd>
+                  <dt className="text-xs uppercase tracking-wide text-foreground-faint">{t('admin.llmLogs.colProvider')}</dt>
+                  <dd className="text-sm text-foreground-secondary">{detail.providerName ?? '—'}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('admin.llmLogs.colModel')}</dt>
-                  <dd className="text-sm text-neutral-700">{detail.modelName ?? '—'}</dd>
+                  <dt className="text-xs uppercase tracking-wide text-foreground-faint">{t('admin.llmLogs.colModel')}</dt>
+                  <dd className="text-sm text-foreground-secondary">{detail.modelName ?? '—'}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('admin.llmLogs.colTokens')}</dt>
-                  <dd className="text-sm text-neutral-700">
+                  <dt className="text-xs uppercase tracking-wide text-foreground-faint">{t('admin.llmLogs.colTokens')}</dt>
+                  <dd className="text-sm text-foreground-secondary">
                     {t('admin.llmLogs.tokenSplit', {
                       prompt: detail.promptTokens,
                       completion: detail.completionTokens,
@@ -411,11 +428,11 @@ export default function AdminLlmLogsPage() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('admin.llmLogs.colLatency')}</dt>
-                  <dd className="text-sm text-neutral-700">{detail.latencyMs} ms</dd>
+                  <dt className="text-xs uppercase tracking-wide text-foreground-faint">{t('admin.llmLogs.colLatency')}</dt>
+                  <dd className="text-sm text-foreground-secondary">{detail.latencyMs} ms</dd>
                 </div>
                 <div>
-                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('admin.llmLogs.colStatus')}</dt>
+                  <dt className="text-xs uppercase tracking-wide text-foreground-faint">{t('admin.llmLogs.colStatus')}</dt>
                   <dd className={`text-sm ${statusColorClass(detail.status)}`}>
                     {detail.status}
                     {detail.cacheHit ? ` · ${t('admin.llmLogs.cacheHit')}` : ''}
@@ -423,27 +440,27 @@ export default function AdminLlmLogsPage() {
                 </div>
                 {detail.errorMessage && (
                   <div className="sm:col-span-2">
-                    <dt className="text-xs uppercase tracking-wide text-neutral-400">
+                    <dt className="text-xs uppercase tracking-wide text-foreground-faint">
                       {t('admin.llmLogs.colErrorMessage')}
                     </dt>
-                    <dd className="text-sm text-red-600">{detail.errorMessage}</dd>
+                    <dd className="text-sm text-destructive">{detail.errorMessage}</dd>
                   </div>
                 )}
               </dl>
 
-              <h3 className="mt-4 text-sm font-bold text-neutral-800">{t('admin.llmLogs.detailPrompt')}</h3>
-              <pre className="mt-1 max-h-60 overflow-auto rounded-lg bg-neutral-50 p-3 font-mono text-xs leading-relaxed text-neutral-700">
+              <h3 className="mt-4 text-sm font-bold text-foreground">{t('admin.llmLogs.detailPrompt')}</h3>
+              <pre className="mt-1 max-h-60 overflow-auto rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed text-foreground-secondary">
                 {prettyJson(detail.requestPrompt)}
               </pre>
 
-              <h3 className="mt-4 text-sm font-bold text-neutral-800">{t('admin.llmLogs.detailResponse')}</h3>
-              <pre className="mt-1 max-h-60 overflow-auto rounded-lg bg-neutral-50 p-3 font-mono text-xs leading-relaxed text-neutral-700">
+              <h3 className="mt-4 text-sm font-bold text-foreground">{t('admin.llmLogs.detailResponse')}</h3>
+              <pre className="mt-1 max-h-60 overflow-auto rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed text-foreground-secondary">
                 {prettyJson(detail.responseBody)}
               </pre>
             </div>
-          </div>
-        </div>
-      )}
+          )}
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
