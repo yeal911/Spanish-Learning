@@ -11,7 +11,9 @@
     "logout": "退出登录",
     "language": "语言",
     "empty": "暂无数据",
-    "actions": "操作"
+    "actions": "操作",
+    "close": "关闭",
+    "confirm": "确认"
   },
   "login": {
     "title": "登录",

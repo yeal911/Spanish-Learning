@@ -11,7 +11,9 @@
     "logout": "Log out",
     "language": "Language",
     "empty": "No data yet",
-    "actions": "Actions"
+    "actions": "Actions",
+    "close": "Close",
+    "confirm": "Confirm"
   },
   "login": {
     "title": "Sign in",

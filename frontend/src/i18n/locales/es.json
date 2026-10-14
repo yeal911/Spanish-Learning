@@ -11,7 +11,9 @@
     "logout": "Cerrar sesión",
     "language": "Idioma",
     "empty": "Sin datos por ahora",
-    "actions": "Acciones"
+    "actions": "Acciones",
+    "close": "Cerrar",
+    "confirm": "Confirmar"
   },
   "login": {
     "title": "Iniciar sesión",
