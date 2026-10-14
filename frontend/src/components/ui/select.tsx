@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * shadcn Select（Radix 底座，POLA-113）：触发器与共享输入框同口径（h-9 / rounded-lg /
- * border-input / 焦点环 accent-100），浮层用 --popover token。
+ * border-input，焦点态走全局 :focus-visible 统一焦点环），浮层用 --popover token。
  */
 const Select = SelectPrimitive.Root;
 
@@ -21,7 +21,7 @@ const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      'flex h-9 w-full items-center justify-between whitespace-nowrap rounded-lg border border-input bg-card px-3 py-1.5 text-sm outline-none transition-colors ease-out-fast focus:border-primary-500 focus:ring-2 focus:ring-accent-100 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1',
+      'flex h-9 w-full items-center justify-between whitespace-nowrap rounded-lg border border-input bg-card px-3 py-1.5 text-sm outline-none transition-colors ease-out-fast focus:border-primary-500 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1',
       className
     )}
     {...props}

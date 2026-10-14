@@ -37,7 +37,7 @@ const STATUS_KEY: Record<TopicStatus, string> = {
 
 /** 级别过滤 chip：与原 select 同高（h-8 / 13px），选中态沿用站内 brand 选中口径（参照 ChoiceQuestion）。 */
 const LEVEL_CHIP_BASE =
-  'h-8 rounded-lg border px-3 text-[13px] font-medium outline-none transition-colors ease-out-fast focus:border-primary-500 focus:ring-2 focus:ring-accent-100';
+  'h-8 rounded-lg border px-3 text-[13px] font-medium outline-none transition-colors ease-out-fast focus:border-primary-500';
 const LEVEL_CHIP_ACTIVE_CLASS = 'border-primary-500 bg-accent text-accent-foreground';
 const LEVEL_CHIP_IDLE_CLASS = 'border-border bg-card text-foreground-tertiary hover:bg-muted';
 

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../lib/api';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard } from '@/components/ui/stat-card';
 import {
@@ -21,9 +22,6 @@ import {
  * streak、近 14 天趋势、Top 弱点标签、复习预报、级别里程碑进度条。
  * 指标用 StatCard 横排；空态 / 加载态用 EmptyState / 行内 skeleton；文案全部走 i18n 键。
  */
-
-const primaryButtonClass =
-  'inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-soft transition-all duration-200 ease-out-fast hover:bg-primary-700 hover:shadow-glow';
 
 /** 近 14 天趋势：每日得分柱状图（未学习日灰色矮柱）。 */
 function TrendChart({ series }: { series: TrendPoint[] }) {
@@ -217,9 +215,9 @@ export default function StudentDashboardPage() {
     <div className="mt-8 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-lg font-bold text-foreground">{t('student.dashboard.title')}</h1>
-        <Link to="/daily" className={primaryButtonClass}>
-          {t('student.home.startDaily')}
-        </Link>
+        <Button asChild size="lg">
+          <Link to="/daily">{t('student.home.startDaily')}</Link>
+        </Button>
       </div>
 
       <div className="grid animate-fade-in-up grid-cols-2 gap-3 md:grid-cols-4">

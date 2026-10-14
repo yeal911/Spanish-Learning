@@ -5,21 +5,24 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
 /**
- * 全站按钮 cva 变体（POLA-113，口径对齐原 buttonClass 工厂，视觉零变化）：
+ * 全站按钮 cva 变体（POLA-113 建立；POLA-115 口径统一——以学生端原局部按钮样式
+ * 为基准并入变体：常态 shadow-soft / hover 光晕与描边着色、transition-all 200ms）：
  * - variant：primary（主操作）/ secondary（次级描边）/ danger（危险操作）
- * - size：md（默认）/ sm（紧凑 32px，列表行内与次级操作用）
+ * - size：lg（学生端主 CTA）/ md（默认）/ sm（紧凑 32px，列表行内与次级操作用）
  * 文案一律不折行（POLA-79-4）。
  */
 export const buttonVariants = cva(
-  'whitespace-nowrap rounded-lg transition-colors ease-out-fast disabled:opacity-50',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg transition-all duration-200 ease-out-fast disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none',
   {
     variants: {
       variant: {
-        primary: 'bg-primary font-semibold text-primary-foreground shadow-glow hover:bg-primary-700',
-        secondary: 'border border-border text-foreground-tertiary hover:bg-muted',
+        primary: 'bg-primary font-semibold text-primary-foreground shadow-soft hover:bg-primary-700 hover:shadow-glow',
+        secondary:
+          'border border-border bg-card text-foreground-secondary shadow-soft hover:border-primary-400 hover:text-primary-700',
         danger: 'border border-destructive-200 text-destructive hover:bg-destructive-50',
       },
       size: {
+        lg: 'px-5 py-2.5 text-sm',
         md: 'px-4 py-2 text-sm',
         sm: 'h-8 px-3 text-[13px]',
       },

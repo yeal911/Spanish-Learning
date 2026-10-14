@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../lib/api';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import ArticlePracticeView from '../components/ArticlePracticeView';
 import WordSelectionAssistant from '../components/WordSelectionAssistant';
@@ -15,9 +16,6 @@ import { fetchArticlePracticeDetail, type ArticlePractice } from '../lib/student
  * error.ARTICLE_PRACTICE_NOT_FOUND 渲染错误态。
  * 正文区域接入划词助手（POLA-84 需求点 4，topicId 取记录的 topicId）。
  */
-
-const primaryButtonClass =
-  'inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-soft transition-all duration-200 ease-out-fast hover:bg-primary-700 hover:shadow-glow';
 
 /** 「返回列表」链接（右向箭头旋转 180° 作左箭头）。 */
 function BackToListLink() {
@@ -90,9 +88,9 @@ export default function PracticeHistoryDetailPage() {
       {practice.status === 'GENERATED' && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-accent px-4 py-3">
           <p className="text-sm text-accent-foreground">{t('student.practiceHistory.unfinishedNote')}</p>
-          <Link to="/article-practice" className={primaryButtonClass}>
-            {t('student.practiceHistory.continuePractice')}
-          </Link>
+          <Button asChild size="lg">
+            <Link to="/article-practice">{t('student.practiceHistory.continuePractice')}</Link>
+          </Button>
         </div>
       )}
 

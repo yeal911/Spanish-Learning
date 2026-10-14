@@ -183,7 +183,7 @@ export default function ArticlePracticeView({
       {/* 得分卡 */}
       {practice.grading && (
         <div className="animate-scale-in rounded-2xl bg-gradient-to-br from-primary-500 to-primary p-6 text-center text-primary-foreground shadow-soft">
-          <p className="text-sm text-primary-foreground/80">{t('student.articlePractice.scoreTitle')}</p>
+          <p className="text-sm text-primary-foreground">{t('student.articlePractice.scoreTitle')}</p>
           <p className="mt-1 text-5xl font-bold">{practice.grading.score}</p>
         </div>
       )}

@@ -13,7 +13,7 @@ import { StatCard } from '@/components/ui/stat-card';
  */
 
 const inputClass =
-  'w-full rounded-lg border border-input bg-card px-3 py-2 text-sm outline-none transition-colors ease-out-fast focus:border-primary-500 focus:ring-2 focus:ring-accent-100';
+  'w-full rounded-lg border border-input bg-card px-3 py-2 text-sm outline-none transition-colors ease-out-fast focus:border-primary-500';
 
 /** 修改密码：默认折叠的 amber 警示区块，展开后显示表单（保留原有校验与错误口径）。 */
 function ChangePasswordCard() {
@@ -153,7 +153,7 @@ function EntryCard({
           />
         </svg>
       </span>
-      <span className={`mt-1 block text-sm ${primary ? 'text-primary-foreground/80' : 'text-muted-foreground'}`}>{description}</span>
+      <span className={`mt-1 block text-sm ${primary ? 'text-primary-foreground' : 'text-muted-foreground'}`}>{description}</span>
     </Link>
   );
 }
@@ -193,11 +193,12 @@ export default function HomePage() {
         <div className="relative flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-2xl font-bold tracking-tight">{t('home.welcome', { name: displayName })}</h2>
-            <p className="mt-1.5 text-sm text-primary-foreground/80">{t(roleKey)}</p>
-            <p className="mt-1 text-xs text-primary-foreground/60">{t('home.tokenCheck')}</p>
+            {/* POLA-115 走查：渐变上的白字透明度档（/80、/60）在浅色主题不足 4.5:1，提到全不透明，层次改由字号区分 */}
+            <p className="mt-1.5 text-sm text-primary-foreground">{t(roleKey)}</p>
+            <p className="mt-1 text-xs text-primary-foreground">{t('home.tokenCheck')}</p>
           </div>
           {user.currentLevel && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-foreground/15 px-3.5 py-1.5 text-sm font-semibold backdrop-blur">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-foreground/10 px-3.5 py-1.5 text-sm font-semibold backdrop-blur">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 20 20"

@@ -16,12 +16,16 @@
   --popover: 255 255 255; /* 弹层（对话框 / 下拉） */
   --popover-foreground: 38 38 38;
 
-  /* ── 主色（brand 暖橙）：主按钮 / 链接 / 进度 ── */
-  --primary: 201 99 42; /* brand-600 */
+  /* ── 主色（brand 暖橙）：主按钮 / 链接 / 进度 ──
+     POLA-115 对比度走查：primary 由 brand-600 加深到 brand-700（白字 3.96→5.66:1），
+     hover 档相应下移到 brand-800；brand-600 转任焦点环 --ring。 */
+  --primary: 165 78 33; /* brand-700 */
   --primary-foreground: 255 255 255;
-  --primary-400: 233 156 98; /* brand-400：进度条 / 焦点环 */
-  --primary-500: 224 123 57; /* brand-500：渐变亮端 / 输入焦点描边 */
-  --primary-700: 165 78 33; /* brand-700：hover 加深 */
+  --primary-400: 233 156 98; /* brand-400：进度条 / 装饰 */
+  /* POLA-115 走查：-500 档兼任「渐变亮端 / 分段激活底 / 输入焦点描边 / 进度条填充」，
+     均直接压白字或作信息性图形，brand-500（白字 2.97:1）不达标 → 加深到 brand-800 */
+  --primary-500: 143 65 25; /* brand-800：渐变亮端 / 激活底 / 焦点描边（白字 7.46:1） */
+  --primary-700: 143 65 25; /* brand-800：hover 加深 */
 
   /* ── 强调 tint（brand 淡橙）：徽标底 / 高亮面板 / 菜单 hover ── */
   --accent: 253 248 243; /* brand-50 */
@@ -34,33 +38,39 @@
   --secondary: 245 245 245; /* neutral-100：徽标 / 骨架屏 / 分段轨道 */
   --secondary-foreground: 82 82 82; /* neutral-600 */
   --muted: 250 250 250; /* neutral-50：hover 底 / 弱化分区 */
-  --muted-foreground: 115 115 115; /* neutral-500：辅助说明文字 */
+  /* POLA-115：neutral-500 微调深至 #6e6e6e，保证在全部浅色主题的页面基底上 ≥4.5:1 */
+  --muted-foreground: 110 110 110; /* 辅助说明文字 */
 
   /* ── 文本灰阶（由深到浅）── */
   --foreground-secondary: 64 64 64; /* neutral-700：次级正文 / 表单标签 */
   --foreground-tertiary: 82 82 82; /* neutral-600：表格正文 / 小节标题 */
-  --foreground-faint: 163 163 163; /* neutral-400：占位 / 表头 / 提示 */
-  --foreground-disabled: 212 212 212; /* neutral-300：空态图标 / 未评分 */
+  /* POLA-115：占位/表头/提示由 neutral-400（2.52:1）加深；与 muted-foreground 收敛到 #6e6e6e
+     （中性灰在白卡与 neutral-100 徽标底上同时 ≥4.5:1 的最亮取值，两角色在浅色主题合并） */
+  --foreground-faint: 110 110 110; /* 占位 / 表头 / 提示 */
+  --foreground-disabled: 212 212 212; /* neutral-300：空态图标 / 未评分（禁用态豁免对比度） */
 
-  /* ── 状态色 ── */
-  --destructive: 220 38 38; /* red-600 */
+  /* ── 状态色（POLA-115：destructive 加深到 red-700 使 tint 面板上文字 ≥4.5:1；
+     -500 档由纯装饰档提为可读档——浅色主题下作小字/图标时对白卡 ≥3:1）── */
+  --destructive: 185 28 28; /* red-700 */
   --destructive-foreground: 255 255 255;
   --destructive-50: 254 242 242; /* red-50 */
   --destructive-100: 254 226 226; /* red-100 */
   --destructive-200: 254 202 202; /* red-200 */
-  --destructive-500: 239 68 68; /* red-500 */
-  --success: 22 163 74; /* green-600 */
+  --destructive-500: 220 38 38; /* red-600 */
+  /* POLA-115：状态文字档由 green-600/amber-600 加深到 -700（白卡上 3.3/3.19 → 5.0:1）；
+     两 token 仅作文字色使用（tint 面板走 -50/-700/-800 档），加深无副作用 */
+  --success: 21 128 61; /* green-700 */
   --success-foreground: 255 255 255;
   --success-50: 240 253 244; /* green-50 */
   --success-100: 220 252 231; /* green-100 */
-  --success-500: 34 197 94; /* green-500 */
+  --success-500: 22 163 74; /* green-600 */
   --success-700: 21 128 61; /* green-700 */
-  --warning: 217 119 6; /* amber-600 */
+  --warning: 180 83 9; /* amber-700（POLA-115 同上） */
   --warning-foreground: 255 255 255;
   --warning-50: 255 251 235; /* amber-50 */
   --warning-100: 254 243 199; /* amber-100 */
   --warning-200: 253 230 138; /* amber-200 */
-  --warning-500: 245 158 11; /* amber-500 */
+  --warning-500: 217 119 6; /* amber-600 */
   --warning-700: 180 83 9; /* amber-700 */
   --warning-800: 146 64 14; /* amber-800 */
   --info: 3 105 161; /* sky-700：进行中状态 */
@@ -75,11 +85,13 @@
   --highlight-soft: 201 242 236; /* accent-100 */
 
   /* ── 边框 / 输入 / 焦点 ── */
-  --border: 229 229 229; /* neutral-200 */
+  --border: 229 229 229; /* neutral-200：卡片描边 / 分隔线（装饰性，豁免对比度） */
   --border-soft: 245 245 245; /* neutral-100：浅分隔线 */
   --border-faint: 250 250 250; /* neutral-50：发丝线（表格行） */
-  --input: 229 229 229; /* neutral-200：输入框描边 */
-  --ring: 233 156 98; /* brand-400：全局焦点环 */
+  /* POLA-115：输入框描边加深到 #949494（白卡上 3.03:1，满足 WCAG 1.4.11 非文字 3:1） */
+  --input: 148 148 148; /* 输入框描边 */
+  /* POLA-115：焦点环由 brand-400（2.12:1，不可见）加深为与主色同档的 brand-700（5.35:1） */
+  --ring: 165 78 33; /* brand-700：全局焦点环 */
 
   /* ── 遮罩（模态背板） ── */
   --overlay: 23 23 23; /* neutral-900 */
@@ -118,7 +130,7 @@
 
   --primary: 233 156 98; /* brand-400：深底上的浅橙主色 */
   --primary-foreground: 28 25 23; /* 浅橙之上转深色文字 */
-  --primary-400: 201 99 42; /* brand-600：进度条 / 焦点环 */
+  --primary-400: 201 99 42; /* brand-600：进度条 / 装饰 */
   --primary-500: 233 156 98; /* 分段激活底 */
   --primary-700: 254 215 170; /* hover 提亮（orange-200） */
 
@@ -131,11 +143,12 @@
   --secondary: 68 64 60; /* stone-700：徽标 / 骨架屏 */
   --secondary-foreground: 231 229 228;
   --muted: 52 48 46; /* hover 底 / 弱化分区 */
-  --muted-foreground: 168 162 158; /* stone-400 */
+  /* POLA-115：stone-400 在 stone-700 徽标底上仅 4.07:1 → 提亮到自定义 #b8b2ac（4.8:1） */
+  --muted-foreground: 184 178 172; /* 辅助说明文字 */
 
   --foreground-secondary: 214 211 209; /* stone-300 */
   --foreground-tertiary: 231 229 228; /* stone-200 */
-  --foreground-faint: 168 162 158; /* stone-400 */
+  --foreground-faint: 184 178 172; /* 占位 / 表头 / 提示（POLA-115 同 muted-foreground 口径） */
   --foreground-disabled: 120 113 108; /* stone-500 */
 
   --destructive: 248 113 113; /* red-400：深底上的错误文字 */
@@ -171,7 +184,8 @@
   --border: 68 64 60; /* stone-700 */
   --border-soft: 53 49 46;
   --border-faint: 46 42 40;
-  --input: 68 64 60;
+  /* POLA-115：输入框描边提亮到 stone-500（stone-800 卡上 3.16:1，原 1.48:1 几乎不可见） */
+  --input: 120 113 108; /* stone-500 */
   --ring: 233 156 98; /* 全局焦点环随主色 */
 
   --overlay: 0 0 0;
@@ -193,11 +207,11 @@
   --card-foreground: 38 38 38;
   --popover-foreground: 38 38 38;
 
-  --primary: 2 132 199; /* sky-600 */
+  --primary: 3 105 161; /* sky-700（POLA-115：白字 4.10→5.30:1） */
   --primary-foreground: 255 255 255;
-  --primary-400: 56 189 248; /* sky-400：进度条 / 焦点环 */
-  --primary-500: 14 165 233; /* sky-500 */
-  --primary-700: 3 105 161; /* sky-700：hover 加深 */
+  --primary-400: 56 189 248; /* sky-400：进度条 / 装饰 */
+  --primary-500: 7 89 133; /* sky-800：POLA-115 白字 3.17→5.93:1（同 light 主题口径） */
+  --primary-700: 7 89 133; /* sky-800：hover 加深 */
 
   --accent: 240 249 255; /* sky-50 */
   --accent-foreground: 3 105 161; /* sky-700 */
@@ -208,10 +222,10 @@
   --highlight: 30 58 138; /* blue-900：点缀转深蓝 */
   --highlight-soft: 219 234 254; /* blue-100 */
 
-  --ring: 56 189 248; /* sky-400 */
+  --ring: 3 105 161; /* sky-700：焦点环随主色（POLA-115） */
 
   --bg-gradient-mid: 236 245 252;
-  --bg-gradient-end: 232 242 250;
+  --bg-gradient-end: 240 246 251; /* POLA-115：暗端提亮，muted 文字 ≥4.5:1（原 232 242 250 仅 4.49:1） */
   --bg-accent-end: 224 242 254; /* sky-100 */
 
   --shadow-color: 30 41 59; /* slate-800：阴影转冷调 */
@@ -229,7 +243,7 @@
   --primary: 21 128 61; /* green-700（白字对比 5.0:1） */
   --primary-foreground: 255 255 255;
   --primary-400: 74 222 128; /* green-400 */
-  --primary-500: 34 197 94; /* green-500 */
+  --primary-500: 20 101 52; /* green-800：POLA-115 白字 2.16→5.02:1（同 light 主题口径） */
   --primary-700: 20 101 52; /* green-800：hover 加深 */
 
   --accent: 240 253 244; /* green-50 */
@@ -241,7 +255,7 @@
   --highlight: 15 118 110; /* teal-700 */
   --highlight-soft: 204 251 241; /* teal-100 */
 
-  --ring: 74 222 128; /* green-400 */
+  --ring: 21 128 61; /* green-700：焦点环随主色（POLA-115） */
 
   --bg-gradient-mid: 236 249 241;
   --bg-gradient-end: 233 246 238;
@@ -259,11 +273,13 @@
   --card-foreground: 38 38 38;
   --popover-foreground: 38 38 38;
 
-  --primary: 225 29 72; /* rose-600 */
+  /* POLA-115：primary 由 rose-600 提到 rose-700（与其余主题 -700 口径一致；
+     rose-600 在 rose-100 tint 面板上仅 3.91:1，rose-700 达 5.29:1） */
+  --primary: 190 18 60; /* rose-700 */
   --primary-foreground: 255 255 255;
   --primary-400: 251 113 133; /* rose-400 */
-  --primary-500: 244 63 94; /* rose-500 */
-  --primary-700: 190 18 60; /* rose-700：hover 加深 */
+  --primary-500: 159 18 47; /* rose-800：POLA-115 白字 3.67→8.1:1（同 light 主题口径） */
+  --primary-700: 159 18 47; /* rose-800：hover 加深 */
 
   --accent: 255 241 242; /* rose-50 */
   --accent-foreground: 190 18 60; /* rose-700 */
@@ -274,10 +290,10 @@
   --highlight: 76 29 149; /* violet-700：点缀转紫 */
   --highlight-soft: 237 233 254; /* violet-100 */
 
-  --ring: 251 113 133; /* rose-400 */
+  --ring: 225 29 72; /* rose-600：焦点环随主色（POLA-115） */
 
   --bg-gradient-mid: 253 236 238;
-  --bg-gradient-end: 252 232 234;
+  --bg-gradient-end: 255 242 244; /* POLA-115：暗端提亮，muted 文字 ≥4.5:1（原 252 232 234 仅 4.33:1） */
   --bg-accent-end: 254 205 211; /* rose-200 */
 
   --shadow-color: 136 19 55; /* rose-900：阴影转玫红调 */
@@ -323,9 +339,9 @@
     @apply rounded-full bg-foreground-disabled hover:bg-foreground-faint;
   }
 
-  /* 统一焦点环 */
+  /* 统一焦点环（POLA-115：全不透明 2px，5 套主题下均 ≥3:1 可见） */
   :focus-visible {
-    @apply outline-none ring-2 ring-ring/60;
+    @apply outline-none ring-2 ring-ring;
   }
 
   /* 无障碍：用户偏好减少动效时关闭自定义动画 */

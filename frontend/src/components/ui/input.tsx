@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
  * `<select>` / `<textarea>` 等非 input 元素继续以类名方式消费同一口径。
  */
 export const inputClass =
-  'h-9 w-full rounded-lg border border-input px-3 py-1.5 text-sm outline-none transition-colors ease-out-fast focus:border-primary-500 focus:ring-2 focus:ring-accent-100';
+  'h-9 w-full rounded-lg border border-input px-3 py-1.5 text-sm outline-none transition-colors ease-out-fast focus:border-primary-500';
 
 const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
   ({ className, type, ...props }, ref) => (
