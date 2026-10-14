@@ -11,7 +11,17 @@
     "logout": "Log out",
     "language": "Language",
     "empty": "No data yet",
-    "actions": "Actions"
+    "actions": "Actions",
+    "close": "Close",
+    "confirm": "Confirm"
+  },
+  "theme": {
+    "label": "Switch theme",
+    "light": "Light (warm orange)",
+    "dark": "Dark",
+    "ocean": "Ocean blue",
+    "forest": "Forest green",
+    "sunset": "Sunset rose"
   },
   "login": {
     "title": "Sign in",
@@ -140,6 +150,7 @@
       "copyContextLevel": "Level",
       "copyContextTitle": "Title",
       "regenerate": "Regenerate",
+      "regenerateConfirmTitle": "Regenerate article",
       "regenerateConfirm": "The article, questions and vocabulary will be regenerated, replacing the current generated content. Continue?",
       "regenerating": "Regenerating…",
       "vocabTitle": "Vocabulary",
@@ -238,6 +249,7 @@
       "tokenSplit": "Input {{prompt}} / Output {{completion}}",
       "deleteSelected": "Delete selected logs",
       "deleteAll": "Delete all logs",
+      "deleteConfirmTitle": "Confirm deletion",
       "confirmDeleteSelected": "Delete the {{count}} selected log(s)? This cannot be undone.",
       "confirmDeleteAll": "Delete ALL of your call logs? This cannot be undone.",
       "selectAllOnPage": "Select all on this page",
@@ -570,6 +582,7 @@
       "tokenSplit": "Prompt {{prompt}} / completion {{completion}}",
       "deleteSelected": "Delete selected logs",
       "deleteAll": "Delete all logs",
+      "deleteConfirmTitle": "Confirm deletion",
       "confirmDeleteSelected": "Delete the {{count}} selected log(s)? This cannot be undone.",
       "confirmDeleteAll": "Delete the LLM call logs of ALL users? This cannot be undone.",
       "selectAllOnPage": "Select all on this page",

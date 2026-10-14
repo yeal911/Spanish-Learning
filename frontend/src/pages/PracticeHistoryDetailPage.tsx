@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError } from '../lib/api';
-import { Skeleton } from '../components/ui';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import ArticlePracticeView from '../components/ArticlePracticeView';
 import WordSelectionAssistant from '../components/WordSelectionAssistant';
 import { fetchArticlePracticeDetail, type ArticlePractice } from '../lib/student';
@@ -16,16 +17,13 @@ import { fetchArticlePracticeDetail, type ArticlePractice } from '../lib/student
  * 正文区域接入划词助手（POLA-84 需求点 4，topicId 取记录的 topicId）。
  */
 
-const primaryButtonClass =
-  'inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-soft transition-all duration-200 ease-out-fast hover:bg-brand-700 hover:shadow-glow';
-
 /** 「返回列表」链接（右向箭头旋转 180° 作左箭头）。 */
 function BackToListLink() {
   const { t } = useTranslation();
   return (
     <Link
       to="/practice-history"
-      className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 transition-colors ease-out-fast hover:text-brand-700"
+      className="inline-flex items-center gap-1.5 text-sm font-medium text-primary transition-colors ease-out-fast hover:text-primary-700"
     >
       <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-4 w-4 rotate-180">
         <path
@@ -60,7 +58,7 @@ export default function PracticeHistoryDetailPage() {
     return (
       <div className="mt-8 space-y-4">
         <BackToListLink />
-        <p className="animate-scale-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+        <p className="animate-scale-in rounded-lg bg-destructive-50 px-3 py-2 text-sm text-destructive">
           {t(`error.${errorKey}`, { defaultValue: t('error.UNKNOWN') })}
         </p>
       </div>
@@ -70,7 +68,7 @@ export default function PracticeHistoryDetailPage() {
   if (!practice) {
     return (
       <div className="mt-8 space-y-5">
-        <div className="h-8 w-44 animate-pulse rounded-lg bg-neutral-200/70" />
+        <div className="h-8 w-44 animate-pulse rounded-lg bg-border/70" />
         <Skeleton rows={8} />
       </div>
     );
@@ -80,19 +78,19 @@ export default function PracticeHistoryDetailPage() {
     <div className="mt-8 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-lg font-bold text-neutral-800">{t('student.practiceHistory.detailTitle')}</h1>
-          <p className="mt-0.5 text-sm text-neutral-500">{practice.title}</p>
+          <h1 className="text-lg font-bold text-foreground">{t('student.practiceHistory.detailTitle')}</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">{practice.title}</p>
         </div>
         <BackToListLink />
       </div>
 
       {/* 未完成记录：当日练习即该记录，跳「每日文章」继续作答（后端幂等返回） */}
       {practice.status === 'GENERATED' && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-brand-50 px-4 py-3">
-          <p className="text-sm text-brand-700">{t('student.practiceHistory.unfinishedNote')}</p>
-          <Link to="/article-practice" className={primaryButtonClass}>
-            {t('student.practiceHistory.continuePractice')}
-          </Link>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-accent px-4 py-3">
+          <p className="text-sm text-accent-foreground">{t('student.practiceHistory.unfinishedNote')}</p>
+          <Button asChild size="lg">
+            <Link to="/article-practice">{t('student.practiceHistory.continuePractice')}</Link>
+          </Button>
         </div>
       )}
 

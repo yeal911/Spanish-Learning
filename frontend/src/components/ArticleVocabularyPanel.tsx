@@ -14,23 +14,23 @@ export default function ArticleVocabularyPanel({
 }) {
   const { t } = useTranslation();
   return (
-    <aside className="rounded-2xl border border-brand-100 bg-brand-50/60 p-4 shadow-soft lg:sticky lg:top-4">
-      <h3 className="text-sm font-semibold text-brand-700">
+    <aside className="rounded-2xl border border-accent-100 bg-accent/60 p-4 shadow-soft lg:sticky lg:top-4">
+      <h3 className="text-sm font-semibold text-accent-foreground">
         {t('student.articlePractice.vocabTitle')}
       </h3>
       <ul className="mt-2.5 space-y-3.5">
         {vocabulary.map((v, i) => (
           <li key={`${v.word}-${i}`}>
             <div className="flex flex-wrap items-baseline gap-2">
-              <span className="font-bold text-neutral-800">{v.word}</span>
-              <span className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-brand-700 shadow-soft">
+              <span className="font-bold text-foreground">{v.word}</span>
+              <span className="rounded-full bg-card px-2 py-0.5 text-xs font-medium text-accent-foreground shadow-soft">
                 {t(`student.vocabBook.type${v.wordType}`, { defaultValue: v.wordType })}
               </span>
             </div>
-            <p className="mt-0.5 text-sm leading-relaxed text-neutral-700">{v.translationZh}</p>
-            <p className="text-sm leading-relaxed text-neutral-500">{v.translationEn}</p>
+            <p className="mt-0.5 text-sm leading-relaxed text-foreground-secondary">{v.translationZh}</p>
+            <p className="text-sm leading-relaxed text-muted-foreground">{v.translationEn}</p>
             {v.exampleSentence && (
-              <p className="mt-1 text-xs italic leading-relaxed text-neutral-400">
+              <p className="mt-1 text-xs italic leading-relaxed text-foreground-faint">
                 {v.exampleSentence}
               </p>
             )}

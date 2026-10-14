@@ -11,7 +11,17 @@
     "logout": "Cerrar sesión",
     "language": "Idioma",
     "empty": "Sin datos por ahora",
-    "actions": "Acciones"
+    "actions": "Acciones",
+    "close": "Cerrar",
+    "confirm": "Confirmar"
+  },
+  "theme": {
+    "label": "Cambiar tema",
+    "light": "Cálido claro",
+    "dark": "Oscuro",
+    "ocean": "Azul océano",
+    "forest": "Verde bosque",
+    "sunset": "Rosa atardecer"
   },
   "login": {
     "title": "Iniciar sesión",
@@ -140,6 +150,7 @@
       "copyContextLevel": "Nivel",
       "copyContextTitle": "Título",
       "regenerate": "Regenerar",
+      "regenerateConfirmTitle": "Regenerar artículo",
       "regenerateConfirm": "Se volverán a generar el artículo, las preguntas y el vocabulario, reemplazando el contenido actual. ¿Continuar?",
       "regenerating": "Regenerando…",
       "vocabTitle": "Vocabulario",
@@ -238,6 +249,7 @@
       "tokenSplit": "Entrada {{prompt}} / Salida {{completion}}",
       "deleteSelected": "Eliminar registros seleccionados",
       "deleteAll": "Eliminar todos los registros",
+      "deleteConfirmTitle": "Confirmar eliminación",
       "confirmDeleteSelected": "¿Eliminar los {{count}} registro(s) seleccionado(s)? Esta acción no se puede deshacer.",
       "confirmDeleteAll": "¿Eliminar TODOS tus registros de llamadas? Esta acción no se puede deshacer.",
       "selectAllOnPage": "Seleccionar todo en esta página",
@@ -570,6 +582,7 @@
       "tokenSplit": "Entrada {{prompt}} / salida {{completion}}",
       "deleteSelected": "Eliminar registros seleccionados",
       "deleteAll": "Eliminar todos los registros",
+      "deleteConfirmTitle": "Confirmar eliminación",
       "confirmDeleteSelected": "¿Eliminar los {{count}} registro(s) seleccionado(s)? Esta acción no se puede deshacer.",
       "confirmDeleteAll": "¿Eliminar los registros de llamadas LLM de TODOS los usuarios? Esta acción no se puede deshacer.",
       "selectAllOnPage": "Seleccionar todo en esta página",

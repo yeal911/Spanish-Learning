@@ -13,22 +13,25 @@ import {
   type AdminStudentDetail,
   type LearningReport,
 } from '../../lib/admin';
+import { DotBadge } from '@/components/ui/badge';
+import { SectionCard } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorBanner } from '@/components/ui/error-banner';
+import { inputClass } from '@/components/ui/input';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { StatCard } from '@/components/ui/stat-card';
+import { SuccessNotice } from '@/components/ui/success-notice';
+import { Button } from '@/components/ui/button';
 import {
-  Card,
-  DotBadge,
-  EmptyState,
-  ErrorBanner,
-  PageHeader,
-  Skeleton,
-  StatCard,
-  SuccessNotice,
-  dangerButtonClass,
-  dangerButtonSmClass,
-  inputClass,
-  primaryButtonClass,
-  secondaryButtonClass,
-  secondaryButtonSmClass,
-} from './ui';
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 
 /**
  * 学生管理页（§8 /admin/students）：
@@ -64,27 +67,27 @@ function ReportView({ report }: { report: LearningReport }) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-lg bg-neutral-50 p-3">
-          <p className="text-xs text-neutral-400">{t('admin.students.report.dueBacklog')}</p>
-          <p className="mt-1 text-xl font-bold text-neutral-800">{report.dueBacklog}</p>
+        <div className="rounded-lg bg-muted p-3">
+          <p className="text-xs text-foreground-faint">{t('admin.students.report.dueBacklog')}</p>
+          <p className="mt-1 text-xl font-bold text-foreground">{report.dueBacklog}</p>
         </div>
-        <div className="rounded-lg bg-neutral-50 p-3">
-          <p className="text-xs text-neutral-400">{t('admin.students.report.weakTagCount')}</p>
-          <p className="mt-1 text-xl font-bold text-neutral-800">{report.weakTags.length}</p>
+        <div className="rounded-lg bg-muted p-3">
+          <p className="text-xs text-foreground-faint">{t('admin.students.report.weakTagCount')}</p>
+          <p className="mt-1 text-xl font-bold text-foreground">{report.weakTags.length}</p>
         </div>
-        <div className="rounded-lg bg-neutral-50 p-3">
-          <p className="text-xs text-neutral-400">{t('admin.students.report.riskCount')}</p>
-          <p className="mt-1 text-xl font-bold text-neutral-800">{report.riskFlags.length}</p>
+        <div className="rounded-lg bg-muted p-3">
+          <p className="text-xs text-foreground-faint">{t('admin.students.report.riskCount')}</p>
+          <p className="mt-1 text-xl font-bold text-foreground">{report.riskFlags.length}</p>
         </div>
       </div>
 
       <div>
-        <p className="text-xs font-semibold text-neutral-500">{t('admin.students.report.trendTitle')}</p>
+        <p className="text-xs font-semibold text-muted-foreground">{t('admin.students.report.trendTitle')}</p>
         <div className="mt-2 flex h-20 items-end gap-1">
           {report.trend.map((point) => (
             <div
               key={point.date}
-              className={`flex-1 rounded-t ${point.studied ? 'bg-brand-500' : 'bg-neutral-100'}`}
+              className={`flex-1 rounded-t ${point.studied ? 'bg-primary-500' : 'bg-secondary'}`}
               style={{ height: `${point.score !== null ? Math.max(6, point.score) : 6}%` }}
               title={dateFormatter.format(new Date(point.date))}
             />
@@ -94,13 +97,13 @@ function ReportView({ report }: { report: LearningReport }) {
 
       {report.weakTags.length > 0 && (
         <div>
-          <p className="text-xs font-semibold text-neutral-500">{t('admin.students.report.weakTagsTitle')}</p>
+          <p className="text-xs font-semibold text-muted-foreground">{t('admin.students.report.weakTagsTitle')}</p>
           <ul className="mt-2 space-y-1">
             {report.weakTags.map((tag) => (
-              <li key={tag.key} className="text-sm text-neutral-600">
+              <li key={tag.key} className="text-sm text-foreground-tertiary">
                 {t(`errorTag.${tag.key}`, { defaultValue: tag.key })}
                 {tag.suggestedTopics.length > 0 && (
-                  <span className="ml-2 text-xs text-neutral-400">
+                  <span className="ml-2 text-xs text-foreground-faint">
                     {t('student.dashboard.suggestedTopics', {
                       topics: tag.suggestedTopics.map((s) => s.title).join(' · '),
                     })}
@@ -297,19 +300,19 @@ export default function AdminStudentsPage() {
         title={t('admin.students.title')}
         description={t('admin.students.description')}
         actions={
-          <button type="button" className={primaryButtonClass} onClick={() => setCreateOpen((v) => !v)}>
+          <Button type="button" onClick={() => setCreateOpen((v) => !v)}>
             {t('admin.students.create')}
-          </button>
+          </Button>
         }
       />
 
       {error !== null && <ErrorBanner error={error} />}
       {notice && <div className="mb-3"><SuccessNotice message={notice} /></div>}
 
-      <Card>
+      <SectionCard>
         <div className="mb-3 flex flex-wrap gap-2">
-          <input
-            className={`${inputClass} max-w-xs`}
+          <Input
+            className="max-w-xs"
             placeholder={t('admin.students.searchPlaceholder')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -333,20 +336,20 @@ export default function AdminStudentsPage() {
         ) : students.length === 0 ? (
           <EmptyState>{t('admin.students.empty')}</EmptyState>
         ) : (
-          <ul className="max-h-[60vh] divide-y divide-neutral-100 overflow-y-auto">
+          <ul className="max-h-[60vh] divide-y divide-border-soft overflow-y-auto">
             {students.map((s) => (
-              <li key={s.id} className="flex items-start gap-3 py-2 hover:bg-neutral-50">
+              <li key={s.id} className="flex items-start gap-3 py-2 hover:bg-muted">
                 <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 truncate text-sm font-medium text-neutral-800">
+                  <p className="flex flex-wrap items-center gap-2 truncate text-sm font-medium text-foreground">
                     {s.username}
-                    <span className="text-xs font-normal text-neutral-400">{s.email}</span>
+                    <span className="text-xs font-normal text-foreground-faint">{s.email}</span>
                     {s.status !== 'ACTIVE' && (
                       <DotBadge tone={s.status === 'SUSPENDED' ? 'amber' : 'neutral'}>
                         {t(`admin.students.status${s.status}`)}
                       </DotBadge>
                     )}
                   </p>
-                  <p className="text-xs text-neutral-400">
+                  <p className="text-xs text-foreground-faint">
                     {s.currentLevel} · {t('admin.students.lastStudy', {
                       date: s.lastStudyAt ? dateFormatter.format(new Date(s.lastStudyAt)) : t('admin.students.neverStudied'),
                     })}
@@ -354,40 +357,40 @@ export default function AdminStudentsPage() {
                   <RiskBadges flags={s.riskFlags} />
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
-                  <button type="button" className={secondaryButtonSmClass} onClick={() => openDetail(s.id)}>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => openDetail(s.id)}>
                     {t('admin.students.detail')}
-                  </button>
-                  <button type="button" className={secondaryButtonSmClass} onClick={() => openEdit(s)}>
+                  </Button>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => openEdit(s)}>
                     {t('admin.common.edit')}
-                  </button>
-                  <button type="button" className={dangerButtonSmClass} onClick={() => setDeleting(s)}>
+                  </Button>
+                  <Button type="button" variant="danger" size="sm" onClick={() => setDeleting(s)}>
                     {t('admin.common.delete')}
-                  </button>
+                  </Button>
                 </div>
               </li>
             ))}
           </ul>
         )}
-      </Card>
+      </SectionCard>
 
       {/* 新建账号：默认收起，从顶部主操作展开 */}
       {createOpen && (
-        <Card title={t('admin.students.createTitle')}>
+        <SectionCard title={t('admin.students.createTitle')}>
           <div className="grid gap-3 md:grid-cols-2">
-            <input
-              className={inputClass}
+            <Input
+             
               placeholder={t('login.email')}
               value={createForm.email}
               onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
             />
-            <input
-              className={inputClass}
+            <Input
+             
               placeholder={t('admin.students.username')}
               value={createForm.username}
               onChange={(e) => setCreateForm({ ...createForm, username: e.target.value })}
             />
-            <input
-              className={inputClass}
+            <Input
+             
               type="password"
               placeholder={t('admin.students.password')}
               value={createForm.password}
@@ -404,44 +407,44 @@ export default function AdminStudentsPage() {
                   <option key={l} value={l}>{l}</option>
                 ))}
               </select>
-              <button
+              <Button
                 type="button"
-                className={primaryButtonClass}
+               
                 onClick={handleCreate}
                 disabled={busy || !createForm.email.trim() || !createForm.username.trim() || createForm.password.length < 8}
               >
                 {t('admin.common.add')}
-              </button>
+              </Button>
             </div>
           </div>
-        </Card>
+        </SectionCard>
       )}
 
       {/* 行内编辑（POLA-84-5）：与新建一致的表单，预填当前值 */}
       {editing && (
-        <Card
+        <SectionCard
           title={t('admin.students.editTitle', { name: editing.username })}
           actions={
-            <button type="button" className={secondaryButtonSmClass} onClick={() => setEditing(null)}>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setEditing(null)}>
               {t('common.cancel')}
-            </button>
+            </Button>
           }
         >
           <div className="grid gap-3 md:grid-cols-2">
-            <input
-              className={inputClass}
+            <Input
+             
               placeholder={t('login.email')}
               value={editForm.email}
               onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
             />
-            <input
-              className={inputClass}
+            <Input
+             
               placeholder={t('admin.students.username')}
               value={editForm.username}
               onChange={(e) => setEditForm({ ...editForm, username: e.target.value })}
             />
-            <input
-              className={inputClass}
+            <Input
+             
               type="password"
               placeholder={t('admin.students.newPasswordOptional')}
               value={editForm.password}
@@ -458,58 +461,49 @@ export default function AdminStudentsPage() {
                   <option key={l} value={l}>{l}</option>
                 ))}
               </select>
-              <button
+              <Button
                 type="button"
-                className={primaryButtonClass}
+               
                 onClick={handleEditSave}
                 disabled={busy || !editForm.email.trim() || !editForm.username.trim() || (editForm.password.length > 0 && editForm.password.length < 8)}
               >
                 {t('admin.common.save')}
-              </button>
+              </Button>
             </div>
           </div>
-        </Card>
+        </SectionCard>
       )}
 
-      {/* 删除确认（POLA-84-5）：列明级联删除范围，确认后才调 DELETE */}
-      {deleting && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/30 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-soft">
-            <h3 className="text-base font-semibold text-neutral-800">
-              {t('admin.students.deleteConfirmTitle', { name: deleting.username })}
-            </h3>
-            <p className="mt-2 text-sm text-neutral-600">{t('admin.students.deleteConfirmBody')}</p>
-            <p className="mt-2 text-xs text-red-600">{t('admin.students.deleteConfirmNote')}</p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                className={secondaryButtonClass}
-                onClick={() => setDeleting(null)}
-                disabled={busy}
-              >
-                {t('common.cancel')}
-              </button>
-              <button
-                type="button"
-                className={dangerButtonClass}
-                onClick={handleDeleteConfirmed}
-                disabled={busy}
-              >
-                {t('admin.common.delete')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* 删除确认（POLA-84-5）：列明级联删除范围，确认后才调 DELETE。
+          POLA-115：手写 modal 迁移 shadcn Dialog（遮罩 / 焦点管理 / 动效随全站口径） */}
+      <Dialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {deleting && t('admin.students.deleteConfirmTitle', { name: deleting.username })}
+            </DialogTitle>
+            <DialogDescription>{t('admin.students.deleteConfirmBody')}</DialogDescription>
+          </DialogHeader>
+          <p className="text-xs text-destructive">{t('admin.students.deleteConfirmNote')}</p>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setDeleting(null)} disabled={busy} autoFocus>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="danger" onClick={() => void handleDeleteConfirmed()} disabled={busy}>
+              {t('admin.common.delete')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* 详情 + 学习诊断报告 */}
       {detail && (
-        <Card
+        <SectionCard
           title={t('admin.students.detailTitle', { name: detail.username })}
           actions={
-            <button type="button" className={secondaryButtonSmClass} onClick={() => setDetail(null)}>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setDetail(null)}>
               {t('common.cancel')}
-            </button>
+            </Button>
           }
         >
           <div className="grid gap-3 sm:grid-cols-3">
@@ -529,9 +523,9 @@ export default function AdminStudentsPage() {
                 <option key={l} value={l}>{l}</option>
               ))}
             </select>
-            <button
+            <Button
               type="button"
-              className={secondaryButtonSmClass}
+              variant="secondary" size="sm"
               onClick={() =>
                 handleUpdate(detail.id, { status: detail.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED' })
               }
@@ -540,22 +534,22 @@ export default function AdminStudentsPage() {
               {detail.status === 'SUSPENDED'
                 ? t('admin.students.unfreeze')
                 : t('admin.students.freeze')}
-            </button>
-            <button type="button" className={secondaryButtonSmClass} onClick={() => handleResetPassword(detail.id)} disabled={busy}>
+            </Button>
+            <Button type="button" variant="secondary" size="sm" onClick={() => handleResetPassword(detail.id)} disabled={busy}>
               {t('admin.students.resetPassword')}
-            </button>
-            <button type="button" className={dangerButtonSmClass} onClick={() => handleResetProgress(detail.id)} disabled={busy}>
+            </Button>
+            <Button type="button" variant="danger" size="sm" onClick={() => handleResetProgress(detail.id)} disabled={busy}>
               {t('admin.students.resetProgress')}
-            </button>
+            </Button>
           </div>
 
           {report && (
-            <div className="mt-4 border-t border-neutral-100 pt-3">
-              <h3 className="mb-3 text-sm font-semibold text-neutral-600">{t('admin.students.report.title')}</h3>
+            <div className="mt-4 border-t border-border-soft pt-3">
+              <h3 className="mb-3 text-sm font-semibold text-foreground-tertiary">{t('admin.students.report.title')}</h3>
               <ReportView report={report} />
             </div>
           )}
-        </Card>
+        </SectionCard>
       )}
     </>
   );

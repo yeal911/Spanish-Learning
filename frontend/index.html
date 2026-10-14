@@ -4,6 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Spanish-Learning</title>
+    <script>
+      // 防闪烁（POLA-114）：渲染前读取 localStorage 设置 data-theme。
+      // 首次访问无存储、或存储值为非法时，均跟随 prefers-color-scheme（仅映射 light/dark）；
+      // localStorage 不可用（隐私模式等）时保持默认 light。
+      (function () {
+        var theme = 'light';
+        try {
+          var stored = localStorage.getItem('app-theme');
+          if (stored === 'light' || stored === 'dark' || stored === 'ocean' || stored === 'forest' || stored === 'sunset') {
+            theme = stored;
+          } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            theme = 'dark';
+          }
+        } catch (e) {
+          /* localStorage 不可用（隐私模式等）时保持默认 light */
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

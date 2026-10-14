@@ -2,7 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../lib/api';
-import { Skeleton } from '../components/ui';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Skeleton } from '@/components/ui/skeleton';
 import ArticlePracticeView from '../components/ArticlePracticeView';
 import ArticleVocabularyPanel from '../components/ArticleVocabularyPanel';
 import StudyTimer from '../components/StudyTimer';
@@ -50,13 +59,7 @@ const QUESTION_SECTIONS: { type: ArticlePracticeQuestionType; key: string }[] = 
 ];
 
 const inputClass =
-  'w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm outline-none transition-colors ease-out-fast focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
-
-const primaryButtonClass =
-  'inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white shadow-soft transition-all duration-200 ease-out-fast hover:bg-brand-700 hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none';
-
-const secondaryButtonClass =
-  'inline-flex items-center justify-center gap-2 rounded-lg border border-neutral-200 bg-white px-4 py-2 text-sm font-medium text-neutral-700 shadow-soft transition-all duration-200 ease-out-fast hover:border-brand-400 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-50';
+  'w-full rounded-lg border border-input px-3 py-2 text-sm outline-none transition-colors ease-out-fast focus:border-primary-500';
 
 /** 提交/批改中的行内 spinner。 */
 function Spinner() {
@@ -89,16 +92,16 @@ function ChoiceQuestion({
             key={option}
             className={`flex items-start gap-2.5 rounded-lg border px-3 py-2 text-sm transition-all duration-150 ease-out-fast ${
               disabled
-                ? 'cursor-not-allowed border-neutral-200 text-neutral-400'
+                ? 'cursor-not-allowed border-border text-foreground-faint'
                 : checked
-                  ? 'cursor-pointer border-brand-500 bg-brand-50 text-brand-700'
-                  : 'cursor-pointer border-neutral-200 text-neutral-700 hover:border-brand-400'
+                  ? 'cursor-pointer border-primary-500 bg-accent text-accent-foreground'
+                  : 'cursor-pointer border-border text-foreground-secondary hover:border-primary-400'
             }`}
           >
             <input
               type="radio"
               name={`question-${question.questionId}`}
-              className="mt-0.5 accent-brand-600"
+              className="mt-0.5 accent-primary"
               checked={checked}
               disabled={disabled}
               onChange={() => onChange(option)}
@@ -191,17 +194,17 @@ function AnswerForm({
       {/* 文章卡片 + 生词面板（POLA-103-6）：md 及以上文章在左、生词框在右；
           移动端生词框折叠显示在文章下方。vocabulary 为空/缺失时整框不渲染。 */}
       <div className="lg:grid lg:grid-cols-[1fr_320px] lg:items-start lg:gap-4">
-        <div className="rounded-2xl bg-white p-4 shadow-soft md:p-6">
+        <div className="rounded-2xl bg-card p-4 shadow-soft md:p-6">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
+            <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-accent-foreground">
               {practice.level}
             </span>
-            <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs text-neutral-500">
+            <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs text-muted-foreground">
               {practice.topicTitle}
             </span>
           </div>
-          <h2 className="mt-2 text-xl font-bold text-neutral-800">{practice.title}</h2>
-          <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-neutral-700">
+          <h2 className="mt-2 text-xl font-bold text-foreground">{practice.title}</h2>
+          <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-foreground-secondary">
             {practice.article.split(/\n+/).map((paragraph, i) => (
               <p key={i}>{paragraph}</p>
             ))}
@@ -217,7 +220,7 @@ function AnswerForm({
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center gap-2.5 rounded-lg bg-brand-50 px-3.5 py-2.5 text-sm font-medium text-brand-700"
+          className="flex items-center gap-2.5 rounded-lg bg-accent px-3.5 py-2.5 text-sm font-medium text-accent-foreground"
         >
           <Spinner />
           {t('student.articlePractice.grading')}
@@ -226,20 +229,20 @@ function AnswerForm({
 
       {/* 单题渲染（POLA-99）：题目卡头部 = 题型徽标 + 当前位置 + 已答进度 */}
       {current && (
-        <section className="rounded-xl border border-neutral-200 bg-white p-4">
+        <section className="rounded-xl border border-border bg-card p-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
+            <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-accent-foreground">
               {t(sectionKey)}
             </span>
-            <span className="text-xs font-medium text-neutral-500">
+            <span className="text-xs font-medium text-muted-foreground">
               {t('student.articlePractice.questionProgress', { index: currentIndex + 1, total })}
             </span>
-            <span className="text-xs text-neutral-400">
+            <span className="text-xs text-foreground-faint">
               {t('student.articlePractice.answeredCount', { answered: answeredCount, total })}
             </span>
           </div>
-          <p className="mt-2.5 font-medium leading-relaxed text-neutral-800">
-            <span className="mr-1.5 text-neutral-400">{current.questionId}.</span>
+          <p className="mt-2.5 font-medium leading-relaxed text-foreground">
+            <span className="mr-1.5 text-foreground-faint">{current.questionId}.</span>
             {current.prompt}
           </p>
           {current.type === 'MULTIPLE_CHOICE' ? (
@@ -271,26 +274,26 @@ function AnswerForm({
           首题/末题对应导航置灰；submitting 期间全部禁用；提交始终可点
           （部分提交，未作答题目由页面层剥离） */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="lg"
           disabled={currentIndex === 0 || submitting}
           onClick={() => goToIndex(currentIndex - 1)}
-          className={secondaryButtonClass}
         >
           {t('student.articlePractice.prevQuestion')}
-        </button>
-        <button type="button" onClick={onSubmit} disabled={submitting} className={primaryButtonClass}>
+        </Button>
+        <Button size="lg" onClick={onSubmit} disabled={submitting}>
           {submitting && <Spinner />}
           {submitting ? t('student.articlePractice.submitting') : t('student.articlePractice.submit')}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="secondary"
+          size="lg"
           disabled={currentIndex >= total - 1 || submitting}
           onClick={() => goToIndex(currentIndex + 1)}
-          className={secondaryButtonClass}
         >
           {t('student.articlePractice.nextQuestion')}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -369,6 +372,8 @@ export default function ArticlePracticePage() {
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
+  // 重新生成确认弹窗（POLA-115：window.confirm → shadcn Dialog）
+  const [regenConfirmOpen, setRegenConfirmOpen] = useState(false);
   const [toast, setToast] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
   // 学习计时（POLA-103-6）：作答态起点，提交时用同一起点计算 durationSec
   const studyStartedAtRef = useRef<number | null>(null);
@@ -495,10 +500,11 @@ export default function ArticlePracticePage() {
   }
 
   // 重新生成（POLA-103-6 / 后端 POLA-103-3）：仅 GENERATED 态显示与可调；
-  // 确认后调 regenerate 端点，成功用新 practice 替换并清空本地作答草稿
+  // 确认弹窗（POLA-115 由 window.confirm 迁移 shadcn Dialog）确认后调 regenerate
+  // 端点，成功用新 practice 替换并清空本地作答草稿
   async function handleRegenerate() {
     if (!practice || regenerating) return;
-    if (!window.confirm(t('student.articlePractice.regenerateConfirm'))) return;
+    setRegenConfirmOpen(false);
     setRegenerating(true);
     setErrorKey(null);
     try {
@@ -582,7 +588,7 @@ export default function ArticlePracticePage() {
   if (errorKey) {
     return (
       <div className="mt-8">
-        <p className="animate-scale-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+        <p className="animate-scale-in rounded-lg bg-destructive-50 px-3 py-2 text-sm text-destructive">
           {t(`error.${errorKey}`, { defaultValue: t('error.UNKNOWN') })}
         </p>
       </div>
@@ -593,7 +599,7 @@ export default function ArticlePracticePage() {
     // 预览端点无 LLM 调用、响应极快：中性 Skeleton，不误报「生成中」
     return (
       <div className="mt-8 space-y-5">
-        <div className="h-8 w-44 animate-pulse rounded-lg bg-neutral-200/70" />
+        <div className="h-8 w-44 animate-pulse rounded-lg bg-border/70" />
         <Skeleton rows={6} />
       </div>
     );
@@ -605,29 +611,29 @@ export default function ArticlePracticePage() {
     return (
       <div className="mt-8 space-y-5">
         <div className="min-w-0">
-          <h1 className="text-lg font-bold text-neutral-800">{t('student.articlePractice.title')}</h1>
-          <p className="mt-0.5 text-sm text-neutral-500">{t('student.articlePractice.description')}</p>
+          <h1 className="text-lg font-bold text-foreground">{t('student.articlePractice.title')}</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">{t('student.articlePractice.description')}</p>
         </div>
 
-        <div className="animate-fade-in-up rounded-2xl bg-white p-6 shadow-soft md:p-8">
-          <h2 className="text-sm font-semibold text-neutral-500">{t('student.articlePractice.topicCardTitle')}</h2>
+        <div className="animate-fade-in-up rounded-2xl bg-card p-6 shadow-soft md:p-8">
+          <h2 className="text-sm font-semibold text-muted-foreground">{t('student.articlePractice.topicCardTitle')}</h2>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
+            <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-accent-foreground">
               {topicCard.level}
             </span>
-            <span className="text-xl font-bold text-neutral-800">{topicCard.topicTitle}</span>
+            <span className="text-xl font-bold text-foreground">{topicCard.topicTitle}</span>
           </div>
           {/* Topic 说明（POLA-92-2 引入，未合入时字段缺失不渲染） */}
           {topicCard.topicDescription && (
-            <p className="mt-2 text-sm leading-relaxed text-neutral-600">{topicCard.topicDescription}</p>
+            <p className="mt-2 text-sm leading-relaxed text-foreground-tertiary">{topicCard.topicDescription}</p>
           )}
-          <p className="mt-3 text-sm leading-relaxed text-neutral-500">
+          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
             {t('student.articlePractice.topicCardNote')}
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
-            <button type="button" onClick={() => void startGeneration()} className={primaryButtonClass}>
+            <Button size="lg" onClick={() => void startGeneration()}>
               {t('student.articlePractice.generateNow')}
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -638,9 +644,9 @@ export default function ArticlePracticePage() {
     // 文章生成 LLM 延时明显：Skeleton + 明确的「生成中」提示，避免白屏感
     return (
       <div className="mt-8 space-y-5">
-        <div className="h-8 w-44 animate-pulse rounded-lg bg-neutral-200/70" />
-        <div className="rounded-2xl bg-white p-4 shadow-soft md:p-6">
-          <div className="flex items-center gap-2.5 text-sm text-brand-600">
+        <div className="h-8 w-44 animate-pulse rounded-lg bg-border/70" />
+        <div className="rounded-2xl bg-card p-4 shadow-soft md:p-6">
+          <div className="flex items-center gap-2.5 text-sm text-primary">
             <Spinner />
             {t('student.articlePractice.generating')}
           </div>
@@ -656,8 +662,8 @@ export default function ArticlePracticePage() {
     <div className="mt-8 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-lg font-bold text-neutral-800">{t('student.articlePractice.title')}</h1>
-          <p className="mt-0.5 text-sm text-neutral-500">{t('student.articlePractice.description')}</p>
+          <h1 className="text-lg font-bold text-foreground">{t('student.articlePractice.title')}</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">{t('student.articlePractice.description')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {/* 学习计时（POLA-103-6）：仅作答态展示，参考用不阻塞操作。
@@ -673,49 +679,44 @@ export default function ArticlePracticePage() {
           {/* 重新生成（POLA-103-6）：仅 GENERATED 态显示（SUBMITTED / GRADED
               隐藏，与后端 409 守卫一致） */}
           {practice.status === 'GENERATED' && (
-            <button
-              type="button"
-              onClick={() => void handleRegenerate()}
+            <Button
+              variant="secondary"
+              size="lg"
+              onClick={() => setRegenConfirmOpen(true)}
               disabled={regenerating}
-              className={secondaryButtonClass}
             >
               {regenerating && <Spinner />}
               {regenerating
                 ? t('student.articlePractice.regenerating')
                 : t('student.articlePractice.regenerate')}
-            </button>
+            </Button>
           )}
           {/* 复制上下文（POLA-84-2 需求点 2b）：作答态与结果态均可用 */}
-          <button type="button" onClick={() => void handleCopyContext()} className={secondaryButtonClass}>
+          <Button variant="secondary" size="lg" onClick={() => void handleCopyContext()}>
             <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-4 w-4">
               <path d="M7 3.5A1.5 1.5 0 018.5 2h5A1.5 1.5 0 0115 3.5v9A1.5 1.5 0 0113.5 14h-5A1.5 1.5 0 017 12.5v-9zM8.5 3a.5.5 0 00-.5.5v9a.5.5 0 00.5.5h5a.5.5 0 00.5-.5v-9a.5.5 0 00-.5-.5h-5z" />
               <path d="M5 5.5A.5.5 0 004.5 5h-.75A1.75 1.75 0 002 6.75v9.5A1.75 1.75 0 003.75 18h6.5A1.75 1.75 0 0012 16.25v-.75a.5.5 0 00-1 0v.75a.75.75 0 01-.75.75h-6.5a.75.75 0 01-.75-.75v-9.5A.75.75 0 013.75 6h.75a.5.5 0 00.5-.5z" />
             </svg>
             {t('student.articlePractice.copyContext')}
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* 当日练习已批改：直接只读结果态（同日幂等，后端不重复生成） */}
       {graded && (
-        <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
+        <p className="rounded-lg bg-success-50 px-3 py-2 text-sm text-success-700">
           {t('student.articlePractice.alreadyGradedNote')}
         </p>
       )}
 
       {/* 作答已保存、批改未完成（SUBMITTED 态，POLA-103-4）：提示 + 重新批改入口 */}
       {submitted && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 px-4 py-3">
-          <p className="text-sm text-amber-700">{t('student.articlePractice.submittedNote')}</p>
-          <button
-            type="button"
-            onClick={() => void handleRegrade()}
-            disabled={regrading}
-            className={primaryButtonClass}
-          >
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-warning-50 px-4 py-3">
+          <p className="text-sm text-warning-700">{t('student.articlePractice.submittedNote')}</p>
+          <Button size="lg" onClick={() => void handleRegrade()} disabled={regrading}>
             {regrading && <Spinner />}
             {t('student.articlePractice.regrade')}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -745,36 +746,48 @@ export default function ArticlePracticePage() {
 
       {/* 总结流动作区（POLA-103-7）：未总结 → 「总结」；已总结 → 「入库」 */}
       {graded && practice.summary == null && (
-        <button
-          type="button"
-          onClick={() => void handleSummarize()}
-          disabled={summarizing}
-          className={primaryButtonClass}
-        >
+        <Button size="lg" onClick={() => void handleSummarize()} disabled={summarizing}>
           {summarizing && <Spinner />}
           {summarizing
             ? t('student.articlePractice.summarizing')
             : t('student.articlePractice.summarize')}
-        </button>
+        </Button>
       )}
       {graded && practice.summary != null && (
-        <button
-          type="button"
+        <Button
+          size="lg"
           onClick={() => void handleSaveKnowledge()}
           disabled={savingKnowledge || knowledgeSaved}
-          className={primaryButtonClass}
         >
           {savingKnowledge && <Spinner />}
           {knowledgeSaved
             ? t('student.articlePractice.saveKnowledgeDone')
             : t('student.articlePractice.saveKnowledge')}
-        </button>
+        </Button>
       )}
+
+      {/* 重新生成确认弹窗（POLA-115）：替代 window.confirm，主题/i18n/焦点管理随全站口径 */}
+      <Dialog open={regenConfirmOpen} onOpenChange={setRegenConfirmOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('student.articlePractice.regenerateConfirmTitle')}</DialogTitle>
+            <DialogDescription>{t('student.articlePractice.regenerateConfirm')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setRegenConfirmOpen(false)} disabled={regenerating} autoFocus>
+              {t('common.cancel')}
+            </Button>
+            <Button onClick={() => void handleRegenerate()} disabled={regenerating}>
+              {t('student.articlePractice.regenerate')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* 练习记录入口（POLA-79-3 页面） */}
       <Link
         to="/practice-history"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 transition-colors ease-out-fast hover:text-brand-700"
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-primary transition-colors ease-out-fast hover:text-primary-700"
       >
         {t('student.articlePractice.viewHistory')}
         <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-4 w-4">
@@ -793,15 +806,15 @@ export default function ArticlePracticePage() {
           aria-live="polite"
           className={`fixed bottom-4 right-4 z-50 flex max-w-sm items-center gap-2 rounded-xl px-3.5 py-2.5 text-[13px] font-medium shadow-soft ${
             toast.kind === 'success'
-              ? 'border border-green-100 bg-green-50 text-green-700'
-              : 'border border-red-100 bg-red-50 text-red-600'
+              ? 'border border-success-100 bg-success-50 text-success-700'
+              : 'border border-destructive-100 bg-destructive-50 text-destructive'
           }`}
         >
           <svg
             viewBox="0 0 20 20"
             fill="currentColor"
             aria-hidden="true"
-            className={`h-4 w-4 shrink-0 ${toast.kind === 'success' ? 'text-green-500' : 'text-red-500'}`}
+            className={`h-4 w-4 shrink-0 ${toast.kind === 'success' ? 'text-success-500' : 'text-destructive-500'}`}
           >
             {toast.kind === 'success' ? (
               <path

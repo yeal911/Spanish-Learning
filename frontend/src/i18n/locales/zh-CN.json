@@ -11,7 +11,17 @@
     "logout": "退出登录",
     "language": "语言",
     "empty": "暂无数据",
-    "actions": "操作"
+    "actions": "操作",
+    "close": "关闭",
+    "confirm": "确认"
+  },
+  "theme": {
+    "label": "切换主题",
+    "light": "暖橙浅色",
+    "dark": "深色",
+    "ocean": "海洋蓝",
+    "forest": "森林绿",
+    "sunset": "落日玫红"
   },
   "login": {
     "title": "登录",
@@ -140,6 +150,7 @@
       "copyContextLevel": "级别",
       "copyContextTitle": "标题",
       "regenerate": "重新生成",
+      "regenerateConfirmTitle": "重新生成文章",
       "regenerateConfirm": "将重新生成文章、题目与生词，并替换当前已生成的内容，确定继续吗？",
       "regenerating": "生成中…",
       "vocabTitle": "生词",
@@ -238,6 +249,7 @@
       "tokenSplit": "输入 {{prompt}} / 输出 {{completion}}",
       "deleteSelected": "删除选中日志",
       "deleteAll": "删除所有日志",
+      "deleteConfirmTitle": "删除确认",
       "confirmDeleteSelected": "确定删除选中的 {{count}} 条日志吗？此操作不可恢复。",
       "confirmDeleteAll": "确定要删除你的全部调用日志吗？此操作不可恢复。",
       "selectAllOnPage": "全选本页",
@@ -570,6 +582,7 @@
       "tokenSplit": "输入 {{prompt}} / 输出 {{completion}}",
       "deleteSelected": "删除选中日志",
       "deleteAll": "删除所有日志",
+      "deleteConfirmTitle": "删除确认",
       "confirmDeleteSelected": "确定删除选中的 {{count}} 条日志吗？此操作不可恢复。",
       "confirmDeleteAll": "确定要删除所有用户的全部 LLM 调用日志吗？此操作不可恢复。",
       "selectAllOnPage": "全选本页",

@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { fetchAdminOverview, type AdminOverview } from '../lib/auth';
 import { ApiError } from '../lib/api';
-import { StatCard } from '../components/ui';
+import { StatCard } from '@/components/ui/stat-card';
 
 /**
  * 首页（POLA-60-5 视觉升级）：
@@ -13,7 +13,7 @@ import { StatCard } from '../components/ui';
  */
 
 const inputClass =
-  'w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm outline-none transition-colors ease-out-fast focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
+  'w-full rounded-lg border border-input bg-card px-3 py-2 text-sm outline-none transition-colors ease-out-fast focus:border-primary-500';
 
 /** 修改密码：默认折叠的 amber 警示区块，展开后显示表单（保留原有校验与错误口径）。 */
 function ChangePasswordCard() {
@@ -38,7 +38,7 @@ function ChangePasswordCard() {
   }
 
   return (
-    <div className="animate-fade-in-up rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-soft [animation-delay:200ms]">
+    <div className="animate-fade-in-up rounded-2xl border border-warning-200 bg-warning-50/70 p-4 shadow-soft [animation-delay:200ms]">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -46,10 +46,10 @@ function ChangePasswordCard() {
         className="flex w-full items-center justify-between gap-3 text-left"
       >
         <span className="min-w-0">
-          <span className="block text-sm font-semibold text-amber-800">{t('changePassword.title')}</span>
-          <span className="mt-0.5 block text-xs text-amber-700">{t('changePassword.requiredNotice')}</span>
+          <span className="block text-sm font-semibold text-warning-800">{t('changePassword.title')}</span>
+          <span className="mt-0.5 block text-xs text-warning-700">{t('changePassword.requiredNotice')}</span>
         </span>
-        <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-amber-700">
+        <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-warning-700">
           {open ? t('changePassword.collapse') : t('changePassword.expand')}
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -89,14 +89,14 @@ function ChangePasswordCard() {
             required
           />
           {errorKey && (
-            <p className="animate-scale-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+            <p className="animate-scale-in rounded-lg bg-destructive-50 px-3 py-2 text-sm text-destructive">
               {t(`error.${errorKey}`, { defaultValue: t('error.UNKNOWN') })}
             </p>
           )}
           <button
             type="submit"
             disabled={busy}
-            className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white transition-colors ease-out-fast hover:bg-amber-700 disabled:opacity-50"
+            className="rounded-lg bg-warning px-4 py-2 text-sm font-semibold text-warning-foreground transition-colors ease-out-fast hover:bg-warning-700 disabled:opacity-50"
           >
             {busy ? t('common.loading') : t('changePassword.submit')}
           </button>
@@ -127,12 +127,12 @@ function EntryCard({
       to={to}
       style={{ animationDelay: delay }}
       className={`group animate-fade-in-up block rounded-2xl p-5 shadow-soft transition-all duration-200 ease-out-fast hover:-translate-y-1 hover:shadow-lift ${
-        primary ? 'bg-gradient-to-br from-brand-500 to-brand-600 text-white' : 'bg-white text-neutral-800'
+        primary ? 'bg-gradient-to-br from-primary-500 to-primary text-primary-foreground' : 'bg-card text-foreground'
       }`}
     >
       <span
         className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${
-          primary ? 'bg-white/15 text-white' : 'bg-brand-50 text-brand-600'
+          primary ? 'bg-primary-foreground/15 text-primary-foreground' : 'bg-accent text-primary'
         }`}
       >
         {icon}
@@ -153,7 +153,7 @@ function EntryCard({
           />
         </svg>
       </span>
-      <span className={`mt-1 block text-sm ${primary ? 'text-white/80' : 'text-neutral-500'}`}>{description}</span>
+      <span className={`mt-1 block text-sm ${primary ? 'text-primary-foreground' : 'text-muted-foreground'}`}>{description}</span>
     </Link>
   );
 }
@@ -181,23 +181,24 @@ export default function HomePage() {
   return (
     <div className="mt-8 space-y-6">
       {/* 品牌渐变 hero 卡：问候语 + 等级徽标 */}
-      <section className="animate-fade-in-up relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-500 to-brand-600 p-6 text-white shadow-soft md:p-8">
+      <section className="animate-fade-in-up relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary-500 to-primary p-6 text-primary-foreground shadow-soft md:p-8">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10 blur-2xl"
+          className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-primary-foreground/10 blur-2xl"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 -left-10 h-48 w-48 rounded-full bg-white/10 blur-2xl"
+          className="pointer-events-none absolute -bottom-24 -left-10 h-48 w-48 rounded-full bg-primary-foreground/10 blur-2xl"
         />
         <div className="relative flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-2xl font-bold tracking-tight">{t('home.welcome', { name: displayName })}</h2>
-            <p className="mt-1.5 text-sm text-white/80">{t(roleKey)}</p>
-            <p className="mt-1 text-xs text-white/60">{t('home.tokenCheck')}</p>
+            {/* POLA-115 走查：渐变上的白字透明度档（/80、/60）在浅色主题不足 4.5:1，提到全不透明，层次改由字号区分 */}
+            <p className="mt-1.5 text-sm text-primary-foreground">{t(roleKey)}</p>
+            <p className="mt-1 text-xs text-primary-foreground">{t('home.tokenCheck')}</p>
           </div>
           {user.currentLevel && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-1.5 text-sm font-semibold backdrop-blur">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-foreground/10 px-3.5 py-1.5 text-sm font-semibold backdrop-blur">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 20 20"
@@ -271,7 +272,7 @@ export default function HomePage() {
             <Link
               key={m.to}
               to={m.to}
-              className="rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-sm text-neutral-600 shadow-soft transition-all duration-200 ease-out-fast hover:-translate-y-0.5 hover:border-brand-300 hover:text-brand-700 hover:shadow-lift"
+              className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm text-foreground-tertiary shadow-soft transition-all duration-200 ease-out-fast hover:-translate-y-0.5 hover:border-accent-300 hover:text-primary-700 hover:shadow-lift"
             >
               {t(m.key)}
             </Link>
@@ -279,7 +280,7 @@ export default function HomePage() {
         </div>
       )}
 
-      {user.role !== 'STUDENT' && <p className="text-xs text-neutral-400">{t('app.p0SkeletonNote')}</p>}
+      {user.role !== 'STUDENT' && <p className="text-xs text-foreground-faint">{t('app.p0SkeletonNote')}</p>}
 
       {user.mustChangePassword && <ChangePasswordCard />}
     </div>
