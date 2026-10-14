@@ -250,13 +250,13 @@ export default function AdminCurriculumPage() {
         ) : topics.length === 0 ? (
           <EmptyState>{t('admin.curriculum.empty')}</EmptyState>
         ) : (
-          <ul className="max-h-[60vh] divide-y divide-neutral-100 overflow-y-auto">
+          <ul className="max-h-[60vh] divide-y divide-border-soft overflow-y-auto">
             {topics.map((topic, i) => (
-              <li key={topic.id} className="flex items-center gap-3 py-2 hover:bg-neutral-50">
+              <li key={topic.id} className="flex items-center gap-3 py-2 hover:bg-muted">
                 <div className="flex flex-col">
                   <button
                     type="button"
-                    className="px-1 text-xs leading-4 text-neutral-400 hover:text-brand-600 disabled:opacity-30"
+                    className="px-1 text-xs leading-4 text-foreground-faint hover:text-primary disabled:opacity-30"
                     onClick={() => handleMove(i, -1)}
                     disabled={busy || i === 0}
                     aria-label={t('admin.curriculum.moveUp')}
@@ -265,7 +265,7 @@ export default function AdminCurriculumPage() {
                   </button>
                   <button
                     type="button"
-                    className="px-1 text-xs leading-4 text-neutral-400 hover:text-brand-600 disabled:opacity-30"
+                    className="px-1 text-xs leading-4 text-foreground-faint hover:text-primary disabled:opacity-30"
                     onClick={() => handleMove(i, 1)}
                     disabled={busy || i === topics.length - 1}
                     aria-label={t('admin.curriculum.moveDown')}
@@ -274,11 +274,11 @@ export default function AdminCurriculumPage() {
                   </button>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2 truncate text-sm font-medium text-neutral-800">
+                  <p className="flex items-center gap-2 truncate text-sm font-medium text-foreground">
                     <DotBadge tone="brand">{topic.level}</DotBadge>
                     {topic.title}
                   </p>
-                  <p className="truncate text-xs text-neutral-400">
+                  <p className="truncate text-xs text-foreground-faint">
                     #{topic.sortOrder}
                     {topic.grammarFocus ? ` · ${topic.grammarFocus}` : ''}
                     {topic.vocabEntryIds.length > 0 &&
@@ -301,7 +301,7 @@ export default function AdminCurriculumPage() {
         <Card title={editing ? t('admin.curriculum.editTitle') : t('admin.curriculum.createTitle')}>
           <div className="grid gap-3 md:grid-cols-2">
             <label className="space-y-1">
-              <span className="text-xs text-neutral-500">{t('admin.curriculum.level')}</span>
+              <span className="text-xs text-muted-foreground">{t('admin.curriculum.level')}</span>
               <select
                 className={inputClass}
                 value={form.level}
@@ -313,7 +313,7 @@ export default function AdminCurriculumPage() {
               </select>
             </label>
             <label className="space-y-1">
-              <span className="text-xs text-neutral-500">{t('admin.curriculum.sortOrder')}</span>
+              <span className="text-xs text-muted-foreground">{t('admin.curriculum.sortOrder')}</span>
               <input
                 className={inputClass}
                 type="number"
@@ -323,7 +323,7 @@ export default function AdminCurriculumPage() {
               />
             </label>
             <label className="space-y-1 md:col-span-2">
-              <span className="text-xs text-neutral-500">{t('admin.curriculum.topicTitle')}</span>
+              <span className="text-xs text-muted-foreground">{t('admin.curriculum.topicTitle')}</span>
               <input
                 className={inputClass}
                 value={form.title}
@@ -331,7 +331,7 @@ export default function AdminCurriculumPage() {
               />
             </label>
             <label className="space-y-1">
-              <span className="text-xs text-neutral-500">{t('admin.curriculum.descriptionZh')}</span>
+              <span className="text-xs text-muted-foreground">{t('admin.curriculum.descriptionZh')}</span>
               <input
                 className={inputClass}
                 value={form.descriptionZh}
@@ -339,7 +339,7 @@ export default function AdminCurriculumPage() {
               />
             </label>
             <label className="space-y-1">
-              <span className="text-xs text-neutral-500">{t('admin.curriculum.descriptionEn')}</span>
+              <span className="text-xs text-muted-foreground">{t('admin.curriculum.descriptionEn')}</span>
               <input
                 className={inputClass}
                 value={form.descriptionEn}
@@ -347,7 +347,7 @@ export default function AdminCurriculumPage() {
               />
             </label>
             <label className="space-y-1">
-              <span className="text-xs text-neutral-500">{t('admin.curriculum.grammarFocus')}</span>
+              <span className="text-xs text-muted-foreground">{t('admin.curriculum.grammarFocus')}</span>
               <input
                 className={inputClass}
                 value={form.grammarFocus}
@@ -355,7 +355,7 @@ export default function AdminCurriculumPage() {
               />
             </label>
             <label className="space-y-1">
-              <span className="text-xs text-neutral-500">{t('admin.curriculum.errorTagKeys')}</span>
+              <span className="text-xs text-muted-foreground">{t('admin.curriculum.errorTagKeys')}</span>
               <input
                 className={inputClass}
                 value={form.errorTagKeys}
@@ -364,7 +364,7 @@ export default function AdminCurriculumPage() {
               />
             </label>
             <label className="space-y-1 md:col-span-2">
-              <span className="text-xs text-neutral-500">{t('admin.curriculum.vocabEntryIds')}</span>
+              <span className="text-xs text-muted-foreground">{t('admin.curriculum.vocabEntryIds')}</span>
               <input
                 className={inputClass}
                 value={form.vocabEntryIds}

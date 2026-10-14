@@ -170,12 +170,12 @@ export default function AdminLlmPage() {
         ) : providers.length === 0 ? (
           <EmptyState>{t('admin.llm.noProviders')}</EmptyState>
         ) : (
-          <ul className="divide-y divide-neutral-100">
+          <ul className="divide-y divide-border-soft">
             {providers.map((p) => (
-              <li key={p.id} className="py-2 hover:bg-neutral-50">
+              <li key={p.id} className="py-2 hover:bg-muted">
                 <div className="flex items-center gap-3">
                   <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2 truncate text-sm font-medium text-neutral-800">
+                    <p className="flex items-center gap-2 truncate text-sm font-medium text-foreground">
                       {p.provider} · {p.modelName}
                       <DotBadge>
                         {t(
@@ -186,7 +186,7 @@ export default function AdminLlmPage() {
                       </DotBadge>
                       {!p.isActive && <DotBadge>{t('admin.llm.inactive')}</DotBadge>}
                     </p>
-                    <p className="truncate text-xs text-neutral-400">
+                    <p className="truncate text-xs text-foreground-faint">
                       {p.hasApiKey
                         ? t('admin.llm.keyConfigured', { masked: p.maskedApiKey })
                         : t('admin.llm.keyMissing')}
@@ -212,7 +212,7 @@ export default function AdminLlmPage() {
                 </div>
                 {editingId === p.id && (
                   <div
-                    className="mt-2 grid gap-3 rounded-lg bg-neutral-50 p-3 md:grid-cols-2"
+                    className="mt-2 grid gap-3 rounded-lg bg-muted p-3 md:grid-cols-2"
                     aria-label={t('admin.llm.editProvider')}
                   >
                     <input
@@ -278,7 +278,7 @@ export default function AdminLlmPage() {
           </ul>
         )}
 
-        <div className="mt-3 grid gap-3 border-t border-neutral-100 pt-3 md:grid-cols-2">
+        <div className="mt-3 grid gap-3 border-t border-border-soft pt-3 md:grid-cols-2">
           <input
             className={inputClass}
             placeholder={t('admin.llm.providerName')}
@@ -336,7 +336,7 @@ export default function AdminLlmPage() {
         ) : (
           <>
             {costReport.totals.errorRateAlert && (
-              <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-600">
+              <p className="mb-3 rounded-lg bg-destructive-50 px-3 py-2 text-sm font-medium text-destructive">
                 {t('admin.llm.errorRateAlert', {
                   rate: percentFormatter.format(costReport.totals.errorRate),
                 })}
@@ -353,7 +353,7 @@ export default function AdminLlmPage() {
               />
               <StatCard
                 label={t('admin.llm.statCacheHitRate')}
-                value={<span className="text-green-700">{percentFormatter.format(costReport.totals.cacheHitRate)}</span>}
+                value={<span className="text-success-700">{percentFormatter.format(costReport.totals.cacheHitRate)}</span>}
                 hint={t('admin.llm.statCacheCounts', {
                   hits: numberFormatter.format(costReport.totals.cacheHits),
                   real: numberFormatter.format(costReport.totals.realCalls),
@@ -361,13 +361,13 @@ export default function AdminLlmPage() {
               />
               <StatCard
                 label={t('admin.llm.statSavedTokens')}
-                value={<span className="text-brand-600">{numberFormatter.format(costReport.totals.estimatedSavedTokens)}</span>}
+                value={<span className="text-primary">{numberFormatter.format(costReport.totals.estimatedSavedTokens)}</span>}
                 hint={t('admin.llm.statSavedHint')}
               />
               <StatCard
                 label={t('admin.llm.statErrorRate')}
                 value={
-                  <span className={costReport.totals.errorRateAlert ? 'text-red-600' : ''}>
+                  <span className={costReport.totals.errorRateAlert ? 'text-destructive' : ''}>
                     {percentFormatter.format(costReport.totals.errorRate)}
                   </span>
                 }
@@ -378,7 +378,7 @@ export default function AdminLlmPage() {
               />
               <StatCard
                 label={t('admin.llm.statFallbackRate')}
-                value={<span className="text-amber-600">{percentFormatter.format(costReport.totals.fallbackRate)}</span>}
+                value={<span className="text-warning">{percentFormatter.format(costReport.totals.fallbackRate)}</span>}
                 hint={t('admin.llm.statFallbacks', {
                   fallbacks: numberFormatter.format(costReport.totals.fallbacks),
                   calls: numberFormatter.format(costReport.totals.calls),
@@ -389,7 +389,7 @@ export default function AdminLlmPage() {
             <div className="mt-4 overflow-x-auto">
               <table className="w-full">
                 <thead>
-                  <tr className="border-b border-neutral-100">
+                  <tr className="border-b border-border-soft">
                     <th className={thClass}>{t('admin.llm.colAgent')}</th>
                     <th className={thClass}>{t('admin.llm.costColCalls')}</th>
                     <th className={thClass}>{t('admin.llm.costColCacheHits')}</th>
@@ -400,19 +400,19 @@ export default function AdminLlmPage() {
                 <tbody>
                   {costReport.byAgent.map((row) => (
                     <tr key={row.agentKey} className={trClass}>
-                      <td className={`${tdClass} font-medium text-neutral-700`}>{row.agentKey}</td>
-                      <td className={`${tdClass} text-neutral-600`}>
+                      <td className={`${tdClass} font-medium text-foreground-secondary`}>{row.agentKey}</td>
+                      <td className={`${tdClass} text-foreground-tertiary`}>
                         {numberFormatter.format(row.realCalls)}
                       </td>
-                      <td className={`${tdClass} text-green-700`}>
+                      <td className={`${tdClass} text-success-700`}>
                         {numberFormatter.format(row.cacheHits)}
                       </td>
-                      <td className={`${tdClass} text-neutral-600`}>
+                      <td className={`${tdClass} text-foreground-tertiary`}>
                         {numberFormatter.format(row.totalTokens)}
                       </td>
                       <td
                         className={`${tdClass} ${
-                          row.realCalls > 0 && row.errorRate > 0.05 ? 'text-red-600' : 'text-neutral-500'
+                          row.realCalls > 0 && row.errorRate > 0.05 ? 'text-destructive' : 'text-muted-foreground'
                         }`}
                       >
                         {percentFormatter.format(row.errorRate)}
@@ -422,7 +422,7 @@ export default function AdminLlmPage() {
                 </tbody>
               </table>
             </div>
-            <p className="mt-3 text-xs text-neutral-400">
+            <p className="mt-3 text-xs text-foreground-faint">
               {t('admin.llm.costReportWindow', { days: costReport.days })}
             </p>
           </>

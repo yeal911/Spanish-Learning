@@ -2,13 +2,100 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * 语义 Design Token（shadcn 风格，POLA-112）。
+ * 变量值为「R G B」三元组通道，供 Tailwind 以 rgb(var(--*) / <alpha-value>) 消费，
+ * 从而支持 bg-card/60 这类透明度修饰符。取值即原暖橙主题的实际颜色，视觉零变化。
+ */
+:root {
+  /* ── 基础表面 ── */
+  --background: 253 248 243; /* brand-50 暖米基底 */
+  --foreground: 38 38 38; /* neutral-800 主文本 */
+  --card: 255 255 255; /* 卡片 / 浮层白 */
+  --card-foreground: 38 38 38;
+  --popover: 255 255 255; /* 弹层（对话框 / 下拉） */
+  --popover-foreground: 38 38 38;
+
+  /* ── 主色（brand 暖橙）：主按钮 / 链接 / 进度 ── */
+  --primary: 201 99 42; /* brand-600 */
+  --primary-foreground: 255 255 255;
+  --primary-400: 233 156 98; /* brand-400：进度条 / 焦点环 */
+  --primary-500: 224 123 57; /* brand-500：渐变亮端 / 输入焦点描边 */
+  --primary-700: 165 78 33; /* brand-700：hover 加深 */
+
+  /* ── 强调 tint（brand 淡橙）：徽标底 / 高亮面板 / 菜单 hover ── */
+  --accent: 253 248 243; /* brand-50 */
+  --accent-foreground: 165 78 33; /* brand-700：tint 上的文字 */
+  --accent-100: 249 236 223; /* brand-100：tint 面板描边 / 输入焦点环 */
+  --accent-200: 244 217 192; /* brand-200：装饰光晕 */
+  --accent-300: 238 187 146; /* brand-300：装饰光晕 */
+
+  /* ── 次级 / 弱化表面（中性灰） ── */
+  --secondary: 245 245 245; /* neutral-100：徽标 / 骨架屏 / 分段轨道 */
+  --secondary-foreground: 82 82 82; /* neutral-600 */
+  --muted: 250 250 250; /* neutral-50：hover 底 / 弱化分区 */
+  --muted-foreground: 115 115 115; /* neutral-500：辅助说明文字 */
+
+  /* ── 文本灰阶（由深到浅）── */
+  --foreground-secondary: 64 64 64; /* neutral-700：次级正文 / 表单标签 */
+  --foreground-tertiary: 82 82 82; /* neutral-600：表格正文 / 小节标题 */
+  --foreground-faint: 163 163 163; /* neutral-400：占位 / 表头 / 提示 */
+  --foreground-disabled: 212 212 212; /* neutral-300：空态图标 / 未评分 */
+
+  /* ── 状态色 ── */
+  --destructive: 220 38 38; /* red-600 */
+  --destructive-foreground: 255 255 255;
+  --destructive-50: 254 242 242; /* red-50 */
+  --destructive-100: 254 226 226; /* red-100 */
+  --destructive-200: 254 202 202; /* red-200 */
+  --destructive-500: 239 68 68; /* red-500 */
+  --success: 22 163 74; /* green-600 */
+  --success-foreground: 255 255 255;
+  --success-50: 240 253 244; /* green-50 */
+  --success-100: 220 252 231; /* green-100 */
+  --success-500: 34 197 94; /* green-500 */
+  --success-700: 21 128 61; /* green-700 */
+  --warning: 217 119 6; /* amber-600 */
+  --warning-foreground: 255 255 255;
+  --warning-50: 255 251 235; /* amber-50 */
+  --warning-100: 254 243 199; /* amber-100 */
+  --warning-200: 253 230 138; /* amber-200 */
+  --warning-500: 245 158 11; /* amber-500 */
+  --warning-700: 180 83 9; /* amber-700 */
+  --warning-800: 146 64 14; /* amber-800 */
+  --info: 3 105 161; /* sky-700：进行中状态 */
+  --info-100: 224 242 254; /* sky-100 */
+  --info-500: 14 165 233; /* sky-500 */
+  --completed: 4 120 87; /* emerald-700：完成态（与 success 绿区分） */
+  --completed-100: 209 250 229; /* emerald-100 */
+  --completed-500: 16 185 129; /* emerald-500 */
+
+  /* ── 点缀色（深青）：徽标 / 光晕等少量场景 ── */
+  --highlight: 11 99 91; /* accent-700 */
+  --highlight-soft: 201 242 236; /* accent-100 */
+
+  /* ── 边框 / 输入 / 焦点 ── */
+  --border: 229 229 229; /* neutral-200 */
+  --border-soft: 245 245 245; /* neutral-100：浅分隔线 */
+  --border-faint: 250 250 250; /* neutral-50：发丝线（表格行） */
+  --input: 229 229 229; /* neutral-200：输入框描边 */
+  --ring: 233 156 98; /* brand-400：全局焦点环 */
+
+  /* ── 遮罩（模态背板） ── */
+  --overlay: 23 23 23; /* neutral-900 */
+  --overlay-strong: 0 0 0; /* black */
+
+  /* ── 圆角基准：卡片语言为 rounded-2xl（1rem） ── */
+  --radius: 1rem;
+}
+
 @layer components {
   /* 登录页暖色 aurora 背景：brand-50 基底上叠 brand/accent 淡色光晕 */
   .aurora-bg {
     background:
-      radial-gradient(52rem 36rem at 12% 18%, rgba(244, 217, 192, 0.55), transparent 65%),
-      radial-gradient(44rem 32rem at 88% 28%, rgba(201, 242, 236, 0.45), transparent 65%),
-      radial-gradient(48rem 34rem at 50% 95%, rgba(238, 187, 146, 0.4), transparent 65%),
+      radial-gradient(52rem 36rem at 12% 18%, rgb(var(--accent-200) / 0.55), transparent 65%),
+      radial-gradient(44rem 32rem at 88% 28%, rgb(var(--highlight-soft) / 0.45), transparent 65%),
+      radial-gradient(48rem 34rem at 50% 95%, rgb(var(--accent-300) / 0.4), transparent 65%),
       linear-gradient(160deg, #fdf8f3 0%, #fbf7f2 60%, #effaf8 100%);
   }
 }
@@ -17,28 +104,28 @@
   body {
     /* 极浅暖色渐变基底（与 brand-50 同族，保持克制） */
     background: linear-gradient(180deg, #fdf8f3, #faf6f2);
-    @apply text-neutral-800 antialiased;
+    @apply text-foreground antialiased;
   }
 
-  /* 细滚动条：6px、圆角、neutral-200 轨道 */
+  /* 细滚动条：6px、圆角；轨道与边框同色，thumb 与禁用态同色 */
   * {
     scrollbar-width: thin;
-    scrollbar-color: theme('colors.neutral.300') theme('colors.neutral.200');
+    scrollbar-color: rgb(var(--foreground-disabled)) rgb(var(--border));
   }
   *::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
   *::-webkit-scrollbar-track {
-    @apply rounded-full bg-neutral-200;
+    @apply rounded-full bg-border;
   }
   *::-webkit-scrollbar-thumb {
-    @apply rounded-full bg-neutral-300 hover:bg-neutral-400;
+    @apply rounded-full bg-foreground-disabled hover:bg-foreground-faint;
   }
 
   /* 统一焦点环 */
   :focus-visible {
-    @apply outline-none ring-2 ring-brand-400/60;
+    @apply outline-none ring-2 ring-ring/60;
   }
 
   /* 无障碍：用户偏好减少动效时关闭自定义动画 */

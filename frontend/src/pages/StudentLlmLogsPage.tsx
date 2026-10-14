@@ -38,9 +38,9 @@ const PAGE_SIZE = 15;
 
 /** 状态徽标配色：SUCCESS 绿 / ERROR 红 / FALLBACK 琥珀（POLA-74 三色口径）。 */
 function statusColorClass(status: LlmLogStatus): string {
-  if (status === 'SUCCESS') return 'text-green-600';
-  if (status === 'ERROR') return 'text-red-600';
-  return 'text-amber-600';
+  if (status === 'SUCCESS') return 'text-success';
+  if (status === 'ERROR') return 'text-destructive';
+  return 'text-warning';
 }
 
 function statusLabelKey(status: LlmLogStatus): string {
@@ -241,7 +241,7 @@ export default function StudentLlmLogsPage() {
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
-                  <tr className="border-b border-neutral-100">
+                  <tr className="border-b border-border-soft">
                     <th className={thClass}>
                       <input
                         type="checkbox"
@@ -271,20 +271,20 @@ export default function StudentLlmLogsPage() {
                           onChange={() => toggleSelect(log.id)}
                         />
                       </td>
-                      <td className={`${tdClass} text-xs text-neutral-500`}>
+                      <td className={`${tdClass} text-xs text-muted-foreground`}>
                         {dateFormatter.format(new Date(log.createdAt))}
                       </td>
-                      <td className={`${tdClass} font-medium text-neutral-700`}>{log.agentKey}</td>
-                      <td className={`${tdClass} text-xs text-neutral-600`}>
-                        {log.providerName ?? <span className="text-neutral-400">—</span>}
+                      <td className={`${tdClass} font-medium text-foreground-secondary`}>{log.agentKey}</td>
+                      <td className={`${tdClass} text-xs text-foreground-tertiary`}>
+                        {log.providerName ?? <span className="text-foreground-faint">—</span>}
                       </td>
-                      <td className={`${tdClass} text-xs text-neutral-600`}>
-                        {log.modelName ?? <span className="text-neutral-400">—</span>}
+                      <td className={`${tdClass} text-xs text-foreground-tertiary`}>
+                        {log.modelName ?? <span className="text-foreground-faint">—</span>}
                       </td>
-                      <td className={`${tdClass} text-xs text-neutral-500`}>
+                      <td className={`${tdClass} text-xs text-muted-foreground`}>
                         {log.promptTokens} / {log.completionTokens}
                       </td>
-                      <td className={`${tdClass} text-neutral-600`}>{log.latencyMs} ms</td>
+                      <td className={`${tdClass} text-foreground-tertiary`}>{log.latencyMs} ms</td>
                       <td className={tdClass}>
                         <div className="flex items-center gap-1.5">
                           {log.cacheHit && <DotBadge tone="green">{t('student.llmLogs.cacheHit')}</DotBadge>}
@@ -311,7 +311,7 @@ export default function StudentLlmLogsPage() {
                 </tbody>
               </table>
             </div>
-            <div className="mt-3 flex items-center justify-between text-[13px] text-neutral-500">
+            <div className="mt-3 flex items-center justify-between text-[13px] text-muted-foreground">
               <span>{t('student.llmLogs.totalCalls', { count: logs.total })}</span>
               <div className="flex items-center gap-2">
                 <button
@@ -340,18 +340,18 @@ export default function StudentLlmLogsPage() {
       {/* 详情 Dialog：元数据 + Prompt / 响应全文（JSON 自动格式化，等宽可滚动） */}
       {detail !== null && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay-strong/40 p-4"
           role="dialog"
           aria-modal="true"
           aria-label={t('student.llmLogs.detailTitle')}
           onClick={closeDetail}
         >
           <div
-            className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-soft"
+            className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-card shadow-soft"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-neutral-100 px-5 py-3">
-              <h2 className="text-base font-bold text-neutral-800">{t('student.llmLogs.detailTitle')}</h2>
+            <div className="flex items-center justify-between border-b border-border-soft px-5 py-3">
+              <h2 className="text-base font-bold text-foreground">{t('student.llmLogs.detailTitle')}</h2>
               <button type="button" className={secondaryButtonSmClass} onClick={closeDetail}>
                 {t('student.llmLogs.close')}
               </button>
@@ -359,24 +359,24 @@ export default function StudentLlmLogsPage() {
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
               <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
                 <div>
-                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('student.llmLogs.colAgent')}</dt>
-                  <dd className="text-sm font-medium text-neutral-700">{detail.agentKey}</dd>
+                  <dt className="text-xs uppercase tracking-wide text-foreground-faint">{t('student.llmLogs.colAgent')}</dt>
+                  <dd className="text-sm font-medium text-foreground-secondary">{detail.agentKey}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('student.llmLogs.colTime')}</dt>
-                  <dd className="text-sm text-neutral-700">{dateFormatter.format(new Date(detail.createdAt))}</dd>
+                  <dt className="text-xs uppercase tracking-wide text-foreground-faint">{t('student.llmLogs.colTime')}</dt>
+                  <dd className="text-sm text-foreground-secondary">{dateFormatter.format(new Date(detail.createdAt))}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('student.llmLogs.colProvider')}</dt>
-                  <dd className="text-sm text-neutral-700">{detail.providerName ?? '—'}</dd>
+                  <dt className="text-xs uppercase tracking-wide text-foreground-faint">{t('student.llmLogs.colProvider')}</dt>
+                  <dd className="text-sm text-foreground-secondary">{detail.providerName ?? '—'}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('student.llmLogs.colModel')}</dt>
-                  <dd className="text-sm text-neutral-700">{detail.modelName ?? '—'}</dd>
+                  <dt className="text-xs uppercase tracking-wide text-foreground-faint">{t('student.llmLogs.colModel')}</dt>
+                  <dd className="text-sm text-foreground-secondary">{detail.modelName ?? '—'}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('student.llmLogs.colTokens')}</dt>
-                  <dd className="text-sm text-neutral-700">
+                  <dt className="text-xs uppercase tracking-wide text-foreground-faint">{t('student.llmLogs.colTokens')}</dt>
+                  <dd className="text-sm text-foreground-secondary">
                     {t('student.llmLogs.tokenSplit', {
                       prompt: detail.promptTokens,
                       completion: detail.completionTokens,
@@ -384,11 +384,11 @@ export default function StudentLlmLogsPage() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('student.llmLogs.colLatency')}</dt>
-                  <dd className="text-sm text-neutral-700">{detail.latencyMs} ms</dd>
+                  <dt className="text-xs uppercase tracking-wide text-foreground-faint">{t('student.llmLogs.colLatency')}</dt>
+                  <dd className="text-sm text-foreground-secondary">{detail.latencyMs} ms</dd>
                 </div>
                 <div>
-                  <dt className="text-xs uppercase tracking-wide text-neutral-400">{t('student.llmLogs.colStatus')}</dt>
+                  <dt className="text-xs uppercase tracking-wide text-foreground-faint">{t('student.llmLogs.colStatus')}</dt>
                   <dd className={`text-sm ${statusColorClass(detail.status)}`}>
                     {t(statusLabelKey(detail.status))}
                     {detail.cacheHit ? ` · ${t('student.llmLogs.cacheHit')}` : ''}
@@ -396,21 +396,21 @@ export default function StudentLlmLogsPage() {
                 </div>
                 {detail.errorMessage && (
                   <div className="sm:col-span-2">
-                    <dt className="text-xs uppercase tracking-wide text-neutral-400">
+                    <dt className="text-xs uppercase tracking-wide text-foreground-faint">
                       {t('student.llmLogs.colErrorMessage')}
                     </dt>
-                    <dd className="text-sm text-red-600">{detail.errorMessage}</dd>
+                    <dd className="text-sm text-destructive">{detail.errorMessage}</dd>
                   </div>
                 )}
               </dl>
 
-              <h3 className="mt-4 text-sm font-bold text-neutral-800">{t('student.llmLogs.requestPrompt')}</h3>
-              <pre className="mt-1 max-h-60 overflow-auto rounded-lg bg-neutral-50 p-3 font-mono text-xs leading-relaxed text-neutral-700">
+              <h3 className="mt-4 text-sm font-bold text-foreground">{t('student.llmLogs.requestPrompt')}</h3>
+              <pre className="mt-1 max-h-60 overflow-auto rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed text-foreground-secondary">
                 {prettyJson(detail.requestPrompt)}
               </pre>
 
-              <h3 className="mt-4 text-sm font-bold text-neutral-800">{t('student.llmLogs.responseBody')}</h3>
-              <pre className="mt-1 max-h-60 overflow-auto rounded-lg bg-neutral-50 p-3 font-mono text-xs leading-relaxed text-neutral-700">
+              <h3 className="mt-4 text-sm font-bold text-foreground">{t('student.llmLogs.responseBody')}</h3>
+              <pre className="mt-1 max-h-60 overflow-auto rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed text-foreground-secondary">
                 {prettyJson(detail.responseBody)}
               </pre>
             </div>
