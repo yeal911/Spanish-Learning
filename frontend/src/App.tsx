@@ -20,6 +20,7 @@ import AdminLlmLogsPage from './pages/admin/AdminLlmLogsPage';
 import AdminStudentsPage from './pages/admin/AdminStudentsPage';
 import AdminAnalyticsPage from './pages/admin/AdminAnalyticsPage';
 import AdminErrorTagsPage from './pages/admin/AdminErrorTagsPage';
+import { Toaster } from './components/ui/sonner';
 
 /** 路由守卫：登录态来自 AuthContext（响应式 state），路由切换由声明式 <Navigate> 完成。 */
 function AppRoutes() {
@@ -64,6 +65,8 @@ export default function App() {
   return (
     <AuthProvider>
       <AppRoutes />
+      {/* 全局 toast 出口（Sonner，shadcn 默认 toast 方案） */}
+      <Toaster />
     </AuthProvider>
   );
 }

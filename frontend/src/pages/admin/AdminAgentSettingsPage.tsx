@@ -9,20 +9,15 @@ import {
   type EffectiveLlm,
   type LlmProvider,
 } from '../../lib/admin';
-import {
-  Card,
-  DotBadge,
-  ErrorBanner,
-  PageHeader,
-  Skeleton,
-  SuccessNotice,
-  dangerButtonClass,
-  dangerButtonSmClass,
-  inputClass,
-  primaryButtonClass,
-  secondaryButtonClass,
-  secondaryButtonSmClass,
-} from './ui';
+import { DotBadge } from '@/components/ui/badge';
+import { SectionCard } from '@/components/ui/card';
+import { ErrorBanner } from '@/components/ui/error-banner';
+import { inputClass } from '@/components/ui/input';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { SuccessNotice } from '@/components/ui/success-notice';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 /**
  * Agent Prompt 热更新页（§8 /admin/agent-settings）：
@@ -157,30 +152,30 @@ export default function AdminAgentSettingsPage() {
       {error !== null && <ErrorBanner error={error} />}
       {notice && <div className="mb-3"><SuccessNotice message={notice} /></div>}
 
-      <Card>
+      <SectionCard>
         {!agents ? (
           <Skeleton rows={4} />
         ) : (
-          <ul className="divide-y divide-neutral-100">
+          <ul className="divide-y divide-border-soft">
             {agents.map((agent) => (
-              <li key={agent.agentKey} className="flex items-center gap-3 py-2 hover:bg-neutral-50">
+              <li key={agent.agentKey} className="flex items-center gap-3 py-2 hover:bg-muted">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-neutral-800">
+                  <p className="truncate text-sm font-medium text-foreground">
                     {agent.agentName}
                     {agent.isDefault && (
-                      <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-500">
+                      <span className="ml-2 rounded bg-secondary px-1.5 py-0.5 text-xs text-muted-foreground">
                         {t('admin.agents.defaultBadge')}
                       </span>
                     )}
-                    <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-xs text-neutral-500">
+                    <span className="ml-2 rounded bg-secondary px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                       {agent.agentKey}
                     </span>
                   </p>
-                  <p className="truncate text-xs text-neutral-400">
+                  <p className="truncate text-xs text-foreground-faint">
                     {t('admin.agents.version', { version: agent.promptVersion })} ·{' '}
                     {t('admin.agents.temperature', { value: agent.temperature })}
                   </p>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-neutral-400">
+                  <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-foreground-faint">
                     <span>{t('admin.agents.effectiveLabel')}</span>
                     <DotBadge
                       tone={
@@ -194,58 +189,58 @@ export default function AdminAgentSettingsPage() {
                       {effectiveLlmText(t, agent.effectiveLlm)}
                     </DotBadge>
                     {agent.llmConfigId != null && agent.effectiveLlm.source !== 'AGENT' && (
-                      <span className="text-amber-600">{t('admin.agents.bindingFallbackNotice')}</span>
+                      <span className="text-warning">{t('admin.agents.bindingFallbackNotice')}</span>
                     )}
                   </p>
                 </div>
                 {/* POLA-100：默认 Agent 不渲染删除入口（服务端守卫是最终防线，UI 不给入口是第一道） */}
                 {!agent.isDefault && (
-                  <button type="button" className={dangerButtonSmClass} onClick={() => setDeleting(agent)}>
+                  <Button type="button" variant="danger" size="sm" onClick={() => setDeleting(agent)}>
                     {t('admin.agents.delete')}
-                  </button>
+                  </Button>
                 )}
-                <button type="button" className={secondaryButtonSmClass} onClick={() => select(agent)}>
+                <Button type="button" variant="secondary" size="sm" onClick={() => select(agent)}>
                   {t('admin.common.edit')}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
         )}
-      </Card>
+      </SectionCard>
 
       {/* 删除确认（POLA-100）：确认后才调 DELETE；403 由全局错误提示渲染 */}
       {deleting && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/30 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-soft">
-            <h3 className="text-base font-semibold text-neutral-800">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/30 p-4">
+          <div className="w-full max-w-md rounded-xl bg-card p-5 shadow-soft">
+            <h3 className="text-base font-semibold text-foreground">
               {t('admin.agents.deleteConfirm', { name: deleting.agentName })}
             </h3>
             <div className="mt-4 flex justify-end gap-2">
-              <button
+              <Button
                 type="button"
-                className={secondaryButtonClass}
+                variant="secondary"
                 onClick={() => setDeleting(null)}
                 disabled={busy}
               >
                 {t('common.cancel')}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className={dangerButtonClass}
+                variant="danger"
                 onClick={handleDeleteConfirmed}
                 disabled={busy}
               >
                 {t('admin.agents.delete')}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
       )}
 
       {selected && (
-        <Card title={t('admin.agents.editTitle', { name: selected.agentName })}>
+        <SectionCard title={t('admin.agents.editTitle', { name: selected.agentName })}>
           <label className="block space-y-1">
-            <span className="text-xs text-neutral-500">{t('admin.agents.systemPrompt')}</span>
+            <span className="text-xs text-muted-foreground">{t('admin.agents.systemPrompt')}</span>
             <textarea
               className={`${inputClass} min-h-40 font-mono text-xs leading-relaxed`}
               value={prompt}
@@ -254,9 +249,9 @@ export default function AdminAgentSettingsPage() {
           </label>
           <div className="mt-3 flex flex-wrap items-end gap-3">
             <label className="space-y-1">
-              <span className="text-xs text-neutral-500">{t('admin.agents.temperatureLabel')}</span>
-              <input
-                className={`${inputClass} w-28`}
+              <span className="text-xs text-muted-foreground">{t('admin.agents.temperatureLabel')}</span>
+              <Input
+                className="w-28"
                 type="number"
                 min={0}
                 max={2}
@@ -266,7 +261,7 @@ export default function AdminAgentSettingsPage() {
               />
             </label>
             <label className="space-y-1">
-              <span className="text-xs text-neutral-500">{t('admin.agents.llmLabel')}</span>
+              <span className="text-xs text-muted-foreground">{t('admin.agents.llmLabel')}</span>
               <select
                 className={`${inputClass} max-w-72`}
                 value={llmConfigId}
@@ -281,9 +276,9 @@ export default function AdminAgentSettingsPage() {
               </select>
             </label>
             <label className="space-y-1">
-              <span className="text-xs text-neutral-500">{t('admin.agents.timeoutLabel')}</span>
-              <input
-                className={`${inputClass} w-28`}
+              <span className="text-xs text-muted-foreground">{t('admin.agents.timeoutLabel')}</span>
+              <Input
+                className="w-28"
                 type="number"
                 min={3}
                 max={300}
@@ -293,22 +288,22 @@ export default function AdminAgentSettingsPage() {
                 onChange={(e) => setTimeoutSec(e.target.value)}
               />
             </label>
-            <button
+            <Button
               type="button"
-              className={primaryButtonClass}
+             
               onClick={handleSave}
               disabled={busy || !prompt.trim() || !timeoutValid}
             >
               {busy ? t('common.loading') : t('admin.common.save')}
-            </button>
-            <button type="button" className={secondaryButtonSmClass} onClick={() => setSelectedKey(null)}>
+            </Button>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setSelectedKey(null)}>
               {t('common.cancel')}
-            </button>
+            </Button>
           </div>
-          <p className="mt-2 text-xs text-neutral-400">{t('admin.agents.hotUpdateNotice')}</p>
-          <p className="mt-1 text-xs text-neutral-400">{t('admin.agents.llmBindingNotice')}</p>
-          <p className="mt-1 text-xs text-neutral-400">{t('admin.agents.timeoutHint')}</p>
-        </Card>
+          <p className="mt-2 text-xs text-foreground-faint">{t('admin.agents.hotUpdateNotice')}</p>
+          <p className="mt-1 text-xs text-foreground-faint">{t('admin.agents.llmBindingNotice')}</p>
+          <p className="mt-1 text-xs text-foreground-faint">{t('admin.agents.timeoutHint')}</p>
+        </SectionCard>
       )}
     </>
   );

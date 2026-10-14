@@ -33,7 +33,7 @@ function CorrectBadge({ correct }: { correct: boolean }) {
   return (
     <span
       className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-        correct ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'
+        correct ? 'bg-success-100 text-success-700' : 'bg-destructive-100 text-destructive'
       }`}
       aria-hidden="true"
     >
@@ -45,7 +45,7 @@ function CorrectBadge({ correct }: { correct: boolean }) {
 /** 「未作答」徽标（中性灰，替代 ✓/✗）。 */
 function UnansweredBadge({ label }: { label: string }) {
   return (
-    <span className="inline-flex shrink-0 items-center rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-500">
+    <span className="inline-flex shrink-0 items-center rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
       {label}
     </span>
   );
@@ -65,7 +65,7 @@ function GradedQuestion({
 }) {
   const { t } = useTranslation();
   return (
-    <li className="rounded-xl border border-neutral-200 bg-white p-4">
+    <li className="rounded-xl border border-border bg-card p-4">
       <div className="flex items-start gap-2.5">
         {grading ? (
           <CorrectBadge correct={grading.correct} />
@@ -73,13 +73,13 @@ function GradedQuestion({
           unanswered && <UnansweredBadge label={t('student.articlePractice.unanswered')} />
         )}
         <div className="min-w-0 flex-1">
-          <p className="font-medium leading-relaxed text-neutral-800">{question.prompt}</p>
+          <p className="font-medium leading-relaxed text-foreground">{question.prompt}</p>
           <dl className="mt-2.5 space-y-1.5 text-sm">
             <div className="flex gap-2">
-              <dt className="shrink-0 text-neutral-400">{t('student.articlePractice.yourAnswer')}</dt>
+              <dt className="shrink-0 text-foreground-faint">{t('student.articlePractice.yourAnswer')}</dt>
               <dd
                 className={`min-w-0 flex-1 ${
-                  grading ? (grading.correct ? 'text-green-700' : 'text-red-600') : 'text-neutral-600'
+                  grading ? (grading.correct ? 'text-success-700' : 'text-destructive') : 'text-foreground-tertiary'
                 }`}
               >
                 {answer || '—'}
@@ -87,14 +87,14 @@ function GradedQuestion({
             </div>
             {question.answerKey && (
               <div className="flex gap-2">
-                <dt className="shrink-0 text-neutral-400">{t('student.articlePractice.correctAnswer')}</dt>
-                <dd className="min-w-0 flex-1 font-medium text-green-700">{question.answerKey}</dd>
+                <dt className="shrink-0 text-foreground-faint">{t('student.articlePractice.correctAnswer')}</dt>
+                <dd className="min-w-0 flex-1 font-medium text-success-700">{question.answerKey}</dd>
               </div>
             )}
             {grading?.feedback && (
               <div className="flex gap-2">
-                <dt className="shrink-0 text-neutral-400">{t('student.articlePractice.feedback')}</dt>
-                <dd className="min-w-0 flex-1 text-neutral-600">{grading.feedback}</dd>
+                <dt className="shrink-0 text-foreground-faint">{t('student.articlePractice.feedback')}</dt>
+                <dd className="min-w-0 flex-1 text-foreground-tertiary">{grading.feedback}</dd>
               </div>
             )}
           </dl>
@@ -156,20 +156,20 @@ export default function ArticlePracticeView({
       {/* 文章卡片 + 生词面板（POLA-103-6）：结果态同样双栏展示；
           vocabulary 为空/缺失时整框不渲染（兼容旧数据）。 */}
       <div className="lg:grid lg:grid-cols-[1fr_320px] lg:items-start lg:gap-4">
-        <div className="rounded-2xl bg-white p-4 shadow-soft md:p-6">
+        <div className="rounded-2xl bg-card p-4 shadow-soft md:p-6">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700">
+            <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-accent-foreground">
               {practice.level}
             </span>
-            <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs text-neutral-500">
+            <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs text-muted-foreground">
               {practice.topicTitle}
             </span>
-            <span className="text-xs text-neutral-400">
+            <span className="text-xs text-foreground-faint">
               {dateFormatter.format(new Date(practice.practiceDate))}
             </span>
           </div>
-          <h2 className="mt-2 text-xl font-bold text-neutral-800">{practice.title}</h2>
-          <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-neutral-700">
+          <h2 className="mt-2 text-xl font-bold text-foreground">{practice.title}</h2>
+          <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-foreground-secondary">
             {practice.article.split(/\n+/).map((paragraph, i) => (
               <p key={i}>{paragraph}</p>
             ))}
@@ -182,8 +182,8 @@ export default function ArticlePracticeView({
 
       {/* 得分卡 */}
       {practice.grading && (
-        <div className="animate-scale-in rounded-2xl bg-gradient-to-br from-brand-500 to-brand-600 p-6 text-center text-white shadow-soft">
-          <p className="text-sm text-white/80">{t('student.articlePractice.scoreTitle')}</p>
+        <div className="animate-scale-in rounded-2xl bg-gradient-to-br from-primary-500 to-primary p-6 text-center text-primary-foreground shadow-soft">
+          <p className="text-sm text-primary-foreground/80">{t('student.articlePractice.scoreTitle')}</p>
           <p className="mt-1 text-5xl font-bold">{practice.grading.score}</p>
         </div>
       )}
@@ -201,8 +201,8 @@ export default function ArticlePracticeView({
               onClick={() => setActiveType(type)}
               className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all duration-150 ease-out-fast ${
                 active
-                  ? 'bg-brand-600 text-white shadow-soft'
-                  : 'border border-neutral-200 bg-white text-neutral-600 hover:border-brand-400 hover:text-brand-700'
+                  ? 'bg-primary text-primary-foreground shadow-soft'
+                  : 'border border-border bg-card text-foreground-tertiary hover:border-primary-400 hover:text-primary-700'
               }`}
             >
               {t(key)}
@@ -215,9 +215,9 @@ export default function ArticlePracticeView({
       {activeTab && activeQuestions.length > 0 && (
         <section className="space-y-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold text-neutral-600">{t(activeTab.key)}</h3>
+            <h3 className="text-sm font-semibold text-foreground-tertiary">{t(activeTab.key)}</h3>
             {graded && (
-              <span className="text-xs font-medium text-neutral-400">
+              <span className="text-xs font-medium text-foreground-faint">
                 {t('student.articlePractice.typeSummary', summaryOf(activeType))}
               </span>
             )}
@@ -238,11 +238,11 @@ export default function ArticlePracticeView({
 
       {/* 总评 */}
       {practice.grading && (
-        <div className="rounded-xl bg-brand-50 p-4">
-          <h3 className="text-sm font-semibold text-brand-700">
+        <div className="rounded-xl bg-accent p-4">
+          <h3 className="text-sm font-semibold text-accent-foreground">
             {t('student.articlePractice.overallCommentTitle')}
           </h3>
-          <p className="mt-1.5 text-sm leading-relaxed text-neutral-700">{practice.grading.overallComment}</p>
+          <p className="mt-1.5 text-sm leading-relaxed text-foreground-secondary">{practice.grading.overallComment}</p>
         </div>
       )}
 

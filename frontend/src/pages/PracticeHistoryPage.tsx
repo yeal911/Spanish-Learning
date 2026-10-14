@@ -5,17 +5,13 @@ import {
   fetchArticlePracticeHistory,
   type ArticlePracticeHistoryItem,
 } from '../lib/student';
-import {
-  Card,
-  EmptyState,
-  ErrorBanner,
-  PageHeader,
-  Skeleton,
-  secondaryButtonSmClass,
-  tdClass,
-  thClass,
-  trClass,
-} from './admin/ui';
+import { SectionCard } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorBanner } from '@/components/ui/error-banner';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 /**
  * 练习记录列表（POLA-79-3，/practice-history）：
@@ -33,7 +29,7 @@ function StatusBadge({ status }: { status: ArticlePracticeHistoryItem['status'] 
   return (
     <span
       className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-        graded ? 'bg-green-100 text-green-700' : 'bg-neutral-100 text-neutral-500'
+        graded ? 'bg-success-100 text-success-700' : 'bg-secondary text-muted-foreground'
       }`}
     >
       {t(graded ? 'student.practiceHistory.statusGraded' : 'student.practiceHistory.statusGenerated')}
@@ -79,7 +75,7 @@ export default function PracticeHistoryPage() {
 
       {error !== null && <ErrorBanner error={error} />}
 
-      <Card>
+      <SectionCard>
         {!history ? (
           <Skeleton rows={6} />
         ) : history.items.length === 0 ? (
@@ -87,75 +83,75 @@ export default function PracticeHistoryPage() {
         ) : (
           <div className="space-y-4">
             <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b border-neutral-100">
-                    <th className={thClass}>{t('student.practiceHistory.colDate')}</th>
-                    <th className={thClass}>{t('student.practiceHistory.colTopic')}</th>
-                    <th className={thClass}>{t('student.practiceHistory.colLevel')}</th>
-                    <th className={thClass}>{t('student.practiceHistory.colTitle')}</th>
-                    <th className={thClass}>{t('student.practiceHistory.colStatus')}</th>
-                    <th className={thClass}>{t('student.practiceHistory.colScore')}</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('student.practiceHistory.colDate')}</TableHead>
+                    <TableHead>{t('student.practiceHistory.colTopic')}</TableHead>
+                    <TableHead>{t('student.practiceHistory.colLevel')}</TableHead>
+                    <TableHead>{t('student.practiceHistory.colTitle')}</TableHead>
+                    <TableHead>{t('student.practiceHistory.colStatus')}</TableHead>
+                    <TableHead>{t('student.practiceHistory.colScore')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {history.items.map((item) => (
-                    <tr
+                    <TableRow
                       key={item.id}
-                      className={`${trClass} cursor-pointer`}
+                      className="cursor-pointer"
                       onClick={() => navigate(`/practice-history/${item.id}`)}
                     >
-                      <td className={`${tdClass} whitespace-nowrap text-neutral-500`}>
+                      <TableCell className="whitespace-nowrap text-muted-foreground">
                         {dateFormatter.format(new Date(item.practiceDate))}
-                      </td>
-                      <td className={`${tdClass} max-w-40 truncate text-neutral-600`} title={item.topicTitle}>
+                      </TableCell>
+                      <TableCell className="max-w-40 truncate text-foreground-tertiary" title={item.topicTitle}>
                         {item.topicTitle}
-                      </td>
-                      <td className={tdClass}>
-                        <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
+                      </TableCell>
+                      <TableCell>
+                        <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground">
                           {item.level}
                         </span>
-                      </td>
-                      <td className={`${tdClass} max-w-56 truncate font-medium text-neutral-800`} title={item.title}>
+                      </TableCell>
+                      <TableCell className="max-w-56 truncate font-medium text-foreground" title={item.title}>
                         {item.title}
-                      </td>
-                      <td className={tdClass}>
+                      </TableCell>
+                      <TableCell>
                         <StatusBadge status={item.status} />
-                      </td>
-                      <td className={`${tdClass} font-medium ${item.score === null ? 'text-neutral-300' : 'text-green-700'}`}>
+                      </TableCell>
+                      <TableCell className="font-medium ${item.score === null ? 'text-foreground-disabled' : 'text-success-700'}">
                         {item.score === null ? '—' : item.score}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
 
-            <div className="flex items-center justify-between text-[13px] text-neutral-500">
+            <div className="flex items-center justify-between text-[13px] text-muted-foreground">
               <span>{t('student.practiceHistory.total', { count: history.total })}</span>
               <div className="flex items-center gap-2">
-                <button
+                <Button
                   type="button"
-                  className={secondaryButtonSmClass}
+                  variant="secondary" size="sm"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => p - 1)}
                 >
                   {t('student.practiceHistory.prevPage')}
-                </button>
+                </Button>
                 <span>{t('student.practiceHistory.pageIndicator', { page, total: totalPages })}</span>
-                <button
+                <Button
                   type="button"
-                  className={secondaryButtonSmClass}
+                  variant="secondary" size="sm"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
                 >
                   {t('student.practiceHistory.nextPage')}
-                </button>
+                </Button>
               </div>
             </div>
           </div>
         )}
-      </Card>
+      </SectionCard>
     </>
   );
 }
