@@ -15,6 +15,14 @@
     "close": "Cerrar",
     "confirm": "Confirmar"
   },
+  "theme": {
+    "label": "Cambiar tema",
+    "light": "Cálido claro",
+    "dark": "Oscuro",
+    "ocean": "Azul océano",
+    "forest": "Verde bosque",
+    "sunset": "Rosa atardecer"
+  },
   "login": {
     "title": "Iniciar sesión",
     "subtitle": "Empieza tu viaje de aprendizaje del español",

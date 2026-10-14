@@ -15,6 +15,14 @@
     "close": "关闭",
     "confirm": "确认"
   },
+  "theme": {
+    "label": "切换主题",
+    "light": "暖橙浅色",
+    "dark": "深色",
+    "ocean": "海洋蓝",
+    "forest": "森林绿",
+    "sunset": "落日玫红"
+  },
   "login": {
     "title": "登录",
     "subtitle": "开始你的西语学习之旅",

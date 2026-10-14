@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import LanguageSwitcher from './LanguageSwitcher';
+import ThemeSwitcher from './ThemeSwitcher';
 import { useAuth } from '../context/AuthContext';
 
 /**
@@ -88,9 +89,14 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
         </ul>
       </nav>
 
-      {/* 底部：语言切换 / 退出（身份显示已上移至左上角品牌区） */}
+      {/* 底部：语言 / 主题切换 / 退出（身份显示已上移至左上角品牌区） */}
       <div className="space-y-3 border-t border-border-soft px-5 py-4">
-        <LanguageSwitcher compact />
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <LanguageSwitcher compact />
+          </div>
+          <ThemeSwitcher />
+        </div>
         <button
           type="button"
           onClick={logout}

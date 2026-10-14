@@ -112,12 +112,12 @@ export default {
         },
       },
       boxShadow: {
-        // 卡片常态：分层柔和阴影
-        soft: '0 1px 2px rgba(64, 42, 24, 0.04), 0 4px 12px rgba(64, 42, 24, 0.06)',
+        // 卡片常态：分层柔和阴影（色调随主题 --shadow-color 切换）
+        soft: '0 1px 2px rgb(var(--shadow-color) / 0.04), 0 4px 12px rgb(var(--shadow-color) / 0.06)',
         // hover 抬升
-        lift: '0 4px 8px rgba(64, 42, 24, 0.06), 0 12px 24px rgba(64, 42, 24, 0.10)',
-        // 主按钮 / 焦点高光（brand 色调光晕）
-        glow: '0 2px 10px rgba(201, 99, 42, 0.30)',
+        lift: '0 4px 8px rgb(var(--shadow-color) / 0.06), 0 12px 24px rgb(var(--shadow-color) / 0.10)',
+        // 主按钮 / 焦点高光（主色调光晕，随主题 --shadow-glow 切换）
+        glow: '0 2px 10px rgb(var(--shadow-glow) / 0.30)',
       },
       keyframes: {
         'fade-in-up': {

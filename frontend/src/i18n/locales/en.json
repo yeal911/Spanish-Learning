@@ -15,6 +15,14 @@
     "close": "Close",
     "confirm": "Confirm"
   },
+  "theme": {
+    "label": "Switch theme",
+    "light": "Light (warm orange)",
+    "dark": "Dark",
+    "ocean": "Ocean blue",
+    "forest": "Forest green",
+    "sunset": "Sunset rose"
+  },
   "login": {
     "title": "Sign in",
     "subtitle": "Start your Spanish learning journey",
