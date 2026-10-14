@@ -150,6 +150,7 @@
       "copyContextLevel": "级别",
       "copyContextTitle": "标题",
       "regenerate": "重新生成",
+      "regenerateConfirmTitle": "重新生成文章",
       "regenerateConfirm": "将重新生成文章、题目与生词，并替换当前已生成的内容，确定继续吗？",
       "regenerating": "生成中…",
       "vocabTitle": "生词",

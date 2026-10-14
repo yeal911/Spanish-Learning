@@ -7,7 +7,7 @@ import { ApiError } from '../lib/api';
 type Tab = 'admin' | 'student';
 
 const inputClass =
-  'w-full rounded-lg border border-input bg-card px-3 py-2 text-sm outline-none transition-colors duration-200 ease-out-fast focus:border-primary-500 focus:ring-2 focus:ring-accent-100';
+  'w-full rounded-lg border border-input bg-card px-3 py-2 text-sm outline-none transition-colors duration-200 ease-out-fast focus:border-primary-500';
 
 export default function LoginPage() {
   const { t } = useTranslation();

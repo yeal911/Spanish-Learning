@@ -150,6 +150,7 @@
       "copyContextLevel": "Level",
       "copyContextTitle": "Title",
       "regenerate": "Regenerate",
+      "regenerateConfirmTitle": "Regenerate article",
       "regenerateConfirm": "The article, questions and vocabulary will be regenerated, replacing the current generated content. Continue?",
       "regenerating": "Regenerating…",
       "vocabTitle": "Vocabulary",

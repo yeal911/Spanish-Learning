@@ -23,6 +23,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard } from '@/components/ui/stat-card';
 import { SuccessNotice } from '@/components/ui/success-notice';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 
 /**
@@ -466,36 +474,27 @@ export default function AdminStudentsPage() {
         </SectionCard>
       )}
 
-      {/* 删除确认（POLA-84-5）：列明级联删除范围，确认后才调 DELETE */}
-      {deleting && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/30 p-4">
-          <div className="w-full max-w-md rounded-xl bg-card p-5 shadow-soft">
-            <h3 className="text-base font-semibold text-foreground">
-              {t('admin.students.deleteConfirmTitle', { name: deleting.username })}
-            </h3>
-            <p className="mt-2 text-sm text-foreground-tertiary">{t('admin.students.deleteConfirmBody')}</p>
-            <p className="mt-2 text-xs text-destructive">{t('admin.students.deleteConfirmNote')}</p>
-            <div className="mt-4 flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setDeleting(null)}
-                disabled={busy}
-              >
-                {t('common.cancel')}
-              </Button>
-              <Button
-                type="button"
-                variant="danger"
-                onClick={handleDeleteConfirmed}
-                disabled={busy}
-              >
-                {t('admin.common.delete')}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* 删除确认（POLA-84-5）：列明级联删除范围，确认后才调 DELETE。
+          POLA-115：手写 modal 迁移 shadcn Dialog（遮罩 / 焦点管理 / 动效随全站口径） */}
+      <Dialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {deleting && t('admin.students.deleteConfirmTitle', { name: deleting.username })}
+            </DialogTitle>
+            <DialogDescription>{t('admin.students.deleteConfirmBody')}</DialogDescription>
+          </DialogHeader>
+          <p className="text-xs text-destructive">{t('admin.students.deleteConfirmNote')}</p>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setDeleting(null)} disabled={busy} autoFocus>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="danger" onClick={() => void handleDeleteConfirmed()} disabled={busy}>
+              {t('admin.common.delete')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* 详情 + 学习诊断报告 */}
       {detail && (

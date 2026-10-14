@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { Volume2 } from 'lucide-react';
 import { ApiError } from '../lib/api';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import StudyTimer from '../components/StudyTimer';
 import WordSelectionAssistant from '../components/WordSelectionAssistant';
@@ -34,10 +36,7 @@ const GRADE_COLORS: Record<SrsGrade, string> = {
 };
 
 const inputClass =
-  'w-full rounded-lg border border-input px-3 py-2 text-sm outline-none transition-colors ease-out-fast focus:border-primary-500 focus:ring-2 focus:ring-accent-100';
-
-const primaryButtonClass =
-  'inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-soft transition-all duration-200 ease-out-fast hover:bg-primary-700 hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none';
+  'w-full rounded-lg border border-input px-3 py-2 text-sm outline-none transition-colors ease-out-fast focus:border-primary-500';
 
 /** 提交/批改中的行内 spinner。 */
 function Spinner() {
@@ -80,10 +79,10 @@ function StageIndicator({ stage }: { stage: Stage }) {
               <span
                 className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold ${
                   active
-                    ? 'bg-primary-foreground/20 text-primary-foreground'
+                    ? 'bg-primary-foreground/10 text-primary-foreground'
                     : done
                       ? 'bg-primary text-primary-foreground'
-                      : 'bg-border text-muted-foreground'
+                      : 'bg-border text-foreground-tertiary'
                 }`}
               >
                 {done ? (
@@ -142,9 +141,9 @@ function InputStage({ task, onContinue }: { task: DailyTask; onContinue: () => v
           <h2 className="text-base font-bold text-warning-800">{t('student.dailyTask.catchUpTitle')}</h2>
           <p className="mt-1 text-sm text-warning-700">{t('student.dailyTask.catchUpNotice')}</p>
         </div>
-        <button type="button" onClick={onContinue} className={primaryButtonClass}>
+        <Button size="lg" onClick={onContinue}>
           {t('student.dailyTask.continue')}
-        </button>
+        </Button>
       </section>
     );
   }
@@ -206,9 +205,9 @@ function InputStage({ task, onContinue }: { task: DailyTask; onContinue: () => v
         <p className="mt-1 text-lg font-medium text-foreground">{task.inputCard.goldenPhrase}</p>
       </div>
 
-      <button type="button" onClick={onContinue} className={primaryButtonClass}>
+      <Button size="lg" onClick={onContinue}>
         {t('student.dailyTask.continue')}
-      </button>
+      </Button>
     </section>
   );
 }
@@ -256,9 +255,9 @@ function ReviewStage({
         <p className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">
           {t('student.dailyTask.noDueReviews')}
         </p>
-        <button type="button" onClick={() => onDone([])} className={primaryButtonClass}>
+        <Button size="lg" onClick={() => onDone([])}>
           {t('student.dailyTask.continue')}
-        </button>
+        </Button>
       </section>
     );
   }
@@ -311,9 +310,10 @@ function ReviewStage({
             <button
               type="button"
               onClick={playAudio}
-              className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground transition-colors ease-out-fast hover:bg-accent-100"
+              className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground transition-colors ease-out-fast hover:bg-accent-100"
             >
-              🔊 {t('student.dailyTask.playAudio')}
+              <Volume2 className="h-4 w-4" aria-hidden="true" />
+              {t('student.dailyTask.playAudio')}
             </button>
             {!ttsAvailable && (
               <p className="text-xs text-destructive-500">{t('student.dailyTask.ttsUnavailable')}</p>
@@ -406,10 +406,10 @@ function ScenarioStage({
           <h3 className="text-sm font-semibold text-foreground-tertiary">{t('student.dailyTask.reviewOnlyTitle')}</h3>
           <p className="mt-1 text-sm text-muted-foreground">{t('student.dailyTask.reviewOnlyNotice')}</p>
         </div>
-        <button type="button" onClick={() => onSubmit('')} disabled={busy} className={primaryButtonClass}>
+        <Button size="lg" onClick={() => onSubmit('')} disabled={busy}>
           {busy && <Spinner />}
           {busy ? t('student.dailyTask.submitting') : t('student.dailyTask.submit')}
-        </button>
+        </Button>
       </section>
     );
   }
@@ -426,15 +426,10 @@ function ScenarioStage({
         onChange={(e) => setAnswer(e.target.value)}
         placeholder={t('student.dailyTask.scenarioPlaceholder')}
       />
-      <button
-        type="button"
-        onClick={() => onSubmit(answer)}
-        disabled={busy || !answer.trim()}
-        className={primaryButtonClass}
-      >
+      <Button size="lg" onClick={() => onSubmit(answer)} disabled={busy || !answer.trim()}>
         {busy && <Spinner />}
         {busy ? t('student.dailyTask.submitting') : t('student.dailyTask.submit')}
-      </button>
+      </Button>
     </section>
   );
 }
@@ -457,7 +452,7 @@ function FeedbackStage({ result }: { result: SubmitPracticeResult }) {
   return (
     <section className="space-y-5">
       <div className="animate-scale-in rounded-2xl bg-gradient-to-br from-primary-500 to-primary p-6 text-center text-primary-foreground shadow-soft">
-        <p className="text-sm text-primary-foreground/80">{t('student.dailyTask.scoreTitle')}</p>
+        <p className="text-sm text-primary-foreground">{t('student.dailyTask.scoreTitle')}</p>
         <p className="mt-1 text-5xl font-bold">{result.score}</p>
       </div>
 
@@ -533,9 +528,9 @@ function FeedbackStage({ result }: { result: SubmitPracticeResult }) {
         </div>
       </div>
 
-      <Link to="/" className={primaryButtonClass}>
-        {t('student.dailyTask.backHome')}
-      </Link>
+      <Button asChild size="lg">
+        <Link to="/">{t('student.dailyTask.backHome')}</Link>
+      </Button>
     </section>
   );
 }

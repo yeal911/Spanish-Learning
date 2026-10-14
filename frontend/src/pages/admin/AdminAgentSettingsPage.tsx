@@ -17,6 +17,13 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SuccessNotice } from '@/components/ui/success-notice';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 
 /**
@@ -208,34 +215,25 @@ export default function AdminAgentSettingsPage() {
         )}
       </SectionCard>
 
-      {/* 删除确认（POLA-100）：确认后才调 DELETE；403 由全局错误提示渲染 */}
-      {deleting && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/30 p-4">
-          <div className="w-full max-w-md rounded-xl bg-card p-5 shadow-soft">
-            <h3 className="text-base font-semibold text-foreground">
-              {t('admin.agents.deleteConfirm', { name: deleting.agentName })}
-            </h3>
-            <div className="mt-4 flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setDeleting(null)}
-                disabled={busy}
-              >
-                {t('common.cancel')}
-              </Button>
-              <Button
-                type="button"
-                variant="danger"
-                onClick={handleDeleteConfirmed}
-                disabled={busy}
-              >
-                {t('admin.agents.delete')}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* 删除确认（POLA-100）：确认后才调 DELETE；403 由全局错误提示渲染。
+          POLA-115：手写 modal 迁移 shadcn Dialog（遮罩 / 焦点管理 / 动效随全站口径） */}
+      <Dialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {deleting && t('admin.agents.deleteConfirm', { name: deleting.agentName })}
+            </DialogTitle>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setDeleting(null)} disabled={busy} autoFocus>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="danger" onClick={() => void handleDeleteConfirmed()} disabled={busy}>
+              {t('admin.agents.delete')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {selected && (
         <SectionCard title={t('admin.agents.editTitle', { name: selected.agentName })}>
