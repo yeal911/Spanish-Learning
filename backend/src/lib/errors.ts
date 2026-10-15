@@ -35,6 +35,10 @@ export const ERROR_CODES = {
   // 工程级兜底码（不在 §9.5 十项之列）
   ROUTE_NOT_FOUND: 404,
   INTERNAL_ERROR: 500,
+  // DB schema 漂移（POLA-118）：代码的 Prisma 客户端与库结构不一致
+  // （P2021 表缺失 / P2022 列缺失，典型成因：部署新代码后未跑 migrate deploy）。
+  // 结构化透出模型/列名与修复动作，不再落裸 INTERNAL_ERROR。
+  DB_SCHEMA_MISMATCH: 500,
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_CODES;
