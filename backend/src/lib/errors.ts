@@ -30,6 +30,8 @@ export const ERROR_CODES = {
   ARTICLE_PRACTICE_SUMMARY_NOT_READY: 409,
   // 管理端删除守卫（POLA-84-5）：目标是管理员账号 → 拒删
   ADMIN_CANNOT_DELETE_ADMIN: 403,
+  // 管理端单学生分析（POLA-116-4）：目标学生不存在
+  ADMIN_STUDENT_NOT_FOUND: 404,
   // 管理端删除守卫（POLA-100）：目标是内置默认 Agent → 拒删
   AGENT_CANNOT_DELETE_DEFAULT: 403,
   // 工程级兜底码（不在 §9.5 十项之列）

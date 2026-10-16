@@ -38,6 +38,7 @@ const ADMIN_NAV: NavItem[] = [
   { path: '/admin/llm-logs', key: 'admin.nav.llmLogs', end: false },
   { path: '/admin/students', key: 'admin.nav.students', end: false },
   { path: '/admin/analytics', key: 'admin.nav.analytics', end: false },
+  { path: '/admin/student-analytics', key: 'admin.nav.studentAnalytics', end: false },
   { path: '/admin/error-tags', key: 'admin.nav.errorTags', end: false },
 ];
 
