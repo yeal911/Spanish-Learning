@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/button';
 import type { ArticlePracticeSummary } from '../lib/student';
 
 /**
@@ -13,16 +14,17 @@ import type { ArticlePracticeSummary } from '../lib/student';
 function RemoveVocabButton({ word, onRemove }: { word: string; onRemove: (word: string) => void }) {
   const { t } = useTranslation();
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="icon"
       onClick={() => onRemove(word)}
       aria-label={t('student.articlePractice.removeVocabAriaLabel', { word })}
-      className="shrink-0 rounded-full p-1 text-destructive-500 transition-colors ease-out-fast hover:bg-destructive-50 hover:text-destructive"
+      className="size-7 shrink-0 rounded-full text-destructive-500 hover:bg-destructive-50 hover:text-destructive"
     >
       <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-4 w-4">
         <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
       </svg>
-    </button>
+    </Button>
   );
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../lib/api';
+import { Button } from '@/components/ui/button';
 import {
   addVocabBookEntry,
   glossVocabBookWord,
@@ -177,14 +178,15 @@ export default function WordSelectionAssistant({
           className="fixed z-50 flex items-center gap-1.5"
           style={{ left: barLeft, top: barTop }}
         >
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="icon"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => void addToBook()}
             disabled={addStatus === 'adding'}
             aria-label={t('student.vocabBook.addToVocabBook')}
             title={t('student.vocabBook.addToVocabBook')}
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-glow transition-colors ease-out-fast hover:bg-primary-700 disabled:cursor-wait disabled:opacity-60"
+            className="size-7 rounded-full shadow-glow disabled:cursor-wait disabled:opacity-60"
           >
             {addStatus === 'adding' ? (
               <svg className="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -196,31 +198,33 @@ export default function WordSelectionAssistant({
                 <path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z" />
               </svg>
             )}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => openReference(WR_ES_EN_URL, target.word)}
             aria-label={t('student.vocabBook.lookupMeaning')}
             title={t('student.vocabBook.lookupMeaning')}
-            className="flex h-7 w-7 items-center justify-center rounded-full border border-border bg-card text-foreground-tertiary shadow-soft transition-colors ease-out-fast hover:bg-muted hover:text-foreground"
+            className="size-7 rounded-full"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="h-3.5 w-3.5">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
             </svg>
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => openReference(WR_CONJ_URL, target.word)}
             aria-label={t('student.vocabBook.lookupConjugation')}
             title={t('student.vocabBook.lookupConjugation')}
-            className="flex h-7 w-7 items-center justify-center rounded-full border border-border bg-card text-foreground-tertiary shadow-soft transition-colors ease-out-fast hover:bg-muted hover:text-foreground"
+            className="size-7 rounded-full"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="h-3.5 w-3.5">
               <path strokeLinecap="round" strokeLinejoin="round" d="M3 5h18M3 12h18M3 19h18M8 5v14M16 5v14" />
             </svg>
-          </button>
+          </Button>
         </div>
       )}
 

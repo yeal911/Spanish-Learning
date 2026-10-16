@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ArticleSummarySection from './ArticleSummarySection';
 import ArticleVocabularyPanel from './ArticleVocabularyPanel';
+import { Button } from '@/components/ui/button';
 import type {
   ArticlePractice,
   ArticlePracticeAnswer,
@@ -193,20 +194,16 @@ export default function ArticlePracticeView({
         {tabs.map(({ type, key }) => {
           const active = type === activeType;
           return (
-            <button
+            <Button
               key={type}
-              type="button"
+              variant={active ? 'primary' : 'secondary'}
               role="tab"
               aria-selected={active}
               onClick={() => setActiveType(type)}
-              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all duration-150 ease-out-fast ${
-                active
-                  ? 'bg-primary text-primary-foreground shadow-soft'
-                  : 'border border-border bg-card text-foreground-tertiary hover:border-primary-400 hover:text-primary-700'
-              }`}
+              className="font-medium"
             >
               {t(key)}
-            </button>
+            </Button>
           );
         })}
       </div>

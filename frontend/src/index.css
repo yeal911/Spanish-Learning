@@ -204,8 +204,25 @@
   --background: 240 249 255; /* sky-50 */
   --card: 255 255 255;
   --popover: 255 255 255;
-  --card-foreground: 38 38 38;
-  --popover-foreground: 38 38 38;
+  --card-foreground: 30 41 59; /* slate-800 */
+  --popover-foreground: 30 41 59;
+
+  /* POLA-120 中性 token 补全：中性灰阶整体换 slate 冷调，
+     使 ghost/outline 等纯中性按钮也随主题切换（原继承 :root 暖中性灰）。
+     对比度经 tools/verify-theme-contrast.mjs 校验 ≥ WCAG 2.1 AA。 */
+  --foreground: 30 41 59; /* slate-800 主文本 */
+  --foreground-secondary: 51 65 85; /* slate-700：次级正文 / 表单标签 */
+  --foreground-tertiary: 71 85 105; /* slate-600：表格正文 / 小节标题 */
+  --muted-foreground: 91 107 128; /* slate-500 加深：辅助说明（白卡/徽标底上 ≥4.9:1） */
+  --foreground-faint: 91 107 128; /* 占位 / 表头 / 提示（POLA-115 口径：与 muted-foreground 合并） */
+  --foreground-disabled: 203 213 225; /* slate-300：空态图标 / 未评分（禁用态豁免对比度） */
+  --secondary: 241 245 249; /* slate-100：徽标 / 骨架屏 / 分段轨道 */
+  --secondary-foreground: 51 65 85; /* slate-700 */
+  --muted: 248 250 252; /* slate-50：hover 底 / 弱化分区 */
+  --border: 226 232 240; /* slate-200：卡片描边 / 分隔线 */
+  --border-soft: 241 245 249; /* slate-100：浅分隔线 */
+  --border-faint: 248 250 252; /* slate-50：发丝线 */
+  --input: 100 116 139; /* slate-500：输入框描边（白卡上 4.76:1 ≥ 3:1） */
 
   --primary: 3 105 161; /* sky-700（POLA-115：白字 4.10→5.30:1） */
   --primary-foreground: 255 255 255;
@@ -237,8 +254,24 @@
   --background: 240 253 244; /* green-50 */
   --card: 255 255 255;
   --popover: 255 255 255;
-  --card-foreground: 38 38 38;
-  --popover-foreground: 38 38 38;
+  --card-foreground: 26 44 34; /* 深墨绿 */
+  --popover-foreground: 26 44 34;
+
+  /* POLA-120 中性 token 补全：中性灰阶换低饱和墨绿调（green 系原色过艳，
+     文字档取去饱和的绿灰），对比度经 tools/verify-theme-contrast.mjs 校验。 */
+  --foreground: 26 44 34; /* 深墨绿主文本 */
+  --foreground-secondary: 42 64 50; /* 次级正文 / 表单标签 */
+  --foreground-tertiary: 55 80 63; /* 表格正文 / 小节标题 */
+  --muted-foreground: 78 102 86; /* 辅助说明（白卡/徽标底上 ≥5.5:1） */
+  --foreground-faint: 78 102 86; /* 占位 / 表头 / 提示（POLA-115 口径） */
+  --foreground-disabled: 206 216 210; /* 空态图标 / 未评分（禁用态豁免对比度） */
+  --secondary: 237 243 239; /* 徽标 / 骨架屏 / 分段轨道（绿灰 tint） */
+  --secondary-foreground: 42 64 50;
+  --muted: 243 248 245; /* hover 底 / 弱化分区 */
+  --border: 222 234 227; /* 卡片描边 / 分隔线（绿灰 tint） */
+  --border-soft: 237 243 239;
+  --border-faint: 243 248 245;
+  --input: 116 138 122; /* 输入框描边（白卡上 3.72:1 ≥ 3:1） */
 
   --primary: 21 128 61; /* green-700（白字对比 5.0:1） */
   --primary-foreground: 255 255 255;
@@ -270,8 +303,24 @@
   --background: 255 241 242; /* rose-50 */
   --card: 255 255 255;
   --popover: 255 255 255;
-  --card-foreground: 38 38 38;
-  --popover-foreground: 38 38 38;
+  --card-foreground: 56 35 40; /* 深玫褐 */
+  --popover-foreground: 56 35 40;
+
+  /* POLA-120 中性 token 补全：中性灰阶换低饱和玫红调，
+     对比度经 tools/verify-theme-contrast.mjs 校验。 */
+  --foreground: 56 35 40; /* 深玫褐主文本 */
+  --foreground-secondary: 80 50 57; /* 次级正文 / 表单标签 */
+  --foreground-tertiary: 102 66 74; /* 表格正文 / 小节标题 */
+  --muted-foreground: 128 89 96; /* 辅助说明（白卡/徽标底上 ≥5.4:1） */
+  --foreground-faint: 128 89 96; /* 占位 / 表头 / 提示（POLA-115 口径） */
+  --foreground-disabled: 214 200 203; /* 空态图标 / 未评分（禁用态豁免对比度） */
+  --secondary: 253 242 244; /* 徽标 / 骨架屏 / 分段轨道（玫红 tint） */
+  --secondary-foreground: 80 50 57;
+  --muted: 254 246 247; /* hover 底 / 弱化分区 */
+  --border: 244 224 228; /* 卡片描边 / 分隔线（玫红 tint） */
+  --border-soft: 253 242 244;
+  --border-faint: 254 246 247;
+  --input: 158 118 124; /* 输入框描边（白卡上 3.94:1 ≥ 3:1） */
 
   /* POLA-115：primary 由 rose-600 提到 rose-700（与其余主题 -700 口径一致；
      rose-600 在 rose-100 tint 面板上仅 3.91:1，rose-700 达 5.29:1） */
