@@ -169,13 +169,24 @@ function TopicCard({ topic, locale }: { topic: TopicProgressItem; locale: string
   );
 }
 
-/** 级别分节：级别徽标（当前级别高亮）+ 完成度动画进度条 + Topic 卡片网格。 */
+/**
+ * 级别分节：级别徽标（当前级别高亮）+ 完成度动画进度条 + Topic 卡片网格。
+ *
+ * 进度条口径（POLA-119）：掌握度加权 —— COMPLETED 记满格、IN_PROGRESS 按
+ * masteryScore 记部分进度、TODO 记 0。仅按 completed 计数时，EMA 掌握度
+ * （0.5*旧值 + 0.5*当次）需同一 Topic 连续多次高分提交才到 0.8 阈值，
+ * 而每日任务一天只推进一个 Topic，进度条会长期恒为 0%。
+ */
 function LevelSection({ level, currentLevel }: { level: TopicProgressLevel; currentLevel: string }) {
   const { t, i18n } = useTranslation();
   const mounted = useMounted();
   const total = level.topics.length;
   const completed = level.topics.filter((tp) => tp.status === 'COMPLETED').length;
-  const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
+  const masterySum = level.topics.reduce(
+    (sum, tp) => sum + (tp.status === 'COMPLETED' ? 1 : tp.status === 'IN_PROGRESS' ? tp.masteryScore : 0),
+    0,
+  );
+  const percent = total > 0 ? Math.round((masterySum / total) * 100) : 0;
   const isCurrent = level.level === currentLevel;
 
   return (
