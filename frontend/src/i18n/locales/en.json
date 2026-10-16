@@ -38,6 +38,9 @@
     "passwordPlaceholder": "Enter password",
     "submit": "Sign in"
   },
+  "auth": {
+    "sessionExpired": "Your session has expired. Please sign in again."
+  },
   "home": {
     "welcome": "Hello, {{name}}",
     "roleAdmin": "Administrator",

@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../lib/api';
+import { consumeSessionExpired } from '../lib/session';
 
 type Tab = 'admin' | 'student';
 
@@ -18,6 +20,13 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // 因会话失效被登出而回到登录页时提示会话过期（POLA-117，一次性消费）
+  useEffect(() => {
+    if (consumeSessionExpired()) {
+      toast.error(t('auth.sessionExpired'));
+    }
+  }, [t]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

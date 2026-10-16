@@ -25,7 +25,9 @@ const DEV_JWT_SECRET = 'spanish-learning-dev-secret-do-not-use-in-production';
 export const env = {
   port: Number(process.env.PORT ?? 3000),
   jwtSecret: process.env.JWT_SECRET ?? DEV_JWT_SECRET,
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '7d',
+  // Web 会话控制在 10 分钟（POLA-116 第 1 项）：无刷新 / 吊销机制，
+  // 靠短有效期 + 前端全局 401 处理兜底（POLA-117）。
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '10m',
   frontendOrigins: (process.env.FRONTEND_ORIGINS ?? 'http://localhost:5173')
     .split(',')
     .map((o) => o.trim())
