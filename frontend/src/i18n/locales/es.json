@@ -38,6 +38,9 @@
     "passwordPlaceholder": "Introduce la contraseña",
     "submit": "Entrar"
   },
+  "auth": {
+    "sessionExpired": "Tu sesión ha caducado. Vuelve a iniciar sesión."
+  },
   "home": {
     "welcome": "Hola, {{name}}",
     "roleAdmin": "Administrador",

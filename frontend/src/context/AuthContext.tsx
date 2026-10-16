@@ -2,10 +2,12 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   adminLogin as adminLoginApi,
   changePassword as changePasswordApi,
@@ -14,6 +16,12 @@ import {
   studentLogin as studentLoginApi,
   type SessionUser,
 } from '../lib/auth';
+import {
+  SESSION_EXPIRED_EVENT,
+  getStoredToken,
+  handleSessionExpired,
+  isTokenExpired,
+} from '../lib/session';
 
 /**
  * 登录态上下文：以 React state 为唯一事实来源（localStorage 仅作持久化）。
@@ -32,6 +40,25 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(() => getStoredUser());
+  const location = useLocation();
+
+  // 被动兜底：API client 收到会话失效 401 后广播事件，这里置空登录态，
+  // 路由守卫随即 <Navigate> 到登录页。必须先于下方主动检查注册，
+  // 保证应用启动时检查发出的首次事件也能被收到。
+  useEffect(() => {
+    const onSessionExpired = () => setUser(null);
+    window.addEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
+  }, []);
+
+  // 主动过期检查（POLA-117）：应用启动（首次 effect）与每次路由切换时本地解码
+  // token exp，已过期立即按登出处理，不等第一次 401。
+  useEffect(() => {
+    const token = getStoredToken();
+    if (token && isTokenExpired(token)) {
+      handleSessionExpired();
+    }
+  }, [location.pathname]);
 
   const adminLogin = useCallback(async (username: string, password: string) => {
     const u = await adminLoginApi(username, password);

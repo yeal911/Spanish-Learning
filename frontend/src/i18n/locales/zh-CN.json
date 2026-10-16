@@ -38,6 +38,9 @@
     "passwordPlaceholder": "请输入密码",
     "submit": "登录"
   },
+  "auth": {
+    "sessionExpired": "会话已过期，请重新登录。"
+  },
   "home": {
     "welcome": "你好，{{name}}",
     "roleAdmin": "管理员",

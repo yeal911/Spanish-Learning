@@ -1,4 +1,5 @@
 import { apiFetch } from './api';
+import { TOKEN_KEY, USER_KEY, clearSession } from './session';
 
 export type Role = 'SUPER_ADMIN' | 'STUDENT';
 
@@ -18,9 +19,6 @@ interface LoginResponse {
   user: SessionUser;
 }
 
-const TOKEN_KEY = 'app.token';
-const USER_KEY = 'app.user';
-
 export function getStoredUser(): SessionUser | null {
   const raw = localStorage.getItem(USER_KEY);
   if (!raw) return null;
@@ -32,8 +30,7 @@ export function getStoredUser(): SessionUser | null {
 }
 
 export function logout(): void {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
+  clearSession();
 }
 
 async function login(path: string, body: Record<string, string>): Promise<SessionUser> {

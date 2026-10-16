@@ -4,7 +4,11 @@
  * - 统一解析 §9.5 错误信封：非 2xx 一律抛出 `ApiError`（携带错误码与 details），
  *   调用方用 `t('error.<CODE>')` 渲染文案。
  * - 网络层失败（无法连接）抛出 code = 'NETWORK_ERROR'。
+ * - 全局 401 拦截（POLA-117）：token 过期/失效（非登录凭据错误）时清除会话并
+ *   广播过期事件，由 AuthContext + 路由守卫跳转登录页。
  */
+
+import { handleSessionExpired } from './session';
 
 const BASE_URL = '/api/v1';
 
@@ -64,6 +68,16 @@ export async function apiFetch<T>(
       }
     } catch {
       // non-JSON error body → UNKNOWN
+    }
+    // 会话失效兜底：401 且为 token 问题（过期/无效/缺失）。登录与改密的
+    // 凭据错误（reason: 'INVALID_CREDENTIALS'）同样返回 401 AUTH_INVALID_TOKEN，
+    // 不属于会话失效，不触发登出跳转。
+    if (
+      response.status === 401 &&
+      code === 'AUTH_INVALID_TOKEN' &&
+      details.reason !== 'INVALID_CREDENTIALS'
+    ) {
+      handleSessionExpired();
     }
     throw new ApiError(code, response.status, details);
   }
