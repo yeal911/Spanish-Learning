@@ -528,3 +528,34 @@ export function resetStudentProgress(id: number): Promise<{ id: number; resetAt:
 export function fetchLearningReport(id: number): Promise<LearningReport> {
   return apiFetch<LearningReport>(`/admin/students/${id}/learning-report`);
 }
+
+// -------------------- 单学生学习情况分析（/admin/students/:id/analytics，POLA-116-4） --------------------
+
+/** 单学生分析（POLA-116-4）：概览 / 每日趋势 / Topic 进度 / 薄弱项 / 最近练习。 */
+export interface StudentAnalytics {
+  student: { id: number; username: string; currentLevel: string };
+  overview: {
+    totalPractices: number;
+    completedPractices: number;
+    avgScore: number;
+    streakDays: number;
+    lastActiveAt: string | null;
+    memberSince: string;
+  };
+  /** 近 30 天（date = YYYY-MM-DD，按学生时区日界）。 */
+  dailyTrend: { date: string; practices: number; avgScore: number }[];
+  topicProgress: {
+    topicId: number;
+    title: string;
+    status: 'TODO' | 'IN_PROGRESS' | 'COMPLETED' | string;
+    masteryScore: number;
+    lastStudied: string | null;
+  }[];
+  weakAreas: { topicId: number; title: string; masteryScore: number; errorCount: number }[];
+  /** 最近已提交练习（最新在前，默认 20 条）；score 为批改完成前的空值。 */
+  recentPractices: { id: number; articleTitle: string; score: number | null; submittedAt: string }[];
+}
+
+export function fetchStudentAnalytics(id: number): Promise<StudentAnalytics> {
+  return apiFetch<StudentAnalytics>(`/admin/students/${id}/analytics`);
+}
