@@ -635,6 +635,7 @@
     "ADMIN_CANNOT_DELETE_ADMIN": "Admin accounts cannot be deleted.",
     "AGENT_CANNOT_DELETE_DEFAULT": "Built-in default agents cannot be deleted.",
     "INTERNAL_ERROR": "Internal server error. Please try again later.",
+    "DB_SCHEMA_MISMATCH": "The database schema needs an upgrade (missing migration). Ask the administrator to run prisma migrate deploy.",
     "NETWORK_ERROR": "Network error. Check your connection and retry.",
     "UNKNOWN": "Unknown error. Please try again later."
   }
