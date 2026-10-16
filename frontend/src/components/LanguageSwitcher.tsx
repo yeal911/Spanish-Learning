@@ -3,24 +3,29 @@ import { changeLanguage, SUPPORTED_LOCALES, type AppLocale } from '../i18n';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-/** 各语言以其原生名称展示（业界惯例）。 */
-const NATIVE_NAMES: Record<AppLocale, string> = {
-  'zh-CN': '中文',
-  en: 'English',
-  es: 'Español',
+/** 语言短码（专有名词缩写，无需 i18n）；无障碍标签走 common.language。 */
+const LOCALE_SHORT_LABELS: Record<AppLocale, string> = {
+  'zh-CN': 'CN',
+  en: 'EN',
+  es: 'ES',
 };
 
 /** compact：侧栏窄容器用，按钮平分整行并缩小字号。 */
 export default function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const current = (i18n.language as AppLocale) ?? 'zh-CN';
 
   return (
-    <div className="flex items-center gap-1 rounded-full border border-accent-100 bg-card p-1">
+    <div
+      role="group"
+      aria-label={t('common.language')}
+      className="flex items-center gap-1 rounded-full border border-accent-100 bg-card p-1"
+    >
       {SUPPORTED_LOCALES.map((locale) => (
         <Button
           key={locale}
           variant="ghost"
+          aria-pressed={locale === current}
           onClick={() => changeLanguage(locale)}
           className={cn(
             'rounded-full',
@@ -30,7 +35,7 @@ export default function LanguageSwitcher({ compact = false }: { compact?: boolea
               : 'hover:bg-accent'
           )}
         >
-          {NATIVE_NAMES[locale]}
+          {LOCALE_SHORT_LABELS[locale]}
         </Button>
       ))}
     </div>
