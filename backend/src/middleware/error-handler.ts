@@ -1,4 +1,5 @@
 import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
+import { Prisma } from '@prisma/client';
 import { AppError, isAppError } from '../lib/errors';
 import { newRequestId } from '../lib/request-id';
 import { toIsoUtc } from '../utils/datetime';
@@ -49,6 +50,29 @@ export async function errorHandler(
 
   if (isAppError(err)) {
     await reply.status(err.statusCode).send(buildErrorEnvelope(err.code, err.details, requestId));
+    return;
+  }
+
+  // DB schema 漂移（POLA-118）：P2021 表缺失 / P2022 列缺失——代码的 Prisma 客户端
+  // 与库结构不一致（部署新代码后未跑 migrate deploy）。结构化透出 prismaCode /
+  // 模型 / 列（表）名与修复动作，供前端与管理员直接定位，不再落裸 INTERNAL_ERROR。
+  if (err instanceof Prisma.PrismaClientKnownRequestError && (err.code === 'P2021' || err.code === 'P2022')) {
+    req.log.error(err);
+    const meta = (err.meta ?? {}) as Record<string, unknown>;
+    await reply.status(500).send(
+      buildErrorEnvelope(
+        'DB_SCHEMA_MISMATCH',
+        {
+          prismaCode: err.code,
+          model: meta.modelName ?? null,
+          column: meta.column ?? null,
+          table: meta.table ?? null,
+          // 修复动作码（非本地化文案）：补跑迁移后即恢复
+          action: 'RUN_PRISMA_MIGRATE_DEPLOY',
+        },
+        requestId,
+      ),
+    );
     return;
   }
 

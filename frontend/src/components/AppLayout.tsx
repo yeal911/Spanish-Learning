@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import LanguageSwitcher from './LanguageSwitcher';
 import ThemeSwitcher from './ThemeSwitcher';
 import { useAuth } from '../context/AuthContext';
+import { Button } from '@/components/ui/button';
 
 /**
  * 应用外壳（POLA-60-3）：登录后所有页面共用「左侧固定侧栏 + 右侧内容区」。
@@ -38,6 +39,7 @@ const ADMIN_NAV: NavItem[] = [
   { path: '/admin/llm-logs', key: 'admin.nav.llmLogs', end: false },
   { path: '/admin/students', key: 'admin.nav.students', end: false },
   { path: '/admin/analytics', key: 'admin.nav.analytics', end: false },
+  { path: '/admin/student-analytics', key: 'admin.nav.studentAnalytics', end: false },
   { path: '/admin/error-tags', key: 'admin.nav.errorTags', end: false },
 ];
 
@@ -97,13 +99,9 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
           </div>
           <ThemeSwitcher />
         </div>
-        <button
-          type="button"
-          onClick={logout}
-          className="w-full rounded-lg border border-border px-3 py-2 text-sm text-foreground-tertiary transition-colors duration-150 hover:bg-muted"
-        >
+        <Button variant="outline" className="w-full" onClick={logout}>
           {t('common.logout')}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -144,11 +142,11 @@ export default function AppLayout() {
       <main className="min-w-0 flex-1 overflow-y-auto">
         {/* 窄屏顶栏：hamburger 展开侧栏抽屉 */}
         <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-border-soft bg-card/80 px-4 py-3 backdrop-blur md:hidden">
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="icon"
             onClick={() => setDrawerOpen(true)}
             aria-label={t('nav.openMenu')}
-            className="rounded-lg border border-border p-2 text-foreground-tertiary transition-colors duration-150 hover:bg-muted"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -160,7 +158,7 @@ export default function AppLayout() {
             >
               <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
             </svg>
-          </button>
+          </Button>
           <span className="text-sm font-semibold text-primary">{t('app.title')}</span>
         </div>
 

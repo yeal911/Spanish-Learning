@@ -1,8 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../lib/api';
+import { consumeSessionExpired } from '../lib/session';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 type Tab = 'admin' | 'student';
 
@@ -18,6 +22,13 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // 因会话失效被登出而回到登录页时提示会话过期（POLA-117，一次性消费）
+  useEffect(() => {
+    if (consumeSessionExpired()) {
+      toast.error(t('auth.sessionExpired'));
+    }
+  }, [t]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -71,21 +82,24 @@ export default function LoginPage() {
               style={{ transform: tab === 'student' ? 'translateX(100%)' : 'translateX(0)' }}
             />
             {(['admin', 'student'] as Tab[]).map((key) => (
-              <button
+              <Button
                 key={key}
-                type="button"
+                variant="ghost"
                 role="tab"
                 aria-selected={tab === key}
                 onClick={() => {
                   setTab(key);
                   setErrorKey(null);
                 }}
-                className={`relative z-10 flex-1 rounded-lg px-4 py-2 text-sm font-medium transition-colors duration-200 ${
-                  tab === key ? 'text-primary' : 'text-muted-foreground hover:text-foreground-secondary'
-                }`}
+                className={cn(
+                  'relative z-10 flex-1 rounded-lg px-4 py-2 text-sm font-medium hover:bg-transparent',
+                  tab === key
+                    ? 'text-primary hover:text-primary'
+                    : 'text-muted-foreground hover:text-foreground-secondary'
+                )}
               >
                 {t(key === 'admin' ? 'login.tabAdmin' : 'login.tabStudent')}
-              </button>
+              </Button>
             ))}
           </div>
 
@@ -157,13 +171,14 @@ export default function LoginPage() {
               </div>
             )}
 
-            <button
+            <Button
               type="submit"
+              size="lg"
               disabled={busy}
-              className="w-full rounded-lg bg-gradient-to-r from-primary-500 to-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-soft transition-all duration-200 ease-out-fast hover:-translate-y-0.5 hover:shadow-glow active:translate-y-0 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none"
+              className="w-full bg-gradient-to-r from-primary-500 to-primary hover:-translate-y-0.5 active:translate-y-0 disabled:translate-y-0 disabled:opacity-60"
             >
               {busy ? t('common.loading') : t('login.submit')}
-            </button>
+            </Button>
           </form>
         </div>
       </div>

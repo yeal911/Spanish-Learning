@@ -16,6 +16,7 @@ import {
   type SrsReviewExercise,
 } from '../lib/student';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
 
 /**
  * 每日任务四阶段流程页（§4，POLA-60-5 视觉升级）：
@@ -27,12 +28,12 @@ type Stage = 1 | 2 | 3 | 4;
 
 const SRS_GRADES: SrsGrade[] = ['AGAIN', 'HARD', 'GOOD', 'EASY'];
 
-/** 自评四档的选中态配色（分段按钮选中时文字色）。 */
+/** 自评四档的选中态配色（分段按钮选中时的文字色，hover 保持同色）。 */
 const GRADE_COLORS: Record<SrsGrade, string> = {
-  AGAIN: 'text-destructive',
-  HARD: 'text-warning',
-  GOOD: 'text-primary',
-  EASY: 'text-success',
+  AGAIN: 'text-destructive hover:text-destructive',
+  HARD: 'text-warning hover:text-warning',
+  GOOD: 'text-primary hover:text-primary',
+  EASY: 'text-success hover:text-success',
 };
 
 const inputClass =
@@ -307,31 +308,27 @@ function ReviewStage({
 
         {isListening ? (
           <div className="mt-4 space-y-3">
-            <button
-              type="button"
-              onClick={playAudio}
-              className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-accent-foreground transition-colors ease-out-fast hover:bg-accent-100"
-            >
+            <Button variant="soft" onClick={playAudio}>
               <Volume2 className="h-4 w-4" aria-hidden="true" />
               {t('student.dailyTask.playAudio')}
-            </button>
+            </Button>
             {!ttsAvailable && (
               <p className="text-xs text-destructive-500">{t('student.dailyTask.ttsUnavailable')}</p>
             )}
             <div className="grid gap-2 sm:grid-cols-2">
               {(exercise.options ?? []).map((option) => (
-                <button
+                <Button
                   key={option}
-                  type="button"
+                  variant="secondary"
                   onClick={() => setAnswer(option)}
-                  className={`rounded-lg border px-3 py-2 text-left text-sm transition-all duration-150 ease-out-fast ${
-                    answer === option
-                      ? 'border-primary-500 bg-accent text-accent-foreground shadow-soft'
-                      : 'border-border text-foreground-secondary hover:border-primary-400'
-                  }`}
+                  className={cn(
+                    'justify-start px-3 py-2 text-left font-normal',
+                    answer === option &&
+                      'border-primary-500 bg-accent text-accent-foreground hover:border-primary-500 hover:bg-accent hover:text-accent-foreground'
+                  )}
                 >
                   {option}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
@@ -364,19 +361,20 @@ function ReviewStage({
           {SRS_GRADES.map((g) => {
             const selected = pendingGrade === g;
             return (
-              <button
+              <Button
                 key={g}
-                type="button"
+                variant="ghost"
                 onClick={() => grade(g)}
                 disabled={!answer.trim()}
-                className={`flex-1 rounded-lg px-2 py-2 text-sm font-medium transition-all duration-150 ease-out-fast ${
+                className={cn(
+                  'flex-1 rounded-lg px-2 py-2 text-sm font-medium',
                   selected
-                    ? `animate-scale-in bg-card font-semibold shadow-soft ${GRADE_COLORS[g]}`
+                    ? cn('animate-scale-in bg-card font-semibold shadow-soft hover:bg-card', GRADE_COLORS[g])
                     : 'text-muted-foreground hover:bg-card/60 hover:text-foreground-secondary'
-                }`}
+                )}
               >
                 {t(`student.dailyTask.grade${g}`)}
-              </button>
+              </Button>
             );
           })}
         </div>

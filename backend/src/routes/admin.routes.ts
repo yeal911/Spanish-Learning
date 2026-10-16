@@ -15,7 +15,7 @@
  * - 错误标签   GET/PUT /admin/error-tags*（启用/停用、多语标签名，§9.4）
  * - 定时任务   GET /admin/jobs、POST /admin/jobs/:jobKey/run（§12.2 手动触发验证）
  * - 学生管理   GET/POST/PUT/DELETE /admin/students*（CRUD、重置密码、重置进度、
- *              级联删除、risk 过滤、learning-report）
+ *              级联删除、risk 过滤、learning-report、单学生分析 analytics）
  */
 import bcrypt from 'bcryptjs';
 import type { FastifyInstance } from 'fastify';
@@ -25,6 +25,7 @@ import { llmEnvFallback, resolveEffectiveLlm } from '../lib/llm';
 import prisma from '../lib/prisma';
 import { authenticate, requireRole } from '../middleware/auth';
 import { getAnalyticsOverview } from '../services/analytics';
+import { getStudentAnalytics } from '../services/admin-student-analytics';
 import { computeRiskFlags, getLearningReport, type RiskFlag } from '../services/dashboard';
 import { parseBody, parsePagination } from '../lib/validate';
 import { getJobsStatus, runJobNow, type JobKey } from '../jobs/scheduler';
@@ -1297,6 +1298,23 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         throw new AppError('VALIDATION_INVALID_PARAM', { entity: 'STUDENT', id, reason: 'NOT_FOUND' });
       }
       return getLearningReport(student);
+    },
+  );
+
+  // 单学生学习情况分析（POLA-116-4）：聚合逻辑在 services/admin-student-analytics
+  app.get<{ Params: { id: string } }>(
+    '/api/v1/admin/students/:id/analytics',
+    { preHandler: adminAuth },
+    async (req) => {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id < 1) {
+        throw new AppError('VALIDATION_INVALID_PARAM', { field: 'id' });
+      }
+      const student = await prisma.user.findUnique({ where: { id } });
+      if (!student) {
+        throw new AppError('ADMIN_STUDENT_NOT_FOUND', { id });
+      }
+      return getStudentAnalytics(student);
     },
   );
 }

@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { fetchAdminOverview, type AdminOverview } from '../lib/auth';
 import { ApiError } from '../lib/api';
 import { StatCard } from '@/components/ui/stat-card';
+import { Button } from '@/components/ui/button';
 
 /**
  * 首页（POLA-60-5 视觉升级）：
@@ -39,11 +40,11 @@ function ChangePasswordCard() {
 
   return (
     <div className="animate-fade-in-up rounded-2xl border border-warning-200 bg-warning-50/70 p-4 shadow-soft [animation-delay:200ms]">
-      <button
-        type="button"
+      <Button
+        variant="ghost"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-3 text-left"
+        className="flex w-full items-center justify-between gap-3 rounded-none text-left hover:bg-transparent"
       >
         <span className="min-w-0">
           <span className="block text-sm font-semibold text-warning-800">{t('changePassword.title')}</span>
@@ -65,7 +66,7 @@ function ChangePasswordCard() {
             />
           </svg>
         </span>
-      </button>
+      </Button>
 
       {open && (
         <form className="mt-4 animate-scale-in space-y-3" onSubmit={handleSubmit}>
@@ -93,13 +94,9 @@ function ChangePasswordCard() {
               {t(`error.${errorKey}`, { defaultValue: t('error.UNKNOWN') })}
             </p>
           )}
-          <button
-            type="submit"
-            disabled={busy}
-            className="rounded-lg bg-warning px-4 py-2 text-sm font-semibold text-warning-foreground transition-colors ease-out-fast hover:bg-warning-700 disabled:opacity-50"
-          >
+          <Button type="submit" variant="warning" disabled={busy}>
             {busy ? t('common.loading') : t('changePassword.submit')}
-          </button>
+          </Button>
         </form>
       )}
     </div>

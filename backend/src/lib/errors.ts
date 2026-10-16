@@ -30,11 +30,17 @@ export const ERROR_CODES = {
   ARTICLE_PRACTICE_SUMMARY_NOT_READY: 409,
   // 管理端删除守卫（POLA-84-5）：目标是管理员账号 → 拒删
   ADMIN_CANNOT_DELETE_ADMIN: 403,
+  // 管理端单学生分析（POLA-116-4）：目标学生不存在
+  ADMIN_STUDENT_NOT_FOUND: 404,
   // 管理端删除守卫（POLA-100）：目标是内置默认 Agent → 拒删
   AGENT_CANNOT_DELETE_DEFAULT: 403,
   // 工程级兜底码（不在 §9.5 十项之列）
   ROUTE_NOT_FOUND: 404,
   INTERNAL_ERROR: 500,
+  // DB schema 漂移（POLA-118）：代码的 Prisma 客户端与库结构不一致
+  // （P2021 表缺失 / P2022 列缺失，典型成因：部署新代码后未跑 migrate deploy）。
+  // 结构化透出模型/列名与修复动作，不再落裸 INTERNAL_ERROR。
+  DB_SCHEMA_MISMATCH: 500,
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

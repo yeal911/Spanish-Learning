@@ -251,24 +251,24 @@ export default function AdminCurriculumPage() {
             {topics.map((topic, i) => (
               <li key={topic.id} className="flex items-center gap-3 py-2 hover:bg-muted">
                 <div className="flex flex-col">
-                  <button
-                    type="button"
-                    className="px-1 text-xs leading-4 text-foreground-faint hover:text-primary disabled:opacity-30"
+                  <Button
+                    variant="ghost"
+                    className="px-1 text-xs leading-4 text-foreground-faint hover:bg-transparent hover:text-primary disabled:opacity-30"
                     onClick={() => handleMove(i, -1)}
                     disabled={busy || i === 0}
                     aria-label={t('admin.curriculum.moveUp')}
                   >
                     ▲
-                  </button>
-                  <button
-                    type="button"
-                    className="px-1 text-xs leading-4 text-foreground-faint hover:text-primary disabled:opacity-30"
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="px-1 text-xs leading-4 text-foreground-faint hover:bg-transparent hover:text-primary disabled:opacity-30"
                     onClick={() => handleMove(i, 1)}
                     disabled={busy || i === topics.length - 1}
                     aria-label={t('admin.curriculum.moveDown')}
                   >
                     ▼
-                  </button>
+                  </Button>
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 truncate text-sm font-medium text-foreground">

@@ -19,6 +19,7 @@ import AdminLlmPage from './pages/admin/AdminLlmPage';
 import AdminLlmLogsPage from './pages/admin/AdminLlmLogsPage';
 import AdminStudentsPage from './pages/admin/AdminStudentsPage';
 import AdminAnalyticsPage from './pages/admin/AdminAnalyticsPage';
+import AdminStudentAnalyticsPage from './pages/admin/AdminStudentAnalyticsPage';
 import AdminErrorTagsPage from './pages/admin/AdminErrorTagsPage';
 import { Toaster } from './components/ui/sonner';
 
@@ -53,6 +54,7 @@ function AppRoutes() {
           <Route path="llm-logs" element={<AdminLlmLogsPage />} />
           <Route path="students" element={<AdminStudentsPage />} />
           <Route path="analytics" element={<AdminAnalyticsPage />} />
+          <Route path="student-analytics" element={<AdminStudentAnalyticsPage />} />
           <Route path="error-tags" element={<AdminErrorTagsPage />} />
         </Route>
       </Route>
