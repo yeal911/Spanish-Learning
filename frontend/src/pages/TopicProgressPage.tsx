@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '../lib/api';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 import {
   fetchTopicProgress,
   type TopicProgress,
@@ -35,11 +37,12 @@ const STATUS_KEY: Record<TopicStatus, string> = {
   COMPLETED: 'student.topics.statusCompleted',
 };
 
-/** 级别过滤 chip：与原 select 同高（h-8 / 13px），选中态沿用站内 brand 选中口径（参照 ChoiceQuestion）。 */
-const LEVEL_CHIP_BASE =
-  'h-8 rounded-lg border px-3 text-[13px] font-medium outline-none transition-colors ease-out-fast focus:border-primary-500';
-const LEVEL_CHIP_ACTIVE_CLASS = 'border-primary-500 bg-accent text-accent-foreground';
-const LEVEL_CHIP_IDLE_CLASS = 'border-border bg-card text-foreground-tertiary hover:bg-muted';
+/**
+ * 级别过滤 chip（POLA-120 迁移 shadcn Button）：size="sm" 即原 h-8 / 13px 口径，
+ * 选中态沿用站内 brand 选中口径（参照 ChoiceQuestion 的 accent 选中底）。
+ */
+const LEVEL_CHIP_ACTIVE_CLASS =
+  'border-primary-500 bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground';
 
 /** 用户偏好减少动效：rAF count-up 等 JS 动画据此直接呈现终态。 */
 function useReducedMotion(): boolean {
@@ -274,10 +277,11 @@ export default function TopicProgressPage() {
         {progress.levels.map((level) => {
           const selected = selectedLevels.has(level.level);
           return (
-            <button
+            <Button
               key={level.level}
-              type="button"
-              className={`${LEVEL_CHIP_BASE} ${selected ? LEVEL_CHIP_ACTIVE_CLASS : LEVEL_CHIP_IDLE_CLASS}`}
+              variant="outline"
+              size="sm"
+              className={cn('font-medium', selected && LEVEL_CHIP_ACTIVE_CLASS)}
               aria-pressed={selected}
               aria-label={`${t('student.topics.filterLevel')} ${level.level}`}
               onClick={() =>
@@ -293,7 +297,7 @@ export default function TopicProgressPage() {
               }
             >
               {level.level}
-            </button>
+            </Button>
           );
         })}
       </div>
